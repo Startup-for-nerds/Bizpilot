@@ -1,6 +1,6 @@
 # BizPilot — Progress Report
 
-_As of 11 Nov 2026 (updated after Build A). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
+_As of 11 Nov 2026 (updated after Build B). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
 
 ## Summary
 BizPilot is a multi-tenant web app for small businesses in Davao City (Next.js, TypeScript, Tailwind, Supabase with row-level security). Phases 0 to 0.4 are built, and Phase 0.5 (industry modules) is in progress with Retail inventory, Supplier purchases and Restaurant menu/recipes done. Everything was tested in preview mode and on a scratch Postgres database. **Nothing has yet been run against your live Supabase project**, so the test checklist in `docs/TEST_CHECKLIST.md` is the next big step on your side.
@@ -29,12 +29,13 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 1, Retail inventory (migration 012):** track stock per product, stock in, damaged/lost and stock-count adjustments, automatic deduction when you sell, low and out-of-stock warnings, stock value, stock history, suppliers
 - **Step 2, Supplier purchases (migration 013):** record stock bought from suppliers, pay now or later, "You owe suppliers", average cost updates, supplier payments appear as money out in Cash flow (purchases are not expenses)
 - **Step 3a, Restaurants: menu and recipes (migration 014):** dishes built from ingredients, cost per serving that follows ingredient costs, food cost % rating, Overview tiles
+- **Build B (migration 018):** calendar week view for appointments, staff commissions (employee rate with optional per-service rates; earned follows payments received), and a full customer history page
 - **Build A (migration 017):** Employees tab for every industry (status Active/On leave/Resigned/Terminated, private details for managers only), unit dropdowns with "Other…", hourly-priced services (rate × duration) with minutes/hours duration, clearer "Date from / Date to" filters
 - **Step 4, Service providers (migration 016):** optional Services module with a staff list, appointments/jobs (book, start, mark done to record the sale, cancel), staff chosen on sales, and a Staff performance report. Overview shows appointments today, top staff and next appointments
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-001, 002, 003, 004, 004b, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 015, 016, 017 (all in `supabase/migrations/`, run in the Supabase SQL Editor; each is safe to re-run).
+001, 002, 003, 004, 004b, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 015, 016, 017, 018 (all in `supabase/migrations/`, run in the Supabase SQL Editor; each is safe to re-run).
 
 ## Not done yet
 | Item | Status |
@@ -61,6 +62,6 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 
 ## Your next steps
 1. Extract the latest zip, keep `.env.local`, run `npm install`.
-2. Run any migrations you have not yet applied (012 to 017).
-3. Run `npm run dev` and work through `docs/TEST_CHECKLIST.md` (sections 9 to 15 cover the newest features).
-4. Tell me what to do next. Next in your agreed order: calendar grid, client history page and staff commissions, then step 5 (agencies), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+2. Run any migrations you have not yet applied (012 to 018).
+3. Run `npm run dev` and work through `docs/TEST_CHECKLIST.md` (sections 9 to 16 cover the newest features).
+4. Tell me what to do next. Next in your agreed order: step 5 (agencies), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.

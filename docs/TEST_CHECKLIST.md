@@ -155,3 +155,15 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] Duration can be typed in minutes or hours.
 - [ ] Sales, Expenses, Purchases and Staff performance: the two filter dates are labelled **Date from** and **Date to**.
 - [ ] After running 017 on a database that had Inactive staff from 016: they now show as On leave.
+
+## 16. Calendar, commissions and customer history (Build B) — run migration 018 first (after 017)
+- [ ] Services → **Calendar**: this week shows your appointments as blocks (blue booked, amber in progress, green done). Previous/Next week and "This week" work. The employee filter narrows the blocks.
+- [ ] Click an empty time on a day: the New appointment form opens with that day and time filled in. Save it: it appears on the grid.
+- [ ] Click a booked appointment on the grid: the edit form opens. Click a done appointment: a message tells you where to review it. Two overlapping appointments sit side by side.
+- [ ] Employees → edit an employee → **Commission (% of each sale)**, e.g. 40. Only owner/admin/manager see this field.
+- [ ] Record a sale of ₱1,000 for that employee, fully paid: Services → **Commissions** shows rate 40%, Earned ₱400, Pending ₱0.
+- [ ] Record a ₱1,000 sale for them with only ₱250 received: Commission ₱400 total, Earned ₱100, Pending ₱300. Add a payment on that sale: Pending drops and Earned rises.
+- [ ] A sale with a discount: commission is worked out on the discounted amount.
+- [ ] "Service commission rates": give one service its own % (e.g. 60). Sell that service for the employee: the commission uses 60% for that line and the employee's 40% for other lines. Clear the box to go back to the employee rate.
+- [ ] A staff-role member does not see the Commissions tab or the commission field.
+- [ ] Customers → click a customer name: a full page shows contact details, Sales count, Total spent, Outstanding, Average sale, Last purchase, Appointments (if the Services module is on; upcoming and past) and every sale with the employee who did the work. "Back to customers" returns to the list; "Edit customer" works.

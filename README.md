@@ -81,6 +81,7 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 15. `supabase/migrations/015_recipe_units_ingredient_stock.sql` (recipe units like cups and tbsp, conversion to the stock unit, ingredients deducted when a dish is sold; Phase 0.5 step 3b). Needs 014.
 16. `supabase/migrations/016_services_staff_appointments.sql` (Services module: staff, appointments/jobs, staff on sales, staff performance; Phase 0.5 step 4). Needs 015.
 17. `supabase/migrations/017_employees_units_duration.sql` (Employees for every industry with employment status and private details, service usual duration, hourly pricing of appointments). Needs 016.
+18. `supabase/migrations/018_commissions.sql` (employee commission %, optional per-service rates, commission report). Needs 017.
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 

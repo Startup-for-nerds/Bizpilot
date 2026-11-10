@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { calcSale, statusFor, type DraftLine } from "./sales-calc";
 import { normUnit, unitFactor } from "./units";
 import { hourlyPrice, isHourly } from "./unit-options";
+import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
@@ -17,7 +18,7 @@ import { demoReceivables, type Receivables } from "./receivables";
 import { dayKey } from "./format";
 import { demoReportSummary, type Frequency, type NotificationPrefs, type ReportRun, type ReportSchedule, type Section } from "./schedules";
 import { demoCashFlow, type CashFlowData, demoExpenseReport, demoSalesReport, type ExpenseReportData, type ExpenseReportFilter, type SalesReportData, type SalesReportFilter } from "./reports";
-import type { EmployeeDetail, Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
+import type { ServiceCommission, EmployeeDetail, Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
 
 type Status = "loading" | "signed_out" | "needs_business" | "ready" | "error";
 
@@ -116,6 +117,9 @@ type Workspace = {
   staff: TableState<StaffMember>;
   /** Private employee details; empty for people who are not owner/admin/manager. */
   employeeDetails: TableState<EmployeeDetail>;
+  /** Per-service commission rates (managers only) and the commission report for a date range (managers only). */
+  serviceCommissions: TableState<ServiceCommission>;
+  commissions: (from: string, to: string) => Promise<{ error: string | null; data?: CommissionRow[] }>;
   appointments: TableState<Appointment>;
   appointmentsApi: {
     save: (input: AppointmentInput) => Promise<Result>;
@@ -226,6 +230,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
   const staff = useBusinessTable<StaffMember>("staff_members", { ...scope, seed: DEMO_STAFF, orderBy: "name", ascending: true });
   const employeeDetails = useBusinessTable<EmployeeDetail>("employee_details", { ...scope, seed: DEMO_EMPLOYEE_DETAILS });
+  const serviceCommissions = useBusinessTable<ServiceCommission>("service_commissions", { ...scope, seed: [] });
   const appointments = useBusinessTable<Appointment>("appointments", { ...scope, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
   const purchases = useBusinessTable<Purchase>("purchases", { ...scope, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
@@ -488,6 +493,17 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const commissions: Workspace["commissions"] = async (from, to) => {
+    if (isDemo) {
+      const rate = (id: string) => Number(employeeDetails.rows.find((d) => d.staff_id === id)?.commission_rate ?? 0);
+      const over = (pid: string) => { const c = serviceCommissions.rows.find((x) => x.product_id === pid); return c ? Number(c.commission_rate) : null; };
+      return { error: null, data: computeCommissions(sales.rows, (id) => demoDetails.current.get(id)?.items ?? [], rate, over, from, to) };
+    }
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("staff_commissions", { p_business_id: business.id, p_from: from || null, p_to: to || null });
+    if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/018_commissions.sql in Supabase (see README)." : err.message };
+    return { error: null, data: ((data as unknown as CommissionRow[]) ?? []).map((r) => ({ ...r, jobs: Number(r.jobs), revenue: Number(r.revenue), collected: Number(r.collected), commission: Number(r.commission), earned: Number(r.earned), pending: Number(r.pending) })) };
+  };
   const setSaleStaff: Workspace["setSaleStaff"] = async (saleId, staffId) => {
     if (isDemo) return sales.update(saleId, { staff_id: staffId });
     if (!supabase) return { error: "Supabase is not configured." };
@@ -744,7 +760,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, appointments, appointmentsApi, setSaleStaff,
+    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

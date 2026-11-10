@@ -136,7 +136,9 @@ export type EmploymentStatus = "active" | "on_leave" | "resigned" | "terminated"
 /** Employees (migration 017). `active` follows `status` automatically; only active people can be picked for new work. */
 export type StaffMember = { id: string; name: string; title: string | null; phone: string | null; active: boolean; status: EmploymentStatus; end_date: string | null; created_at: string };
 /** Private details, visible to owner/admin/manager only. One row per employee. */
-export type EmployeeDetail = { id: string; staff_id: string; email: string | null; address: string | null; emergency_name: string | null; emergency_phone: string | null; hire_date: string | null; end_reason: string | null; notes: string | null };
+export type EmployeeDetail = { id: string; staff_id: string; email: string | null; address: string | null; emergency_name: string | null; emergency_phone: string | null; hire_date: string | null; end_reason: string | null; notes: string | null; commission_rate?: number };
+/** A service's own commission rate (percent); overrides the employee's default for that service. Managers only. */
+export type ServiceCommission = { id: string; product_id: string; commission_rate: number };
 export type AppointmentStatus = "booked" | "in_progress" | "done" | "cancelled";
 export type Appointment = {
   id: string; customer_id: string | null; staff_id: string | null; product_id: string | null;

@@ -75,7 +75,7 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
   const [f, setF] = useState({
     name: member?.name ?? "", title: member?.title ?? "", phone: member?.phone ?? "", status: (member?.status ?? "active") as EmploymentStatus, end_date: member?.end_date ?? "",
     email: det?.email ?? "", address: det?.address ?? "", emergency_name: det?.emergency_name ?? "", emergency_phone: det?.emergency_phone ?? "",
-    hire_date: det?.hire_date ?? "", end_reason: det?.end_reason ?? "", notes: det?.notes ?? "",
+    hire_date: det?.hire_date ?? "", commission: det?.commission_rate != null ? String(det.commission_rate) : "", end_reason: det?.end_reason ?? "", notes: det?.notes ?? "",
   });
   const [error, setError] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
@@ -83,13 +83,15 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
 
   async function save() {
     if (!f.name.trim()) return setError("Name is required.");
+    const cr = f.commission.trim() === "" ? 0 : Number(f.commission);
+    if (!Number.isFinite(cr) || cr < 0 || cr > 100) return setError("Commission must be a percentage between 0 and 100.");
     if (former && f.end_date && f.hire_date && f.end_date < f.hire_date) return setError("The last day cannot be before the hire date.");
     const v = { name: f.name.trim(), title: f.title.trim() || null, phone: f.phone.trim() || null, status: f.status, end_date: former ? f.end_date || localDate(new Date()) : null };
     const r = member ? await staff.update(member.id, v) : await staff.create(v);
     if (r.error) return setError(r.error);
     const id = member?.id ?? (r as { row?: StaffMember }).row?.id;
     const d = { email: f.email.trim() || null, address: f.address.trim() || null, emergency_name: f.emergency_name.trim() || null, emergency_phone: f.emergency_phone.trim() || null,
-      hire_date: f.hire_date || null, end_reason: former ? f.end_reason.trim() || null : null, notes: f.notes.trim() || null };
+      hire_date: f.hire_date || null, commission_rate: Number(f.commission) || 0, end_reason: former ? f.end_reason.trim() || null : null, notes: f.notes.trim() || null };
     if (canManage && id && (det || Object.values(d).some((x) => x))) {
       const dr = det ? await employeeDetails.update(det.id, d) : await employeeDetails.create({ staff_id: id, ...d });
       if (dr.error) return setError(`Saved, but the personal details were not: ${dr.error}`);
@@ -119,6 +121,7 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
               <FormRow label="Emergency contact name"><input className="field" value={f.emergency_name} onChange={(e) => set("emergency_name", e.target.value)} /></FormRow>
               <FormRow label="Emergency contact phone"><input className="field" value={f.emergency_phone} onChange={(e) => set("emergency_phone", e.target.value)} /></FormRow>
             </div>
+            <FormRow label="Commission (% of each sale)" hint="Optional. Used in Services → Commissions. A service can have its own rate that replaces this one."><input className="field" inputMode="decimal" value={f.commission} onChange={(e) => set("commission", e.target.value)} placeholder="0" /></FormRow>
             {former && <FormRow label="Reason for leaving"><input className="field" value={f.end_reason} onChange={(e) => set("end_reason", e.target.value)} /></FormRow>}
             <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
           </fieldset>

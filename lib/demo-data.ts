@@ -76,7 +76,7 @@ export const DEMO_STAFF: StaffMember[] = [
   { id: "st2", name: "Ben Cruz", title: "Technician", phone: null, active: true, status: "active", end_date: null, created_at: daysAgo(30) },
 ];
 export const DEMO_EMPLOYEE_DETAILS: EmployeeDetail[] = [
-  { id: "ed1", staff_id: "st1", email: "ana@example.com", address: "Matina, Davao City", emergency_name: "Luis Santos", emergency_phone: "0917 555 0199", hire_date: dateOnly(400), end_reason: null, notes: null },
+  { id: "ed1", staff_id: "st1", email: "ana@example.com", address: "Matina, Davao City", emergency_name: "Luis Santos", emergency_phone: "0917 555 0199", hire_date: dateOnly(400), end_reason: null, notes: null, commission_rate: 40 },
 ];
 const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 export const DEMO_APPOINTMENTS: Appointment[] = [
