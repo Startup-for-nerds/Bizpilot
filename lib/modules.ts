@@ -5,10 +5,14 @@ import type { Business } from "./types";
  * The dashboard and the navigation adapt to what is switched on, so a retail shop sees stock
  * tiles and a services business does not. Add new modules here as later industries are built.
  */
-export type ModuleKey = "inventory";
+export type ModuleKey = "inventory" | "menu" | "services";
 export const MODULES: { key: ModuleKey; label: string; description: string; industries: string[] }[] = [
   { key: "inventory", label: "Inventory & suppliers", industries: ["Retail", "Distribution & Wholesale"],
     description: "Track stock for products, record stock coming in, deduct stock automatically when you sell, get low-stock warnings, see the value of your stock, and keep a supplier list." },
+  { key: "menu", label: "Menu & recipes", industries: ["Restaurant & Cafe"],
+    description: "Build dishes from ingredients, see the cost of one serving and your food cost percentage, and spot dishes that earn too little. Works best together with Inventory for the ingredients." },
+  { key: "services", label: "Services, jobs & staff", industries: ["Professional Services"],
+    description: "Book appointments and jobs, mark them done to record the sale, keep a list of your staff or service providers, and see how much each one earned for the business." },
 ];
 
 export const hasModule = (b: Business | null | undefined, key: ModuleKey) => !!b?.modules?.[key];

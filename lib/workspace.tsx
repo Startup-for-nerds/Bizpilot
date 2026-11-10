@@ -2,11 +2,12 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { calcSale, statusFor, type DraftLine } from "./sales-calc";
+import { normUnit, unitFactor } from "./units";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
 import {
-  DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_SALES, DEMO_SUPPLIERS,
+  DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_RECIPE_LINES, DEMO_SALES, DEMO_SUPPLIERS, DEMO_STAFF, DEMO_APPOINTMENTS,
 } from "./demo-data";
 import { extFor, prepareForUpload } from "./receipts";
 import { demoSummary, type DashboardSummary } from "./dashboard";
@@ -15,15 +16,24 @@ import { demoReceivables, type Receivables } from "./receivables";
 import { dayKey } from "./format";
 import { demoReportSummary, type Frequency, type NotificationPrefs, type ReportRun, type ReportSchedule, type Section } from "./schedules";
 import { demoCashFlow, type CashFlowData, demoExpenseReport, demoSalesReport, type ExpenseReportData, type ExpenseReportFilter, type SalesReportData, type SalesReportFilter } from "./reports";
-import type { Attachment, Business, Category, Customer, Expense, Product, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
+import type { Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
 
 type Status = "loading" | "signed_out" | "needs_business" | "ready" | "error";
 
 export type NewSaleInput = {
   customer_id: string | null; sale_date: string; payment_method: string; amount_paid: number;
-  discount: number; notes: string; lines: DraftLine[];
+  discount: number; notes: string; lines: DraftLine[]; staff_id?: string | null;
+};
+export type AppointmentInput = {
+  id?: string; customer_id: string | null; staff_id: string | null; product_id: string | null; service_name: string; price: number | null;
+  starts_at: string; duration_minutes: number; notes: string;
 };
 export type StockInput = { product_id: string; type: "stock_in" | "damaged" | "adjustment"; quantity: number; unit_cost?: number | null; supplier_id?: string | null; note?: string; date?: string };
+export type NewPurchaseInput = {
+  supplier_id: string | null; purchase_date: string; reference: string; amount_paid: number; payment_method: string; notes: string;
+  lines: { product_id: string; name: string; quantity: number; unit_cost: number }[];
+};
+export type PurchaseDetail = { items: PurchaseItem[]; payments: PurchasePayment[] };
 export type SaleDetail = { items: SaleItem[]; payments: SalePayment[] };
 type Result = { error: string | null };
 export type RecordKind = "sale" | "expense";
@@ -83,10 +93,34 @@ type Workspace = {
   /** Phase 0.5 (Retail): optional modules, suppliers and the stock ledger. */
   suppliers: TableState<Supplier>;
   setModule: (key: string, enabled: boolean) => Promise<Result>;
+  /** Purchases from suppliers (money you owe). Written only through database functions. */
+  /** Phase 0.5 step 3 (Restaurants): recipes. Saving replaces the dish's whole recipe. */
+  recipeLines: TableState<RecipeLine>;
+  /** Recipe lines may carry a unit (cup, g...); the database converts it to the ingredient's stock unit. */
+  recipesApi: { save: (productId: string, servings: number, lines: { ingredient_id: string; quantity: number; unit?: string }[]) => Promise<Result> };
+  unitConversions: TableState<UnitConversion>;
+  conversionsApi: { save: (productId: string, items: { unit: string; factor: number }[]) => Promise<Result> };
+  purchases: TableState<Purchase>;
+  purchasesApi: {
+    create: (input: NewPurchaseInput) => Promise<Result & { id?: string }>;
+    addPayment: (purchaseId: string, amount: number, method: string, paidAt: string) => Promise<Result>;
+    detail: (purchaseId: string) => Promise<Result & { data?: PurchaseDetail }>;
+    remove: (purchaseId: string) => Promise<Result>;
+  };
   stock: {
     movements: (productId?: string, limit?: number) => Promise<Result & { data?: StockMovement[] }>;
     record: (input: StockInput) => Promise<Result>;
   };
+  /** Phase 0.5 step 4 (Service providers): staff list and appointments/jobs. Appointments change only through database functions. */
+  staff: TableState<StaffMember>;
+  appointments: TableState<Appointment>;
+  appointmentsApi: {
+    save: (input: AppointmentInput) => Promise<Result>;
+    setStatus: (id: string, status: Exclude<AppointmentStatus, "done">) => Promise<Result>;
+    complete: (id: string, input: { amount_paid: number; payment_method: string; sale_date: string; price: number }) => Promise<Result>;
+    remove: (id: string) => Promise<Result>;
+  };
+  setSaleStaff: (saleId: string, staffId: string | null) => Promise<Result>;
 };
 
 const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -184,12 +218,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, seed: [], orderBy: "created_at" });
   const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, seed: [], orderBy: "created_at" });
   const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, seed: [], orderBy: "created_at" });
+  const recipeLines = useBusinessTable<RecipeLine>("recipe_lines", { ...scope, seed: DEMO_RECIPE_LINES });
+  const unitConversions = useBusinessTable<UnitConversion>("unit_conversions", { ...scope, seed: [] });
   const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
+  const staff = useBusinessTable<StaffMember>("staff_members", { ...scope, seed: DEMO_STAFF, orderBy: "name", ascending: true });
+  const appointments = useBusinessTable<Appointment>("appointments", { ...scope, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
+  const purchases = useBusinessTable<Purchase>("purchases", { ...scope, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
 
   // ---- Sales API. Connected mode uses database functions (totals computed server-side); demo mode keeps it in memory.
   const demoDetails = useRef(new Map<string, SaleDetail>());
   const missingMigration = "Run supabase/migrations/003_sales_line_items.sql in Supabase (see README).";
+  const missingServices = "Run supabase/migrations/016_services_staff_appointments.sql in Supabase (see README).";
 
   const salesApi: Workspace["salesApi"] = {
     async create(input) {
@@ -208,6 +248,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         demoDetails.current.set(id, { items, payments });
         for (const l of lines) { // demo: tracked products lose stock when sold
           const p = l.product_id ? products.rows.find((x) => x.id === l.product_id) : null;
+          if (p?.is_dish && !p.track_stock) { // demo: a sold dish uses up its ingredients
+            for (const rl of recipeLines.rows.filter((x) => x.product_id === p.id)) {
+              const ing = products.rows.find((x) => x.id === rl.ingredient_id);
+              if (!ing?.track_stock) continue;
+              const use = Math.round((l.quantity * rl.quantity) / Number(p.recipe_yield ?? 1) * 1e6) / 1e6, bal2 = Number(ing.stock_qty ?? 0) - use;
+              await products.update(ing.id, { stock_qty: bal2 });
+              demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: ing.id, movement_type: "recipe_use", quantity: -use, balance_after: bal2, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Used in " + p.name, created_at: new Date().toISOString() });
+            }
+          }
           if (p?.track_stock) {
             const bal = Number(p.stock_qty ?? 0) - l.quantity;
             await products.update(p.id, { stock_qty: bal });
@@ -217,7 +266,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const created = await sales.create({
           id, description, amount: t.total, subtotal: t.subtotal, discount_amount: input.discount, amount_paid: input.amount_paid,
           payment_status: statusFor(t.total, input.amount_paid), customer_id: input.customer_id, sale_date: input.sale_date,
-          payment_method: input.payment_method, notes: input.notes || null,
+          payment_method: input.payment_method, notes: input.notes || null, staff_id: input.staff_id ?? null,
         });
         return { error: created.error, id };
       }
@@ -228,9 +277,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p_items: lines.map((l) => ({ product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price: l.unit_price, discount: l.discount })),
       });
       if (err) return { error: err.code === "PGRST202" ? missingMigration : err.message };
+      const newId = (data as unknown as Sale | null)?.id;
+      if (input.staff_id && newId) { // the sale is saved; naming the staff member is a second small step
+        const st = await supabase.rpc("set_sale_staff", { p_sale_id: newId, p_staff_id: input.staff_id });
+        if (st.error) { await sales.reload(); return { error: `The sale was saved, but the staff member could not be added: ${st.error.code === "PGRST202" ? missingServices : st.error.message}`, id: newId }; }
+      }
       await sales.reload();
       if (business.modules?.inventory) await products.reload(); // stock was deducted in the database
-      return { error: null, id: (data as unknown as Sale | null)?.id };
+      return { error: null, id: newId };
     },
 
     async addPayment(saleId, amount, method, paidAt) {
@@ -302,7 +356,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null, id: data as string };
   };
   const cashFlow: Workspace["cashFlow"] = async (from, to) => {
-    if (isDemo) return { error: null, data: demoCashFlow(sales.rows, expenses.rows, from, to) };
+    if (isDemo) {
+      // supplier payments count as money out (a payment is shown as an expense row only for the calculation)
+      const sp = [...demoPurchases.current.values()].flatMap((d) => d.payments).filter((x) => x.paid_at >= from && x.paid_at <= to);
+      const pseudo = sp.map((x) => ({ id: x.id, expense_date: x.paid_at, amount: x.amount, payment_method: x.method }) as unknown as Expense);
+      const cf = demoCashFlow(sales.rows, [...expenses.rows, ...pseudo], from, to);
+      cf.summary.expenses_count -= pseudo.length;
+      cf.summary.supplier_payments = round(sp.reduce((t, x) => t + x.amount, 0));
+      cf.summary.supplier_payments_count = sp.length;
+      return { error: null, data: cf };
+    }
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("cash_flow", { p_business_id: business.id, p_from: from, p_to: to });
     if (err) return { error: err.code === "PGRST202" ? "The cash flow function is missing. Run supabase/migrations/009_cash_flow.sql in Supabase (see README)." : err.message };
@@ -420,6 +483,190 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setBusiness({ ...business, modules });
     return { error: null };
   };
+
+  const setSaleStaff: Workspace["setSaleStaff"] = async (saleId, staffId) => {
+    if (isDemo) return sales.update(saleId, { staff_id: staffId });
+    if (!supabase) return { error: "Supabase is not configured." };
+    const { error: err } = await supabase.rpc("set_sale_staff", { p_sale_id: saleId, p_staff_id: staffId });
+    if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+    await sales.reload();
+    return { error: null };
+  };
+  const appointmentsApi: Workspace["appointmentsApi"] = {
+    async save(i) {
+      const prod = i.product_id ? products.rows.find((p) => p.id === i.product_id) : null;
+      const name = i.service_name.trim() || prod?.name || "";
+      if (!name) return { error: "Enter the service." };
+      if (isDemo) {
+        const price = i.price ?? Number(prod?.selling_price ?? 0);
+        const body = { customer_id: i.customer_id, staff_id: i.staff_id, product_id: i.product_id, service_name: name, price, starts_at: i.starts_at, duration_minutes: i.duration_minutes, notes: i.notes.trim() || null };
+        if (i.id) { const cur = appointments.rows.find((a) => a.id === i.id); if (cur && (cur.status === "done" || cur.status === "cancelled")) return { error: "A completed or cancelled appointment cannot be edited." }; return appointments.update(i.id, body); }
+        return appointments.create({ ...body, status: "booked", sale_id: null });
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { error: err } = await supabase.rpc("save_appointment", {
+        p_business_id: business.id, p_id: i.id ?? null, p_customer_id: i.customer_id, p_staff_id: i.staff_id, p_product_id: i.product_id,
+        p_service_name: name, p_price: i.price, p_starts_at: i.starts_at, p_duration: i.duration_minutes, p_notes: i.notes,
+      });
+      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      await appointments.reload();
+      return { error: null };
+    },
+    async setStatus(id, status) {
+      if (isDemo) {
+        const cur = appointments.rows.find((a) => a.id === id);
+        if (!cur) return { error: "Appointment not found." };
+        if (cur.status === "done") return { error: "This appointment is already completed." };
+        if (status === "in_progress" && cur.status !== "booked") return { error: "Only a booked appointment can be started." };
+        return appointments.update(id, { status });
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("set_appointment_status", { p_appointment_id: id, p_status: status });
+      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      await appointments.reload();
+      return { error: null };
+    },
+    async complete(id, i) {
+      if (isDemo) {
+        const a = appointments.rows.find((x) => x.id === id);
+        if (!a) return { error: "Appointment not found." };
+        if (a.status === "done") return { error: "This appointment is already completed." };
+        if (a.status === "cancelled") return { error: "A cancelled appointment cannot be completed. Re-open it first." };
+        if (!(i.price > 0)) return { error: "Enter the final price (greater than zero)." };
+        if (i.amount_paid < 0 || i.amount_paid > i.price) return { error: "Amount received must be between 0 and the price." };
+        const r = await salesApi.create({ customer_id: a.customer_id, sale_date: i.sale_date, payment_method: i.payment_method, amount_paid: i.amount_paid, discount: 0, notes: "Appointment: " + a.service_name, staff_id: a.staff_id,
+          lines: [{ product_id: a.product_id, name: a.service_name, quantity: 1, unit_price: i.price, discount: 0 }] });
+        if (r.error) return { error: r.error };
+        return appointments.update(id, { status: "done", price: i.price, sale_id: r.id ?? null });
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("complete_appointment", { p_appointment_id: id, p_amount_paid: i.amount_paid, p_payment_method: i.payment_method, p_sale_date: i.sale_date, p_price: i.price });
+      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      await Promise.all([appointments.reload(), sales.reload()]);
+      return { error: null };
+    },
+    async remove(id) {
+      if (isDemo) {
+        const a = appointments.rows.find((x) => x.id === id);
+        if (a && (a.status === "done" || a.status === "in_progress")) return { error: "Only booked or cancelled appointments can be deleted. Cancel it first." };
+        return appointments.remove(id);
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("delete_appointment", { p_appointment_id: id });
+      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      await appointments.reload();
+      return { error: null };
+    },
+  };
+  const demoPurchases = useRef(new Map<string, PurchaseDetail>());
+  const purchasesApi: Workspace["purchasesApi"] = {
+    async create(i) {
+      const total = round(i.lines.reduce((t, l) => t + l.quantity * l.unit_cost, 0));
+      if (isDemo) {
+        const id = crypto.randomUUID();
+        const names = i.lines.map((l) => l.name);
+        const items: PurchaseItem[] = i.lines.map((l) => ({ id: crypto.randomUUID(), purchase_id: id, product_id: l.product_id, item_name: l.name, quantity: l.quantity, unit_cost: l.unit_cost, line_total: round(l.quantity * l.unit_cost) }));
+        const payments: PurchasePayment[] = i.amount_paid > 0 ? [{ id: crypto.randomUUID(), purchase_id: id, amount: i.amount_paid, method: i.payment_method, paid_at: i.purchase_date }] : [];
+        demoPurchases.current.set(id, { items, payments });
+        for (const l of i.lines) {
+          const p = products.rows.find((x) => x.id === l.product_id);
+          if (p?.track_stock) {
+            const have = Number(p.stock_qty ?? 0), bal = have + l.quantity;
+            const cost = have > 0 && p.cost_price != null ? round((have * p.cost_price + l.quantity * l.unit_cost) / bal) : l.unit_cost;
+            await products.update(p.id, { stock_qty: bal, cost_price: cost });
+            demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: "stock_in", quantity: l.quantity, balance_after: bal, unit_cost: l.unit_cost, supplier_id: i.supplier_id, sale_id: null, movement_date: i.purchase_date, note: "Purchase" + (i.reference ? ` ${i.reference}` : ""), created_at: new Date().toISOString() });
+          }
+        }
+        const r = await purchases.create({ id, supplier_id: i.supplier_id, purchase_date: i.purchase_date, reference: i.reference || null, description: names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : ""), amount: total, amount_paid: i.amount_paid, payment_status: statusFor(total, i.amount_paid), notes: i.notes || null });
+        return { error: r.error, id };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { data, error: err } = await supabase.rpc("create_purchase", {
+        p_business_id: business.id, p_supplier_id: i.supplier_id, p_purchase_date: i.purchase_date, p_reference: i.reference, p_amount_paid: i.amount_paid,
+        p_payment_method: i.payment_method, p_notes: i.notes, p_items: i.lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit_cost: l.unit_cost })),
+      });
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/013_purchases.sql in Supabase (see README)." : err.message };
+      await Promise.all([purchases.reload(), products.reload()]);
+      return { error: null, id: (data as unknown as Purchase | null)?.id };
+    },
+    async addPayment(id, amount, method, paidAt) {
+      if (isDemo) {
+        const pu = purchases.rows.find((x) => x.id === id);
+        if (!pu) return { error: "Purchase not found." };
+        const bal = round(pu.amount - pu.amount_paid);
+        if (amount <= 0 || amount > bal) return { error: `Payment must be between 0 and the balance (${bal}).` };
+        const d = demoPurchases.current.get(id) ?? { items: [], payments: [] };
+        d.payments = [...d.payments, { id: crypto.randomUUID(), purchase_id: id, amount, method, paid_at: paidAt }];
+        demoPurchases.current.set(id, d);
+        const paid = round(pu.amount_paid + amount);
+        return purchases.update(id, { amount_paid: paid, payment_status: statusFor(pu.amount, paid) });
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("add_purchase_payment", { p_purchase_id: id, p_amount: amount, p_method: method, p_paid_at: paidAt });
+      if (err) return { error: err.message };
+      await purchases.reload();
+      return { error: null };
+    },
+    async detail(id) {
+      if (isDemo) return { error: null, data: demoPurchases.current.get(id) ?? { items: [], payments: [] } };
+      if (!supabase) return { error: "Supabase is not configured." };
+      const [i, p] = await Promise.all([
+        supabase.from("purchase_items").select("*").eq("purchase_id", id).order("created_at", { ascending: true }),
+        supabase.from("purchase_payments").select("*").eq("purchase_id", id).order("paid_at", { ascending: true }),
+      ]);
+      if (i.error || p.error) return { error: (i.error ?? p.error)!.message };
+      return { error: null, data: { items: (i.data ?? []) as PurchaseItem[], payments: (p.data ?? []) as PurchasePayment[] } };
+    },
+    async remove(id) {
+      const r = await purchases.remove(id);
+      if (!r.error && !isDemo) await products.reload(); // stock was taken back out by the database
+      return r;
+    },
+  };
+
+  const demoConv = useRef<{ product_id: string; unit: string; factor: number }[]>([]); // demo only: state updates are async, so keep a live copy
+  const recipesApi: Workspace["recipesApi"] = {
+    async save(productId, servings, lines) {
+      if (isDemo) {
+        const conv = (pid: string) => demoConv.current.filter((c) => c.product_id === pid);
+        const conv2 = lines.map((l) => {
+          const ing = products.rows.find((p) => p.id === l.ingredient_id);
+          const f = l.unit && ing ? unitFactor(ing.unit, l.unit, conv(ing.id)) : 1;
+          return { ...l, f: f ?? NaN, ing };
+        });
+        const bad = conv2.find((l) => Number.isNaN(l.f));
+        if (bad) return { error: `No conversion from "${bad.unit}" to "${bad.ing?.unit}" for "${bad.ing?.name}". Set one first.` };
+        const cost = lines.length ? round(conv2.reduce((t, l) => t + l.quantity * l.f * (l.ing?.cost_price ?? 0), 0) / servings) : undefined;
+        for (const old of recipeLines.rows.filter((x) => x.product_id === productId)) await recipeLines.remove(old.id);
+        for (const l of conv2) {
+          const typed = !!l.unit && normUnit(l.unit) !== normUnit(l.ing?.unit ?? "");
+          await recipeLines.create({ product_id: productId, ingredient_id: l.ingredient_id, quantity: Math.round(l.quantity * l.f * 1e6) / 1e6, input_quantity: typed ? l.quantity : null, input_unit: typed ? normUnit(l.unit!) : null });
+        }
+        return products.update(productId, lines.length ? { is_dish: true, recipe_yield: servings, cost_price: cost } : { is_dish: false, recipe_yield: 1 });
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { error: err } = await supabase.rpc("set_recipe", { p_business_id: business.id, p_product_id: productId, p_yield: servings, p_lines: lines });
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : err.message };
+      await Promise.all([products.reload(), recipeLines.reload()]);
+      return { error: null };
+    },
+  };
+  const conversionsApi: Workspace["conversionsApi"] = {
+    async save(productId, items) {
+      if (isDemo) {
+        for (const old of unitConversions.rows.filter((x) => x.product_id === productId)) await unitConversions.remove(old.id);
+        demoConv.current = [...demoConv.current.filter((c) => c.product_id !== productId), ...items.map((it) => ({ product_id: productId, unit: normUnit(it.unit), factor: it.factor }))];
+        for (const it of items) await unitConversions.create({ product_id: productId, unit: normUnit(it.unit), factor: it.factor });
+        return { error: null };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { error: err } = await supabase.rpc("set_unit_conversions", { p_business_id: business.id, p_product_id: productId, p_items: items });
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : err.message };
+      await Promise.all([unitConversions.reload(), recipeLines.reload(), products.reload()]);
+      return { error: null };
+    },
+  };
+
   const stock: Workspace["stock"] = {
     async movements(productId, limit = 200) {
       if (isDemo) return { error: null, data: demoMoves.current.filter((m) => !productId || m.product_id === productId).slice(0, limit) };
@@ -493,7 +740,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock,
+    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, appointments, appointmentsApi, setSaleStaff,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

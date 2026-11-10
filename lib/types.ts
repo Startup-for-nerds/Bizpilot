@@ -15,6 +15,7 @@ export type Sale = {
   amount_paid: number;
   payment_status: PaymentStatus;
   customer_id: string | null;
+  staff_id?: string | null; // who did the work (Services module)
   sale_date: string; // YYYY-MM-DD
   payment_method?: string | null;
   notes?: string | null;
@@ -87,6 +88,9 @@ export type Product = {
   cost_price: number | null;
   is_active: boolean;
   /** Inventory module (migration 012). Absent before the migration is run. */
+  /** Menu module (migration 014). */
+  is_dish?: boolean;
+  recipe_yield?: number;
   track_stock?: boolean;
   stock_qty?: number;
   reorder_level?: number;
@@ -98,7 +102,18 @@ export type Supplier = {
   address: string | null; notes: string | null; is_active: boolean; created_at: string;
 };
 
-export type StockMovementType = "stock_in" | "sale" | "sale_return" | "adjustment" | "damaged";
+export type Purchase = {
+  id: string; supplier_id: string | null; purchase_date: string; reference: string | null; description: string;
+  amount: number; amount_paid: number; payment_status: PaymentStatus; notes: string | null; created_at: string;
+};
+export type PurchaseItem = { id: string; purchase_id: string; product_id: string | null; item_name: string; quantity: number; unit_cost: number; line_total: number };
+export type PurchasePayment = { id: string; purchase_id: string; amount: number; method: string; paid_at: string };
+
+/** quantity is always in the ingredient's stock unit; input_* remember what was typed (e.g. 2 cup). */
+export type RecipeLine = { id: string; product_id: string; ingredient_id: string; quantity: number; input_quantity?: number | null; input_unit?: string | null; created_at: string };
+export type UnitConversion = { id: string; product_id: string; unit: string; factor: number };
+
+export type StockMovementType = "stock_in" | "sale" | "sale_return" | "adjustment" | "damaged" | "recipe_use";
 export type StockMovement = {
   id: string; product_id: string; movement_type: StockMovementType; quantity: number; balance_after: number;
   unit_cost: number | null; supplier_id: string | null; sale_id: string | null; movement_date: string; note: string | null; created_at: string;
@@ -112,4 +127,13 @@ export type Customer = {
   address: string | null;
   notes: string | null;
   created_at: string;
+};
+
+/** Phase 0.5 step 4 (Service providers). Staff do not need a login. */
+export type StaffMember = { id: string; name: string; title: string | null; phone: string | null; active: boolean; created_at: string };
+export type AppointmentStatus = "booked" | "in_progress" | "done" | "cancelled";
+export type Appointment = {
+  id: string; customer_id: string | null; staff_id: string | null; product_id: string | null;
+  service_name: string; price: number; starts_at: string; duration_minutes: number;
+  status: AppointmentStatus; notes: string | null; sale_id: string | null; created_at: string;
 };

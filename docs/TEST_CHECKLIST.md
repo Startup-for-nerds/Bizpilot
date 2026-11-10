@@ -89,3 +89,55 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] Suppliers: add, edit, delete one; pick it in Stock in; it shows in the history details.
 - [ ] A staff user can record Stock in but does not see Adjust; only owner/admin can change modules.
 - [ ] Stock value on Inventory = on hand × cost, summed over tracked products.
+
+## 11. Supplier purchases (Phase 0.5 step 2) — run migration 013 first (after 012)
+- [ ] Inventory → **Purchases** tab. Owner/admin/manager see **New purchase**; a staff user can view the list but cannot add or pay.
+- [ ] New purchase: pick a supplier, add two tracked products with quantity and cost per unit, pay part now. Saved total = sum of the lines; status "Partly paid".
+- [ ] Inventory → Stock on hand: both products went up by the quantities bought. A product that already had stock now shows an **average** cost (e.g. 10 @ ₱1,000 + 10 @ ₱1,200 → ₱1,100).
+- [ ] Stock history shows "Stock in" lines with the cost and supplier.
+- [ ] Open the purchase → **Add payment** for more than the balance is refused; paying the full balance turns it "Paid". **You owe suppliers** goes down.
+- [ ] Reports → Cash flow: Money out includes the supplier payments (shown as "paid to suppliers"), by payment date. Unpaid purchases are mentioned in a note, not counted.
+- [ ] Reports → Profit & loss does NOT change when you record a purchase (cost reaches profit only when you sell).
+- [ ] A product without "Track stock" cannot be added to a purchase.
+- [ ] Delete the purchase: stock goes back down, its payments disappear, Cash flow money out drops.
+
+## 12. Menu & recipes (Phase 0.5 step 3a) — run migration 014 first (after 012 and 013)
+- [ ] Settings → Modules: switch **Menu & recipes** on. A **Menu** item appears in the menu.
+- [ ] Products & Services: add two ingredients (type Product) with a unit (kg, L…) and a cost price, e.g. Flour ₱50/kg, Butter ₱400/kg.
+- [ ] Menu → **New dish**: name, price ₱120, servings per batch 10, ingredients 1 kg flour + 0.5 kg butter. The preview shows cost per serving ₱25.00 and food cost 20.8%.
+- [ ] Save: the dish is listed with Healthy rating; it also appears in Products & Services (its Cost price field is greyed out and says it comes from the recipe).
+- [ ] Change the flour cost to ₱60 in Products & Services: the dish's cost per serving becomes ₱26.00 on its own.
+- [ ] Record a purchase or stock in of an ingredient at a new cost (Inventory): the dish cost follows the new average cost.
+- [ ] Make a dish with an ingredient that has no cost price: the Menu warns that the cost is understated.
+- [ ] Try to delete an ingredient used in a recipe: it is refused with a clear message.
+- [ ] Sell the dish in Sales: profit uses the recipe cost; Profit & loss shows it in the per-item table. (Ingredients are NOT deducted from stock yet.)
+- [ ] Overview shows **Average food cost** and **Dishes to review** only when the Menu module is on and dishes exist.
+- [ ] Menu → remove a recipe: the item stays in Products & Services as an ordinary product.
+
+## 13. Recipe units and ingredient stock (Phase 0.5 step 3b) — run migration 015 first (after 014)
+- [ ] Products & Services: ingredients with Track stock on, e.g. Flour (unit kg, cost ₱50, stock 10 via Inventory → Stock in), Milk (unit L, ₱90, stock 20).
+- [ ] Menu → New dish. Milk: quantity 1, unit **cup** — it shows "1 cup = 0.24 L" with no questions asked (same kind of unit).
+- [ ] Flour: quantity 2, unit **cup** — BizPilot asks once "1 cup of Flour = ___ kg". Enter 0.12. The line shows 2 cup = 0.24 kg and the cost per serving updates.
+- [ ] Flour: unit **g**, quantity 500 — converts to 0.5 kg with no question.
+- [ ] Save, re-open the dish: the quantities and units you typed are still shown.
+- [ ] Products & Services → edit Flour → **Unit conversions**: change 1 cup to 0.15 kg and save. The dish's flour amount and cost per serving change by themselves.
+- [ ] Try to remove the cup conversion while a recipe uses it: refused with a clear message. Try to change Flour's unit from kg to g: refused while recipes use it.
+- [ ] New sale of 2 servings (batch makes 4): the form says "Ingredients will be taken out of stock". After saving, Inventory shows Flour down by 2 × 0.24 ÷ 4 = 0.12 kg and Milk by 0.12 L. Stock history has "Used in a dish" lines.
+- [ ] Sell more than the ingredients allow: the form warns "Not enough in stock for …", the sale still saves, stock goes below zero and Inventory flags it.
+- [ ] Delete that sale: the ingredients go back and history shows "Sale deleted (ingredients returned)".
+- [ ] A dish that is itself Track stock (made in advance) does NOT take ingredients out when sold.
+
+## 14. Services: staff, appointments and staff performance (Phase 0.5 step 4) — run migration 016 first (after 015)
+- [ ] Create a NEW business with industry **Professional Services**: the **Services** tab is in the menu already. For an existing business, turn on **Services, jobs & staff** in Settings.
+- [ ] Services → **Staff** → Add staff: Ana (Stylist), Ben. Edit one and turn Active off; it disappears from the pickers for new work.
+- [ ] Products & Services: add a service (type Service, price 300). Customers: add Maria.
+- [ ] Services → **Appointments** → New appointment: pick the catalog service (price fills in), Maria, Ana, a time tomorrow. It shows as **Booked**.
+- [ ] Book a second one for Ana at an overlapping time: a yellow clash warning appears but you can still save.
+- [ ] Press **Start**: status becomes In progress. Edit the price to 350.
+- [ ] **Mark done**: enter final price 350 and received 200. The appointment becomes Done; in **Sales** there is a new sale for Maria, "by Ana", Partially paid, balance 150. Marking it done again is refused.
+- [ ] Cancel a booked appointment, **Re-open** it, then delete it. A Done appointment has no delete button.
+- [ ] Sales → New sale: a **Done by** picker appears (only when Services is on). Record a sale for Ben.
+- [ ] Services → **Staff performance** (this month): Ana 1 job ₱350, Ben 1 job ₱300; "Not assigned to anyone" appears if some sales have no staff. Numbers match the Sales report for the same dates.
+- [ ] Try deleting Ana (has a sale): refused with a friendly message; marking her Inactive works.
+- [ ] Overview: **Appointments today**, **Top staff this month** and **Next appointments** appear and open the right tab.
+- [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete staff.

@@ -1,0 +1,21 @@
+# Phase 0.5 step 4 — Service providers (migration 016)
+
+Built to the owner's choices: appointments + jobs, staff assigned on each sale/job (staff need no login), and an optional module.
+
+## What it adds
+- **Module "Services, jobs & staff"** (`businesses.modules.services`). On by default for *Professional Services*; any business can switch it on in Settings. Adds the **Services** tab and Overview tiles.
+- **Staff** (`staff_members`): name, role/title, phone, active. Owner/admin/manager add, edit and delete; everyone in the business can see them. A person with sales or appointments cannot be deleted (use Inactive).
+- **Appointments / jobs** (`appointments`): customer (optional), staff (optional), catalog service (optional) or a typed service, price, start time, duration, notes. Status: Booked → In progress → Done, or Cancelled (can be re-opened). Changed only through functions: `save_appointment`, `set_appointment_status`, `complete_appointment`, `delete_appointment`. Any member can use them.
+- **Mark done** (`complete_appointment`) calls the existing `create_sale` in the same transaction: one sale with the customer, service, final price and amount received, naming the staff member. Revenue is therefore recorded once, appears in Sales, Profit and Receivables, and stock/recipe rules still apply if the service is a tracked product.
+- **Staff on sales**: `sales.staff_id` + `set_sale_staff()`. The New sale form has "Done by" when the module is on. Connected mode saves the sale first, then names the staff member (if that second step fails, the sale is kept and you are told).
+- **Staff performance** (Services → Staff performance): per staff member for a date range: jobs (sales), revenue, collected, average per job, share. Taken from the sales themselves, so it matches the Sales report. Sales with no staff appear as "Not assigned to anyone".
+- **Overview**: Appointments today, Top staff this month, Next appointments.
+
+## Already existed and is reused
+Service catalog = Products & Services (type Service). Client management = Customers. Service revenue = Sales and the reports.
+
+## Decisions and limits
+- Staff and the member list (people with a BizPilot login) are separate. Linking a staff member to a login is not built.
+- Clashes for the same staff member are a warning only.
+- Times are stored with time zone and shown in the browser's time zone.
+- Not included: recurring appointments, reminders/SMS, online booking, calendar grid, staff commissions or payroll, per-client history page, appointment deposits. These can be added later on request.

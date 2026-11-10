@@ -1,15 +1,17 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Boxes, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, Coins, CreditCard, Package, ShoppingBag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, CalendarClock, ChefHat, UserRound, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, Coins, CreditCard, Package, ShoppingBag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { hasModule } from "@/lib/modules";
+import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, LoadingState, Modal } from "../ui";
 import { StatusBadge } from "./Sales";
+import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
@@ -17,7 +19,19 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 
 export default function Dashboard({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
-  const { dashboard, business, sales, expenses, categories, products } = useWorkspace();
+  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff } = useWorkspace();
+  const servicesOn = hasModule(business, "services");
+  const svc = useMemo(() => {
+    const now = new Date(), key = localDate(now);
+    const open = appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key).filter((r) => r.staff && r.jobs > 0);
+    return { today: open.filter((a) => localDate(a.starts_at) === key).length, next: open.filter((a) => new Date(a.starts_at).getTime() >= now.getTime() - 3600000).slice(0, 4), top: month[0] ?? null };
+  }, [appointments.rows, sales.rows, staff.rows]);
+  const dishes = useMemo(() => products.rows.filter((p) => p.is_dish && p.is_active).map((p) => ({ p, c: dishCost(p, recipeLines.rows, products.rows) })), [products.rows, recipeLines.rows]);
+  const menuOn = hasModule(business, "menu") && dishes.length > 0;
+  const withPct = dishes.filter((d) => d.c.foodCostPct != null);
+  const avgFood = withPct.length ? Math.round((withPct.reduce((t, d) => t + (d.c.foodCostPct ?? 0), 0) / withPct.length) * 10) / 10 : null;
+  const reviewDishes = [...withPct].filter((d) => foodCostBand(d.c.foodCostPct) !== "healthy").sort((a, b) => (b.c.foodCostPct ?? 0) - (a.c.foodCostPct ?? 0)).slice(0, 4);
   const stockSum = useMemo(() => summarizeStock(products.rows), [products.rows]);
   const lowItems = useMemo(() => products.rows.filter((p) => isTracked(p) && p.is_active && stockState(p) !== "ok").sort((a, b) => stockOf(a) - stockOf(b)).slice(0, 5), [products.rows]);
   const inventoryOn = hasModule(business, "inventory") && stockSum.tracked > 0;
@@ -98,6 +112,35 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               change={pctChange(cur.net_profit, pv.net_profit)}
               note="Gross profit minus expenses" />
           </div>
+
+          {servicesOn && (
+            <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">
+              <Kpi label="Appointments today" onOpen={() => goTo("Services")} openLabel="Open appointments" value={String(svc.today)} icon={CalendarClock} tone="blue" note="Booked or in progress for today" />
+              <Kpi label="Top staff this month" onOpen={() => goTo("Services", { tab: "performance" })} openLabel="Open staff performance" value={svc.top?.staff?.name ?? "—"} icon={UserRound} tone="violet" note={svc.top ? `${money(svc.top.revenue)} from ${svc.top.jobs} job${svc.top.jobs === 1 ? "" : "s"}` : "Assign staff to sales or appointments to see this"} />
+              <section className="card p-5">
+                <div className="flex items-center justify-between"><h2 className="text-sm font-bold">Next appointments</h2><button className="text-xs font-bold text-blue-600" onClick={() => goTo("Services")}>View all</button></div>
+                {svc.next.length === 0 ? <p className="mt-3 text-sm text-slate-400">Nothing booked. Book a customer from Services.</p> : (
+                  <ul className="mt-3 space-y-2 text-sm">{svc.next.map((a) => (
+                    <li key={a.id} className="flex justify-between gap-3"><span className="truncate">{a.service_name}</span><span className="shrink-0 text-slate-500">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)}</span></li>
+                  ))}</ul>
+                )}
+              </section>
+            </div>
+          )}
+
+          {menuOn && (
+            <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_2fr]">
+              <Kpi label="Average food cost" onOpen={() => goTo("Menu")} openLabel="Open the menu" value={avgFood != null ? `${avgFood}%` : "—"} icon={ChefHat} tone={avgFood != null && avgFood > 40 ? "amber" : "emerald"} note={`${dishes.length} dish${dishes.length === 1 ? "" : "es"} on the menu · about 30% or less is healthy`} />
+              <section className="card p-5">
+                <div className="flex items-center justify-between"><h2 className="text-sm font-bold">Dishes to review</h2><button className="text-xs font-bold text-blue-600" onClick={() => goTo("Menu")}>View menu</button></div>
+                {reviewDishes.length === 0 ? <p className="mt-3 text-sm text-slate-400">Every dish has a healthy food cost.</p> : (
+                  <ul className="mt-3 space-y-2 text-sm">{reviewDishes.map(({ p, c }) => (
+                    <li key={p.id} className="flex justify-between gap-3"><span className="truncate">{p.name}</span><span className={`shrink-0 font-bold ${foodCostBand(c.foodCostPct) === "high" ? "text-rose-600" : "text-amber-600"}`}>{c.foodCostPct}% food cost</span></li>
+                  ))}</ul>
+                )}
+              </section>
+            </div>
+          )}
 
           {inventoryOn && (
             <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">

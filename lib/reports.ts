@@ -83,8 +83,9 @@ export function demoExpenseReport(expenses: Expense[], categories: Category[], f
 /** Shape returned by the database function cash_flow() (see migration 009). */
 export type CashFlowData = {
   from: string; to: string; granularity: "day" | "month";
-  summary: { cash_in: number; cash_out: number; net_cash_flow: number; payments_count: number; expenses_count: number };
+  summary: { cash_in: number; cash_out: number; net_cash_flow: number; payments_count: number; expenses_count: number; supplier_payments?: number; supplier_payments_count?: number };
   sales_on_credit: number;
+  purchases_on_credit?: number;
   series: { day: string; cash_in: number; cash_out: number; net: number; running_net: number }[];
   by_method: { method: string; cash_in: number; cash_out: number }[];
 };

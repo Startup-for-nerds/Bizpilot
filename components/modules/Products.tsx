@@ -104,14 +104,17 @@ export default function Products({ initial }: { initial?: NavFilter }) {
       {deleting && (
         <ConfirmDialog title="Delete item?" message={`"${deleting.name}" will be permanently removed from your catalog. Consider marking it Inactive instead if you may sell it again.`}
           onCancel={() => setDeleting(null)}
-          onConfirm={async () => { const r = await products.remove(deleting.id); setDeleting(null); notify(r.error ?? "Item deleted."); }} />
+          onConfirm={async () => { const r = await products.remove(deleting.id); setDeleting(null); notify(r.error ? (/recipe_lines/.test(r.error) ? "This item is an ingredient in a recipe. Remove it from the recipe first (Menu tab)." : r.error) : "Item deleted."); }} />
       )}
     </section>
   );
 }
 
 function ProductForm({ product, inventory, onClose, onSaved }: { product: Product | null; inventory: boolean; onClose: () => void; onSaved: (message: string) => void }) {
-  const { products, categories } = useWorkspace();
+  const { products, categories, business, unitConversions, conversionsApi } = useWorkspace();
+  const menuOn = hasModule(business, "menu");
+  const origConvs = product ? unitConversions.rows.filter((c) => c.product_id === product.id).map((c) => ({ unit: c.unit, factor: String(c.factor) })) : [];
+  const [convs, setConvs] = useState(origConvs);
   const [f, setF] = useState<FormState>(product ? {
     item_type: product.item_type, name: product.name, description: product.description ?? "", categoryId: product.category_id ?? "", newCategory: "",
     sku: product.sku ?? "", unit: product.unit, selling_price: String(product.selling_price), cost_price: product.cost_price != null ? String(product.cost_price) : "", is_active: product.is_active,
@@ -151,8 +154,14 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
       selling_price: round2(price), cost_price: cost === null ? null : round2(cost), is_active: f.is_active,
       ...(inventory ? { track_stock: f.item_type === "product" && f.track_stock, reorder_level: reorder } : {}),
     };
+    const cleaned = convs.map((c) => ({ unit: c.unit.trim(), factor: Number(c.factor) })).filter((c) => c.unit || c.factor);
+    if (menuOn && product && cleaned.some((c) => !c.unit || !(c.factor > 0))) return setError("Each unit conversion needs a unit name and an amount above zero.");
     const res = product ? await products.update(product.id, values) : await products.create(values);
     if (res.error) return setError(res.error);
+    if (menuOn && product && JSON.stringify(cleaned.map((c) => ({ u: c.unit.toLowerCase(), f: c.factor }))) !== JSON.stringify(origConvs.map((c) => ({ u: c.unit.toLowerCase(), f: Number(c.factor) })))) {
+      const cr = await conversionsApi.save(product.id, cleaned);
+      if (cr.error) return setError(`Item saved, but the unit conversions were not: ${cr.error}`);
+    }
     onSaved(product ? "Item updated." : "Item added.");
   }
 
@@ -176,7 +185,7 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
           <FormRow label="SKU / reference code"><input className="field" value={f.sku} onChange={(e) => set("sku", e.target.value)} /></FormRow>
           <FormRow label="Unit"><input className="field" value={f.unit} onChange={(e) => set("unit", e.target.value)} placeholder={f.item_type === "service" ? "hour, session, job" : "pc, kg, box"} /></FormRow>
           <FormRow label="Selling price (PHP) *"><input className="field" type="number" min="0" step="0.01" value={f.selling_price} onChange={(e) => set("selling_price", e.target.value)} /></FormRow>
-          <FormRow label="Cost price (PHP)" hint="What it costs you to buy or make one unit. Optional, but needed for profit."><input className="field" type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>
+          <FormRow label="Cost price (PHP)" hint={product?.is_dish ? "Calculated from the recipe. Change the recipe in the Menu tab." : "What it costs you to buy or make one unit. Optional, but needed for profit."}><input className="field" disabled={!!product?.is_dish} type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>
           <div className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2">{(() => { const sp = Number(f.selling_price), cp = Number(f.cost_price); if (f.cost_price === "" || f.selling_price === "" || !Number.isFinite(sp) || !Number.isFinite(cp)) return <span className="text-slate-500">Enter a selling price and a cost price to see the profit per unit.</span>; const pr = round2(sp - cp); return <span>Profit per unit: <strong className={pr < 0 ? "text-rose-600" : "text-emerald-700"}>{money(pr)}</strong>{sp > 0 && <span className="text-slate-500"> ({Math.round((pr / sp) * 100)}% margin)</span>}</span>; })()}</div>
         </div>
         {inventory && f.item_type === "product" && (
@@ -184,6 +193,23 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
             <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.track_stock} onChange={(e) => set("track_stock", e.target.checked)} /> Track stock for this product</label>
             <p className="mt-1 text-xs text-slate-400">Sales will take units out of stock automatically. Record what you have with &quot;Stock in&quot; on the Inventory page{product?.track_stock ? `. On hand now: ${qty(stockOf(product))} ${product.unit}` : ""}.</p>
             {f.track_stock && <div className="mt-3 sm:w-1/2"><FormRow label="Warn me when stock is at or below" hint="Leave blank for no low-stock warning."><input className="field" type="number" min="0" step="any" value={f.reorder_level} onChange={(e) => set("reorder_level", e.target.value)} /></FormRow></div>}
+          </div>
+        )}
+        {menuOn && product && f.item_type === "product" && !product.is_dish && (
+          <div className="rounded-xl border border-slate-200 p-4">
+            <div className="text-sm font-semibold">Unit conversions (for recipes)</div>
+            <p className="mt-1 text-xs text-slate-400">Stock is counted in {f.unit || product.unit}. Tell BizPilot what other units equal, e.g. 1 cup = 0.12 {f.unit || product.unit}. Units of the same kind (g, kg, ml, L, tsp, tbsp, cup) convert on their own.</p>
+            <div className="mt-3 space-y-2">
+              {convs.map((c, i) => (
+                <div key={i} className="flex flex-wrap items-center gap-2 text-sm">
+                  <span>1</span><input aria-label={`Conversion unit ${i + 1}`} className="field w-32" placeholder="cup, sack…" value={c.unit} onChange={(e) => setConvs((l) => l.map((x, j) => (j === i ? { ...x, unit: e.target.value } : x)))} />
+                  <span>=</span><input aria-label={`Conversion amount ${i + 1}`} className="field w-28" type="number" min="0" step="any" value={c.factor} onChange={(e) => setConvs((l) => l.map((x, j) => (j === i ? { ...x, factor: e.target.value } : x)))} />
+                  <span>{product.unit}</span>
+                  <button type="button" aria-label="Remove conversion" className="rounded-lg p-2 text-slate-400 hover:bg-slate-100" onClick={() => setConvs((l) => l.filter((_, j) => j !== i))}>×</button>
+                </div>
+              ))}
+              <button type="button" className="btn btn-light" onClick={() => setConvs((l) => [...l, { unit: "", factor: "" }])}>Add a conversion</button>
+            </div>
           </div>
         )}
         <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.is_active} onChange={(e) => set("is_active", e.target.checked)} /> Active (available when recording sales)</label>

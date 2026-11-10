@@ -8,9 +8,10 @@ import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product, StockMovement, Supplier } from "@/lib/types";
+import Purchases from "./Purchases";
 import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
-type Tab = "stock" | "history" | "suppliers";
+type Tab = "stock" | "history" | "purchases" | "suppliers";
 
 export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
   const { products } = useWorkspace();
@@ -33,12 +34,12 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
       {sum.negative > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</p>}
 
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold print:hidden">
-        {([["stock", "Stock on hand"], ["history", "Stock history"], ["suppliers", "Suppliers"]] as const).map(([k, l]) => (
+        {([["stock", "Stock on hand"], ["history", "Stock history"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>
         ))}
       </div>
 
-      {tab === "stock" ? <StockTab initial={initial} goTo={goTo} /> : tab === "history" ? <HistoryTab /> : <SuppliersTab />}
+      {tab === "stock" ? <StockTab initial={initial} goTo={goTo} /> : tab === "history" ? <HistoryTab /> : tab === "purchases" ? <Purchases /> : <SuppliersTab />}
     </div>
   );
 }

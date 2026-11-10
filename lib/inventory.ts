@@ -33,7 +33,7 @@ export function summarizeStock(products: Product[]): StockSummary {
 }
 
 export const MOVEMENT_LABEL: Record<StockMovementType, string> = {
-  stock_in: "Stock in", sale: "Sold", sale_return: "Sale deleted (returned)", adjustment: "Adjustment", damaged: "Damaged / lost",
+  stock_in: "Stock in", sale: "Sold", sale_return: "Sale deleted (returned)", adjustment: "Adjustment", damaged: "Damaged / lost", recipe_use: "Used in a dish",
 };
 
-export const qty = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 3 }).format(n);
+export const qty = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 4 }).format(n);

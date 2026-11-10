@@ -1,9 +1,9 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
-import type { Business, Category, Customer, Expense, Product, Sale, StockMovement, Supplier } from "./types";
+import type { Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
-export const DEMO_BUSINESS: Business = { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true } };
+export const DEMO_BUSINESS: Business = { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true, menu: true, services: true } };
 
 const dateOnly = (n: number) => {
   const d = new Date(Date.now() - n * 86400000);
@@ -17,8 +17,8 @@ const demoSale = (id: string, description: string, amount: number, paid: number,
 
 export const DEMO_SALES: Sale[] = [
   demoSale("s1", "Website order #1048", 12800, 12800, 0, "GCash", "u1"),
-  demoSale("s2", "Walk-in purchase", 6450, 6450, 1, "Cash"),
-  demoSale("s3", "Service package", 9200, 4000, 2, "Bank transfer", "u2"),
+  { ...demoSale("s2", "Walk-in purchase", 6450, 6450, 1, "Cash"), staff_id: "st2" },
+  { ...demoSale("s3", "Service package", 9200, 4000, 2, "Bank transfer", "u2"), staff_id: "st1" },
   demoSale("s4", "Product order #1045", 3850, 0, 3, "Cash", "u1"),
 ];
 
@@ -45,7 +45,15 @@ export const DEMO_PRODUCTS: Product[] = [
   { id: "p1", category_id: "c1", item_type: "product", name: "Iced Coffee 16oz", description: "House blend", sku: "BEV-001", unit: "cup", selling_price: 120, cost_price: 42, is_active: true, track_stock: true, stock_qty: 8, reorder_level: 10, created_at: daysAgo(9) },
   { id: "p2", category_id: "c1", item_type: "product", name: "Bottled Water 500ml", description: null, sku: "BEV-002", unit: "bottle", selling_price: 25, cost_price: 14, is_active: true, track_stock: true, stock_qty: 24, reorder_level: 12, created_at: daysAgo(9) },
   { id: "p3", category_id: "c2", item_type: "service", name: "Business Consultation (1 hr)", description: "On-site or online", sku: null, unit: "hour", selling_price: 1500, cost_price: null, is_active: true, created_at: daysAgo(8) },
+  { id: "p5", category_id: null, item_type: "product", name: "Coffee beans", description: null, sku: "ING-001", unit: "kg", selling_price: 0, cost_price: 600, is_active: true, track_stock: true, stock_qty: 5, reorder_level: 2, created_at: daysAgo(9) },
+  { id: "p6", category_id: null, item_type: "product", name: "Fresh milk", description: null, sku: "ING-002", unit: "L", selling_price: 0, cost_price: 90, is_active: true, track_stock: true, stock_qty: 12, reorder_level: 6, created_at: daysAgo(9) },
+  { id: "p7", category_id: "c1", item_type: "product", name: "Caffe Latte", description: "Hot, 12oz", sku: "MENU-001", unit: "serving", selling_price: 140, cost_price: 33.3, is_active: true, is_dish: true, recipe_yield: 1, created_at: daysAgo(7) },
   { id: "p4", category_id: null, item_type: "product", name: "Discontinued Mug", description: null, sku: "MUG-OLD", unit: "pc", selling_price: 180, cost_price: 90, is_active: false, created_at: daysAgo(8) },
+];
+
+export const DEMO_RECIPE_LINES: RecipeLine[] = [
+  { id: "r1", product_id: "p7", ingredient_id: "p5", quantity: 0.018, created_at: daysAgo(7) },
+  { id: "r2", product_id: "p7", ingredient_id: "p6", quantity: 0.25, created_at: daysAgo(7) },
 ];
 
 export const DEMO_SUPPLIERS: Supplier[] = [
@@ -61,4 +69,14 @@ export const DEMO_MOVEMENTS: StockMovement[] = [
 export const DEMO_CUSTOMERS: Customer[] = [
   { id: "u1", name: "Maria Santos", email: "maria@example.com", phone: "0917 000 0001", address: "Lanang, Davao City", notes: "Prefers GCash", created_at: daysAgo(7) },
   { id: "u2", name: "Davao Fresh Trading", email: null, phone: "0922 000 0002", address: "Toril, Davao City", notes: null, created_at: daysAgo(6) },
+];
+
+export const DEMO_STAFF: StaffMember[] = [
+  { id: "st1", name: "Ana Santos", title: "Senior consultant", phone: "0917 555 0111", active: true, created_at: daysAgo(40) },
+  { id: "st2", name: "Ben Cruz", title: "Technician", phone: null, active: true, created_at: daysAgo(30) },
+];
+const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
+export const DEMO_APPOINTMENTS: Appointment[] = [
+  { id: "ap1", customer_id: "u1", staff_id: "st1", product_id: null, service_name: "Initial consultation", price: 1500, starts_at: inHours(2), duration_minutes: 60, status: "booked", notes: null, sale_id: null, created_at: daysAgo(1) },
+  { id: "ap2", customer_id: "u2", staff_id: "st2", product_id: null, service_name: "Site visit", price: 2500, starts_at: inHours(26), duration_minutes: 90, status: "booked", notes: "Bring the measuring tools", sale_id: null, created_at: daysAgo(1) },
 ];

@@ -93,9 +93,14 @@ export default function CashFlowView() {
           <p className="text-xs text-slate-500">{dateLabel(range.from)} – {dateLabel(range.to)}. Money in is counted on the day a payment was received; money out on the expense date.</p>
           <div className="grid gap-4 sm:grid-cols-3">
             <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Money in</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(s.cash_in)}</div><div className="mt-1 text-xs text-slate-400">{s.payments_count} payment{s.payments_count === 1 ? "" : "s"} received</div></div>
-            <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Money out</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(s.cash_out)}</div><div className="mt-1 text-xs text-slate-400">{s.expenses_count} expense{s.expenses_count === 1 ? "" : "s"}</div></div>
+            <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Money out</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(s.cash_out)}</div><div className="mt-1 text-xs text-slate-400">{s.expenses_count} expense{s.expenses_count === 1 ? "" : "s"}{!!s.supplier_payments && ` + ${money(s.supplier_payments)} paid to suppliers`}</div></div>
             <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Net cash flow</div><div className={`mt-3 text-2xl font-extrabold tracking-tight ${tone(s.net_cash_flow)}`}>{money(s.net_cash_flow)}</div><div className="mt-1 text-xs text-slate-400">Money in minus money out</div></div>
           </div>
+          {!!data.purchases_on_credit && data.purchases_on_credit > 0 && (
+            <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
+              {money(data.purchases_on_credit)} of the supplier purchases made in this period has not been paid yet, so it is not in money out. Supplier payments count on the day you pay.
+            </p>
+          )}
           {data.sales_on_credit > 0 && (
             <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
               {money(data.sales_on_credit)} of the sales made in this period has not been paid yet, so it is not in money in. See &ldquo;Who owes you&rdquo;.

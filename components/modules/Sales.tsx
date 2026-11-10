@@ -38,7 +38,7 @@ export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleD
 };
 
 export default function Sales({ initial }: { initial?: NavFilter }) {
-  const { sales, customers } = useWorkspace();
+  const { sales, customers, staff } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
@@ -47,6 +47,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
   const [viewing, setViewing] = useState<string | null>(null);
 
   const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
+  const staffName = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return sales.rows.filter((s) =>
@@ -95,7 +96,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
                     <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s.id)}>
                       <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(s.sale_date)}</td>
                       <td className="max-w-xs truncate px-5 py-4 font-semibold">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></td>
-                      <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}</td>
+                      <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}{s.staff_id && staffName(s.staff_id) && <div className="text-xs text-slate-400">by {staffName(s.staff_id)}</div>}</td>
                       <td className="px-5 py-4"><StatusBadge status={s.payment_status} saleDate={s.sale_date} /></td>
                       <td className="px-5 py-4 text-right font-bold">{money(toNumber(s.amount))}</td>
                       <td className={`px-5 py-4 text-right ${balance > 0 ? "font-semibold text-amber-700" : "text-slate-400"}`}>{balance > 0 ? money(balance) : "—"}</td>
@@ -121,7 +122,9 @@ const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n 
 const today = () => dayKey(new Date());
 
 function NewSale({ onClose }: { onClose: () => void }) {
-  const { products, customers, salesApi, receipts, notify } = useWorkspace();
+  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business } = useWorkspace();
+  const servicesOn = !!business?.modules?.services;
+  const [staffId, setStaffId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [date, setDate] = useState(today());
   const [customerId, setCustomerId] = useState("");
@@ -157,7 +160,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
     if (pay === "partial" && !(paid > 0 && paid < totals.total)) return setError("For a partial payment, enter an amount above 0 and below the total.");
     if (!date) return setError("Choose the sale date.");
 
-    const res = await salesApi.create({ customer_id: customerId || null, sale_date: date, payment_method: method, amount_paid: paid, discount: num(discount), notes: notes.trim(), lines: draft });
+    const res = await salesApi.create({ customer_id: customerId || null, sale_date: date, payment_method: method, amount_paid: paid, discount: num(discount), notes: notes.trim(), lines: draft, staff_id: servicesOn ? staffId || null : null });
     if (res.error) return setError(res.error);
     let message = "Sale recorded.";
     if (files.length && res.id) {
@@ -178,6 +181,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
               <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </FormRow>
+          {servicesOn && <FormRow label="Done by (optional)" hint="Used for staff performance."><select className="field" value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">Not assigned</option>{staff.rows.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></FormRow>}
         </div>
 
         <div>
@@ -196,6 +200,13 @@ function NewSale({ onClose }: { onClose: () => void }) {
                     {l.productId === "__custom" && <input className="field mt-2" placeholder="Item name" value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} />}
                     {(() => {
                       const p = products.rows.find((x) => x.id === l.productId);
+                      if (p?.is_dish && !p.track_stock) {
+                        const want = lines.filter((x) => x.productId === p.id).reduce((t, x) => t + num(x.qty), 0);
+                        const short = recipeLines.rows.filter((r) => r.product_id === p.id).map((r) => ({ r, ing: products.rows.find((x) => x.id === r.ingredient_id) }))
+                          .filter(({ r, ing }) => ing?.track_stock && stockOf(ing) < (want * r.quantity) / Number(p.recipe_yield ?? 1));
+                        return short.length ? <p className="mt-1 text-xs font-semibold text-rose-600">Not enough in stock for {short.map(({ ing }) => ing!.name).join(", ")}. The sale will still save and stock will go below zero.</p>
+                          : <p className="mt-1 text-xs text-slate-400">Ingredients will be taken out of stock.</p>;
+                      }
                       if (!p || !isTracked(p)) return null;
                       const want = lines.filter((x) => x.productId === p.id).reduce((t, x) => t + num(x.qty), 0);
                       const left = stockOf(p) - want;

@@ -76,6 +76,10 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 10. `supabase/migrations/010_report_schedules.sql` (report schedules, report history, notification preferences; Phase 0.4 step 1). Safe to re-run.
 11. `supabase/migrations/011_report_delivery.sql` (server functions for scheduled emails; Phase 0.4 step 2). Then follow `docs/EMAIL_SETUP.md` to deploy the email function and switch on the timer.
 12. `supabase/migrations/012_retail_inventory.sql` (optional modules and Retail inventory: stock tracking, suppliers, stock history; Phase 0.5 step 1). After running it, open Settings to turn the Inventory module on (Retail and Wholesale businesses created afterwards get it on by default).
+13. `supabase/migrations/013_purchases.sql` (supplier purchases with payments; supplier payments appear as money out in Cash flow; Phase 0.5 step 2). Needs 012 first.
+14. `supabase/migrations/014_menu_recipes.sql` (Menu & recipes: dishes, cost per serving, food cost %; Phase 0.5 step 3a). Then Settings → turn on the Menu module.
+15. `supabase/migrations/015_recipe_units_ingredient_stock.sql` (recipe units like cups and tbsp, conversion to the stock unit, ingredients deducted when a dish is sold; Phase 0.5 step 3b). Needs 014.
+16. `supabase/migrations/016_services_staff_appointments.sql` (Services module: staff, appointments/jobs, staff on sales, staff performance; Phase 0.5 step 4). Needs 015.
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 
