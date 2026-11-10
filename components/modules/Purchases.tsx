@@ -7,7 +7,7 @@ import { isTracked, qty } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { PaymentStatus, Purchase } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 import { PAYMENT_METHODS, daysSince } from "./Sales";
 
 const STATUS: Record<PaymentStatus, { label: string; tone: "green" | "amber" | "rose" }> = {
@@ -47,13 +47,12 @@ export default function Purchases() {
       </div>
 
       <section className="card overflow-hidden">
-        <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_170px_150px_150px_auto]">
+        <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_170px_auto_auto]">
           <SearchBox value={q} onChange={setQ} placeholder="Search supplier, reference, item or amount" />
           <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">All statuses</option><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option>
           </select>
-          <input className="field" type="date" aria-label="From date" value={from} onChange={(e) => setFrom(e.target.value)} />
-          <input className="field" type="date" aria-label="To date" value={to} onChange={(e) => setTo(e.target.value)} />
+          <DateRange className="lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
           {canDelete && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New purchase</button>}
         </div>
         {filtered && <div className="flex items-center justify-between bg-slate-50 px-4 py-2 text-xs text-slate-500">

@@ -129,7 +129,7 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 
 ## 14. Services: staff, appointments and staff performance (Phase 0.5 step 4) — run migration 016 first (after 015)
 - [ ] Create a NEW business with industry **Professional Services**: the **Services** tab is in the menu already. For an existing business, turn on **Services, jobs & staff** in Settings.
-- [ ] Services → **Staff** → Add staff: Ana (Stylist), Ben. Edit one and turn Active off; it disappears from the pickers for new work.
+- [ ] **Employees** tab (after migration 017, every business has it) → Add employee: Ana (Stylist), Ben. Set one to On leave; it disappears from the pickers for new work.
 - [ ] Products & Services: add a service (type Service, price 300). Customers: add Maria.
 - [ ] Services → **Appointments** → New appointment: pick the catalog service (price fills in), Maria, Ana, a time tomorrow. It shows as **Booked**.
 - [ ] Book a second one for Ana at an overlapping time: a yellow clash warning appears but you can still save.
@@ -138,6 +138,20 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] Cancel a booked appointment, **Re-open** it, then delete it. A Done appointment has no delete button.
 - [ ] Sales → New sale: a **Done by** picker appears (only when Services is on). Record a sale for Ben.
 - [ ] Services → **Staff performance** (this month): Ana 1 job ₱350, Ben 1 job ₱300; "Not assigned to anyone" appears if some sales have no staff. Numbers match the Sales report for the same dates.
-- [ ] Try deleting Ana (has a sale): refused with a friendly message; marking her Inactive works.
+- [ ] Employees → delete Ana (has a sale): refused with a friendly message; setting her to Resigned or Terminated works.
 - [ ] Overview: **Appointments today**, **Top staff this month** and **Next appointments** appear and open the right tab.
-- [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete staff.
+- [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete employees.
+
+## 15. Employees, unit dropdown, hourly services, date-range labels (Build A) — run migration 017 first (after 016)
+- [ ] **Employees** is in the menu for every industry (try a Retail business too). Add an employee with position, phone, email, address, emergency contact and hire date.
+- [ ] Set the employee's status to **Terminated** (with last day and reason): they leave "Current employees", appear under "Former employees" with "left <date>", and are no longer offered in "Done by" on a new sale or as Employee on an appointment.
+- [ ] Their old sales still show "by <name>" and Staff performance still counts them. Set the status back to Active: they are offered again, and the end date clears.
+- [ ] Delete an employee who has sales: refused with a friendly message. Delete one with no history: works.
+- [ ] Sign in as a staff-role member: Employees list is visible but there is no Add/Edit/Delete and no personal details.
+- [ ] Products & Services → Add item: **Unit** is a dropdown. Product list (pc, pack, box, kg, L...) differs from the Service list (hour, session, visit, day, project...). Choose **Other…**, type "carton", save: it shows "/ carton". Edit it again: still "carton".
+- [ ] Switching Product ↔ Service resets the unit to that type's default (pc / session).
+- [ ] A service with unit **hour** shows "Priced per hour". Set usual duration 1.5 hours, price 500.
+- [ ] New appointment, pick that service: duration fills 90 minutes, price 750. Change duration to 45 minutes: price 375. Type your own price: it stays when you change the duration. A non-hourly service keeps its flat price whatever the duration.
+- [ ] Duration can be typed in minutes or hours.
+- [ ] Sales, Expenses, Purchases and Staff performance: the two filter dates are labelled **Date from** and **Date to**.
+- [ ] After running 017 on a database that had Inactive staff from 016: they now show as On leave.

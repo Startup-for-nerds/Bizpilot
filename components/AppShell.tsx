@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  BriefcaseBusiness, Boxes, CalendarClock, ChefHat, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, type LucideIcon,
+  BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import Dashboard from "./modules/Dashboard";
@@ -15,12 +15,13 @@ import Reports from "./modules/Reports";
 import Inventory from "./modules/Inventory";
 import MenuPage from "./modules/Menu";
 import Services from "./modules/Services";
+import Employees from "./modules/Employees";
 import SettingsPage from "./modules/Settings";
 import { hasModule } from "@/lib/modules";
 
 const BASE_NAV: { name: string; icon: LucideIcon }[] = [
   { name: "Overview", icon: LayoutDashboard }, { name: "Sales", icon: ShoppingBag }, { name: "Expenses", icon: Wallet },
-  { name: "Products & Services", icon: Package }, { name: "Customers", icon: Users }, { name: "Reports", icon: FileText },
+  { name: "Products & Services", icon: Package }, { name: "Customers", icon: Users }, { name: "Employees", icon: Contact }, { name: "Reports", icon: FileText },
   { name: "Settings", icon: Settings },
 ];
 
@@ -79,6 +80,7 @@ export default function AppShell() {
             section === "Expenses" ? <Expenses key={nav.n} initial={nav.filter} /> :
             section === "Products & Services" ? <Products key={nav.n} initial={nav.filter} /> :
             section === "Customers" ? <Customers /> :
+            section === "Employees" ? <Employees /> :
             section === "Reports" ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
             section === "Menu" && hasModule(business, "menu") ? <MenuPage /> :

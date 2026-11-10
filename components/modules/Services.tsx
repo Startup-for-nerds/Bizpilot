@@ -5,10 +5,11 @@ import { CalendarClock, Pencil, Play, Plus, RotateCcw, Search, Trash2, UserRound
 import { useWorkspace } from "@/lib/workspace";
 import { money } from "@/lib/format";
 import { dayLabel, findClash, fromLocalInput, localDate, STATUS_LABEL, STATUS_TONE, staffPerformance, timeLabel, toLocalInput } from "@/lib/services";
-import type { Appointment, StaffMember } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import type { Appointment } from "@/lib/types";
+import { hourlyPrice, isHourly } from "@/lib/unit-options";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
-const TABS = [["appointments", "Appointments"], ["performance", "Staff performance"], ["staff", "Staff"]] as const;
+const TABS = [["appointments", "Appointments"], ["performance", "Staff performance"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Services({ initialTab }: { initialTab?: Tab }) {
@@ -20,7 +21,6 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
       </div>
       {tab === "appointments" && <AppointmentsTab />}
       {tab === "performance" && <PerformanceTab />}
-      {tab === "staff" && <StaffTab />}
     </div>
   );
 }
@@ -96,17 +96,36 @@ function AppointmentForm({ appt, onClose, onSaved }: { appt: Appointment | null;
   const { appointments, appointmentsApi, customers, staff, products } = useWorkspace();
   const services = products.rows.filter((p) => p.is_active && !p.is_dish && p.item_type === "service");
   const start = new Date(Date.now() + 3600000); start.setMinutes(0, 0, 0);
+  const initMin = appt?.duration_minutes ?? 60;
   const [f, setF] = useState({
     customer_id: appt?.customer_id ?? "", staff_id: appt?.staff_id ?? "", product_id: appt?.product_id ?? "", service_name: appt?.service_name ?? "",
-    price: appt ? String(appt.price) : "", starts: toLocalInput(appt?.starts_at ?? start.toISOString()), duration: String(appt?.duration_minutes ?? 60), notes: appt?.notes ?? "",
+    price: appt ? String(appt.price) : "", starts: toLocalInput(appt?.starts_at ?? start.toISOString()), notes: appt?.notes ?? "",
+    duration: initMin % 60 === 0 ? String(initMin / 60) : String(initMin), durUnit: (initMin % 60 === 0 ? "hr" : "min") as "min" | "hr",
   });
+  const [priceTouched, setPriceTouched] = useState(!!appt);
   const [error, setError] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
-  function pick(id: string) {
-    const p = products.rows.find((x) => x.id === id);
-    setF((s) => ({ ...s, product_id: id, service_name: p ? p.name : s.service_name, price: p ? String(p.selling_price ?? "") : s.price }));
+  const minutesOf = (d: string, u: "min" | "hr") => Math.round((Number(d) || 0) * (u === "hr" ? 60 : 1));
+  const rate = (id: string) => products.rows.find((x) => x.id === id);
+  /** Per-hour services price by length (rate × hours); other units keep the flat catalog price until the owner types one. */
+  function autoPrice(productId: string, d: string, u: "min" | "hr") {
+    const p = rate(productId); if (!p) return null;
+    return String(isHourly(p.unit) ? hourlyPrice(Number(p.selling_price), minutesOf(d, u)) : p.selling_price ?? "");
   }
-  const mins = Number(f.duration) || 0;
+  function pick(id: string) {
+    const p = rate(id);
+    setPriceTouched(false);
+    setF((s) => {
+      const dm = p?.default_duration_minutes ?? null;
+      const d = dm ? (dm % 60 === 0 ? String(dm / 60) : String(dm)) : s.duration, u = dm ? (dm % 60 === 0 ? "hr" : "min") as "min" | "hr" : s.durUnit;
+      return { ...s, product_id: id, service_name: p ? p.name : s.service_name, duration: d, durUnit: u, price: (id && autoPrice(id, d, u)) || (p ? "" : s.price) };
+    });
+  }
+  function changeDuration(d: string, u: "min" | "hr") {
+    setF((s) => ({ ...s, duration: d, durUnit: u, price: !priceTouched && s.product_id && isHourly(rate(s.product_id)?.unit) ? (autoPrice(s.product_id, d, u) ?? s.price) : s.price }));
+  }
+  const mins = minutesOf(f.duration, f.durUnit);
+  const hourlySvc = f.product_id && isHourly(rate(f.product_id)?.unit) ? rate(f.product_id) : null;
   const iso = f.starts ? fromLocalInput(f.starts) : "";
   const clash = iso && mins > 0 ? findClash(appointments.rows, f.staff_id || null, iso, mins, appt?.id) : null;
   async function save() {
@@ -126,10 +145,14 @@ function AppointmentForm({ appt, onClose, onSaved }: { appt: Appointment | null;
         <FormRow label="Service *"><input className="field" value={f.service_name} onChange={(e) => set("service_name", e.target.value)} placeholder="e.g. Consultation" /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Customer"><select className="field" value={f.customer_id} onChange={(e) => set("customer_id", e.target.value)}><option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
-          <FormRow label="Staff"><select className="field" value={f.staff_id} onChange={(e) => set("staff_id", e.target.value)}><option value="">Unassigned</option>{staff.rows.filter((s) => s.active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
+          <FormRow label="Employee"><select className="field" value={f.staff_id} onChange={(e) => set("staff_id", e.target.value)}><option value="">Unassigned</option>{staff.rows.filter((s) => s.active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
           <FormRow label="Date and time *"><input className="field" type="datetime-local" value={f.starts} onChange={(e) => set("starts", e.target.value)} /></FormRow>
-          <FormRow label="Duration (minutes)"><input className="field" inputMode="numeric" value={f.duration} onChange={(e) => set("duration", e.target.value)} /></FormRow>
-          <FormRow label="Price (PHP)" hint="Leave empty to use the catalog price."><input className="field" inputMode="decimal" value={f.price} onChange={(e) => set("price", e.target.value)} /></FormRow>
+          <FormRow label="Duration">
+            <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Duration" value={f.duration} onChange={(e) => changeDuration(e.target.value, f.durUnit)} />
+              <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => changeDuration(f.duration, e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
+          </FormRow>
+          <FormRow label="Price (PHP)" hint={hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). You can still change it.` : "Leave empty to use the catalog price."}>
+            <input className="field" inputMode="decimal" value={f.price} onChange={(e) => { setPriceTouched(true); set("price", e.target.value); }} /></FormRow>
         </div>
         {clash && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">This staff member already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
         <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
@@ -178,12 +201,11 @@ function PerformanceTab() {
   const total = rows.reduce((t, r) => t + r.revenue, 0);
   return (
     <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[auto_auto_1fr] sm:items-end">
-        <FormRow label="From"><input className="field" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FormRow>
-        <FormRow label="To"><input className="field" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FormRow>
+      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
+        <DateRange className="sm:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <p className="text-xs text-slate-400 sm:text-right">Revenue is the sale total for sales that name the staff member. Pick the staff member when you record a sale, or finish an appointment.</p>
       </div>
-      {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your staff, then assign them to sales and appointments to see how much each one brings in." /> : (
+      {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your people in the Employees tab, then assign them to sales and appointments to see how much each one brings in." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Staff</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Average / job</th><th className="px-5 py-3 text-right">Share</th></tr></thead>
@@ -201,69 +223,5 @@ function PerformanceTab() {
         </div>
       )}
     </section>
-  );
-}
-
-/* ---------------------------------------------------------------- Staff */
-function StaffTab() {
-  const { staff, role, isDemo, notify } = useWorkspace();
-  const canManage = isDemo || role === "owner" || role === "admin" || role === "manager";
-  const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
-  const [deleting, setDeleting] = useState<StaffMember | null>(null);
-  return (
-    <section className="card overflow-hidden">
-      <div className="flex items-center justify-between border-b border-slate-100 p-4">
-        <p className="text-sm text-slate-500">Your staff or service providers. They do not need a BizPilot login.</p>
-        {canManage && <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add staff</button>}
-      </div>
-      {staff.loading ? <LoadingState /> : staff.error ? <ErrorState message={staff.error} onRetry={staff.reload} /> : staff.rows.length === 0 ? (
-        <EmptyState icon={UserRound} title="No staff yet" text={canManage ? "Add the people who do the work, so you can assign them to sales and appointments." : "A manager or the owner can add staff."}
-          action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first staff member</button> : undefined} />
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {staff.rows.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 p-5">
-              <div><div className="flex items-center gap-2"><span className="font-semibold">{s.name}</span>{!s.active && <Badge tone="slate">Inactive</Badge>}</div>
-                <div className="mt-1 text-xs text-slate-500">{[s.title, s.phone].filter(Boolean).join(" · ") || "No details"}</div></div>
-              {canManage && <div className="shrink-0">
-                <button aria-label={`Edit ${s.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(s)}><Pencil size={15} /></button>
-                <button aria-label={`Delete ${s.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(s)}><Trash2 size={15} /></button>
-              </div>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing && <StaffForm member={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
-      {deleting && <ConfirmDialog title="Delete staff member?" message={`"${deleting.name}" will be removed. If they already have sales or appointments, deleting is blocked. Mark them Inactive instead.`}
-        onCancel={() => setDeleting(null)} onConfirm={async () => {
-          const r = await staff.remove(deleting.id); setDeleting(null);
-          notify(r.error ? (/foreign key|violates|referenced/i.test(r.error) ? "This person has sales or appointments, so they cannot be deleted. Edit them and turn off Active instead." : r.error) : "Staff member deleted.");
-        }} />}
-    </section>
-  );
-}
-
-function StaffForm({ member, onClose, onSaved }: { member: StaffMember | null; onClose: () => void; onSaved: (m: string) => void }) {
-  const { staff } = useWorkspace();
-  const [f, setF] = useState({ name: member?.name ?? "", title: member?.title ?? "", phone: member?.phone ?? "", active: member?.active ?? true });
-  const [error, setError] = useState("");
-  async function save() {
-    if (!f.name.trim()) return setError("Name is required.");
-    const v = { name: f.name.trim(), title: f.title.trim() || null, phone: f.phone.trim() || null, active: f.active };
-    const r = member ? await staff.update(member.id, v) : await staff.create(v);
-    if (r.error) return setError(r.error);
-    onSaved(member ? "Staff member updated." : "Staff member added.");
-  }
-  return (
-    <Modal title={member ? "Edit staff member" : "Add staff member"} onClose={onClose}>
-      <Form onSubmit={save} error={error} submitLabel={member ? "Save changes" : "Add staff member"} onCancel={onClose}>
-        <FormRow label="Name *"><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></FormRow>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Role / title"><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Stylist" /></FormRow>
-          <FormRow label="Phone"><input className="field" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></FormRow>
-        </div>
-        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active (can be assigned to new work)</label>
-      </Form>
-    </Modal>
   );
 }

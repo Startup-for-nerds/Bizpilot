@@ -19,3 +19,8 @@ Service catalog = Products & Services (type Service). Client management = Custom
 - Clashes for the same staff member are a warning only.
 - Times are stored with time zone and shown in the browser's time zone.
 - Not included: recurring appointments, reminders/SMS, online booking, calendar grid, staff commissions or payroll, per-client history page, appointment deposits. These can be added later on request.
+
+## Update: Build A (migration 017)
+- The Staff tab moved out of Services into **Employees**, a tab every business has. Same table (`staff_members`), now with employment status (Active, On leave, Resigned, Terminated) and a last day. Only Active people are offered on new sales and appointments; former employees keep their history. Personal details (email, address, emergency contact, hire date, reason for leaving, notes) are in `employee_details`, visible to owner/admin/manager only.
+- Appointment duration is typed in minutes or hours. A service whose unit is **hour** is priced by length (rate x hours) when an appointment is booked; other units are flat prices. Services can have a usual duration that fills in on booking.
+- Unit dropdown (with Other...) for products and services, and clearer "Date from / Date to" filters.

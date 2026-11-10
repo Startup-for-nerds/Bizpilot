@@ -12,7 +12,7 @@ export const MODULES: { key: ModuleKey; label: string; description: string; indu
   { key: "menu", label: "Menu & recipes", industries: ["Restaurant & Cafe"],
     description: "Build dishes from ingredients, see the cost of one serving and your food cost percentage, and spot dishes that earn too little. Works best together with Inventory for the ingredients." },
   { key: "services", label: "Services, jobs & staff", industries: ["Professional Services"],
-    description: "Book appointments and jobs, mark them done to record the sale, keep a list of your staff or service providers, and see how much each one earned for the business." },
+    description: "Book appointments and jobs, mark them done to record the sale, assign employees to the work, and see how much each one earned for the business. Employees themselves are kept in the Employees tab, which every business has." },
 ];
 
 export const hasModule = (b: Business | null | undefined, key: ModuleKey) => !!b?.modules?.[key];

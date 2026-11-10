@@ -124,3 +124,35 @@ export function SearchBox({ value, onChange, placeholder, className = "" }: { va
     </div>
   );
 }
+
+/** Unit dropdown: pick from the list, or choose "Other…" and type your own. Remount (key) when the list changes. */
+export function UnitSelect({ value, onChange, groups, label = "Unit" }: { value: string; onChange: (v: string) => void; groups: { label: string; units: string[] }[]; label?: string }) {
+  const all = groups.flatMap((g) => g.units);
+  const match = all.find((u) => u.toLowerCase() === value.trim().toLowerCase());
+  const [other, setOther] = useState(!match && value.trim() !== "");
+  return (
+    <div className="space-y-2">
+      <select className="field" aria-label={label} value={other ? "__other" : match ?? ""} onChange={(e) => {
+        if (e.target.value === "__other") { setOther(true); onChange(""); } else { setOther(false); onChange(e.target.value); }
+      }}>
+        {!match && !other && <option value="" disabled>Choose a unit…</option>}
+        {groups.map((g) => <optgroup key={g.label} label={g.label}>{g.units.map((u) => <option key={u} value={u}>{u}</option>)}</optgroup>)}
+        <option value="__other">Other…</option>
+      </select>
+      {other && <input className="field" aria-label={`${label} (type your own)`} value={value} onChange={(e) => onChange(e.target.value)} placeholder="Type the unit, e.g. carton" autoFocus />}
+    </div>
+  );
+}
+
+/** From / To date pair for filters, clearly labelled so it reads as a date range. */
+export function DateRange({ from, to, onFrom, onTo, className = "" }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; className?: string }) {
+  return (
+    <div role="group" aria-label="Date range" className={`flex items-end gap-2 ${className}`}>
+      <label className="block min-w-0 flex-1 text-[11px] font-semibold text-slate-500">Date from
+        <input aria-label="From date" className="field mt-0.5 text-sm font-normal text-slate-900" type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} /></label>
+      <span aria-hidden className="pb-3 text-slate-400">–</span>
+      <label className="block min-w-0 flex-1 text-[11px] font-semibold text-slate-500">Date to
+        <input aria-label="To date" className="field mt-0.5 text-sm font-normal text-slate-900" type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} /></label>
+    </div>
+  );
+}
