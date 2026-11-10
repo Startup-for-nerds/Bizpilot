@@ -1,0 +1,70 @@
+# BizPilot Project Roadmap
+
+Legend: ✅ done and tested · 🟡 partial · ⬜ not started
+
+## Phase 0 — Foundation and stabilization: 🟡
+- ✅ Monolithic `page.tsx` split into components, a workspace context and a generic table hook
+- ✅ Duplicate workspace load removed (single auth listener); no demo data for signed-in users; load errors shown instead of silently falling back
+- ✅ KPIs no longer limited to the last 10 rows; fake percentages, fake chart and dead buttons removed; mobile navigation added
+- ✅ Atomic `create_business` function (no orphan businesses)
+- ✅ RLS: WITH CHECK on updates, business_id immutable, deletes limited to owner/admin/manager (verified on scratch Postgres)
+- ⬜ Server-side session handling with `@supabase/ssr` and middleware (dependency installed, not yet used)
+- ⬜ shadcn/ui adoption (currently hand-written Tailwind classes)
+- ⬜ Business switching (only the first business is loaded)
+- ⬜ Automated tests
+
+## Phase 0.2 — Core business management: 🟡
+- ✅ Step 1: schema (categories, products, customers) + migration 002
+- ✅ Step 2: Products & services CRUD; Customers CRUD
+- ✅ Step 3: Sales with line items, line + sale discounts, payments (paid/partial/unpaid), customer link, customer history/spending (migration 003)
+- ✅ Step 4: Expense upgrade (date, method, vendor, shared categories, search/filters, edit/delete, recurrence prep) + receipt photo/PDF upload for sales and expenses (migration 004)
+- ✅ Step 5: Dashboard from database-side summary (migration 005): date filters, previous-period comparison, cash received, outstanding, gross profit, net profit (sales − COGS − expenses) with cost-coverage warning, top sellers, top expense categories
+- ✅ Step 5c/5d: clickable dashboard icons, 'Today' period, payment method on its own row
+- ✅ Step 6a: search by amount (sales, expenses, products) and profit per unit (₱ and %) in products
+- ✅ Step 6b: dashboard tiles, chart points, top expense categories and top sellers open the right tab with filters applied; visible search boxes; date range filter in Sales
+- ✅ Sales tab shows the age in the status badge, e.g. 'Unpaid (40 days)' (counted from the sale date; no payment terms yet)
+- ✅ Net profit defined as sales − COGS − expenses (product purchases must not also be entered as expenses)
+- ⬜ Step 6: End-to-end workflow test against live Supabase
+
+## Phase 0.3 — Analytics and reporting: 🟡
+- ✅ Dashboard analytics: period filter, revenue/expense trend, comparison with previous period, top items, expense categories, outstanding
+- ✅ Reports: profit & loss (migration 006), accounts receivable aging 'Who owes you' (migration 007; ages from the sale date because payment terms do not exist yet); chart click popup on the dashboard
+- 🟡 Sales report and expense report (migration 008): built; database totals match independent SQL; filters, CSV export and screens NOT yet tested by me end-to-end
+- ✅ Cash flow summary (migration 009): money in by payment date, money out by expense date, running net, by payment method; matches independent SQL
+- ✅ Filters by product/service and customer (sales report); printable reports (Print button)
+- ✅ Real PDF files (Phase 0.4 step 3, done): Download PDF on every report tab and on saved report history
+
+## Future features (documented only, NOT started, not scheduled until the project owner assigns a phase)
+- Historical Data Migration & Spreadsheet Importing (Excel/CSV, possibly Google Sheets): requirements, architecture fit and open decisions in `docs/HISTORICAL_DATA_MIGRATION.md`. Working defaults recorded (one record type at a time, owner/admin/manager only, file never uploaded, 10 MB / 20,000 rows, skip-and-report bad rows). Placement decided by the owner: **after Phase 0.5**. Needs pagination first and the Phase 0.5 inventory module for inventory import.
+
+## Scalability (deferred by decision; measured facts kept for later)
+- On 535,000 sales / 100 businesses, the old per-row access rule made a 60,000-sale business ~17x slower to total (278 ms vs 16 ms); migration 005 brings it back to ~19 ms with isolation unchanged.
+- Still to do when needed: pagination of long lists, multi-business switching, lazy table loading, isolation test suite, ARCHITECTURE/DATABASE_DESIGN/SCALABILITY documents, load tests.
+
+## Phase 0.4 — Automated reporting: 🟡 (plan: docs/PHASE_0_4_AUTOMATED_REPORTING.md)
+- ✅ Step 1: schedules (daily/weekly/monthly/custom time), report history with frozen snapshots, generate now, notification preferences, RLS (migration 010; tested with owner/manager/staff/outsider on a scratch Postgres)
+- ⏸ Step 2: scheduled email delivery with Resend: built and tested with mocks and a scratch DB (migration 011, Edge Function, docs/EMAIL_SETUP.md), but **setup PAUSED by the owner** (not deployed, not tested with real email). Resume later; nothing else depends on it
+- ✅ Step 3: PDF download for Profit & loss, Sales, Expenses, Cash flow, Who owes you, and saved reports (client-side jsPDF, no migration). Receipt PDF upload was done earlier (004).
+
+## Phase 0.5 — Industry-specific modules: 🟡 (in progress, built as optional modules)
+Requirement from the owner: when a business is created, the app (menu and Overview dashboard) should look different and cater to that business type. Foundation built in step 1: per-business module switches (`businesses.modules`, `lib/modules.ts`) that drive the menu and dashboard widgets. Other industries add their own modules and widgets the same way; their exact dashboard layouts are to be agreed with the owner before they are built.
+- ✅ Step 1 — Retail inventory (migration 012): modules + Settings page, track-stock per product, stock in / damaged / stock-count adjustments, automatic deduction on sale (negative stock allowed and warned), stock restored when a sale is deleted, average-cost update on stock in, low/out-of-stock status, inventory valuation, stock history, suppliers, Overview tiles (stock value, needs restocking, restock-soon list), stock hint in New sale. Product performance = existing profit report per item.
+- ⬜ Step 2 — Purchase records (distributors/wholesalers): supplier purchases with payment tracking; stock in linked to a purchase
+- ⬜ Step 3 — Restaurants & food (menu, ingredient/food cost)
+- ⬜ Step 4 — Service providers (catalog, jobs/appointments, provider performance)
+- ⬜ Step 5 — Agencies (projects, client billing, profitability per client/project)
+
+## Phases 0.6 – 1.1: ⬜ (see master prompt)
+- After Phase 0.5: Historical Data Migration (see Future features above)
+
+## Known limitations
+- Sales cannot be edited (delete + re-enter); no stock deduction until Phase 0.5.
+- Profit is overstated for product sales without a cost price (the dashboard warns). No stock deduction until Phase 0.5.
+- Recurring expenses are stored but not auto-created (Phase 0.4).
+- Receipts: no OCR/auto-reading, no bulk download yet.
+- Verified (step 3): migration 003 incl. legacy-data backfill and re-run; create_sale/add_sale_payment rules, price snapshot, overpayment/discount limits, direct-insert lockout, cross-tenant and staff-delete rules on scratch Postgres; full sale → payment → customer history flow in the demo-mode browser.
+- Verified (step 5): dashboard_summary matched independent SQL to the cent across 4 date ranges (incl. monthly buckets), other-business/signed-out/invalid-range calls rejected, JSON shape matches the app type, period selector/compare/empty states in the demo browser.
+- Verified (step 4): migration 004 incl. legacy expense/category conversion and re-run; storage and attachment rules (cross-tenant, staff vs manager delete, 5-file and 5 MB limits, cascade) on scratch Postgres with a storage stub; expense CRUD, filters, receipt upload/compress (22 MB photo -> 890 KB)/view/remove for sales and expenses in the demo-mode browser.
+- NOT yet verified: real Supabase Storage uploads and signed links (needs your project).
+- Verified: type-check, production build, demo-mode browser test, migration SQL and RLS rules on a scratch Postgres.
+- Not yet verified: the app against a live Supabase project (needs your project; see README test checklist).

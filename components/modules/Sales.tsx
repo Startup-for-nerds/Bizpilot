@@ -1,0 +1,343 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { amountMatches } from "@/lib/search";
+import { useWorkspace, type SaleDetail } from "@/lib/workspace";
+import { calcSale, statusFor, type DraftLine } from "@/lib/sales-calc";
+import { isTracked, qty, stockOf } from "@/lib/inventory";
+import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
+import type { PaymentStatus, Sale } from "@/lib/types";
+import type { NavFilter } from "@/lib/dashboard";
+import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+
+export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
+const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
+const STATUS_TONE: Record<PaymentStatus, "green" | "amber" | "slate"> = { paid: "green", partial: "amber", unpaid: "slate" };
+/** Whole days from the sale date to today (0 for today or a future date). */
+export function daysSince(saleDate: string): number {
+  const [y, m, d] = saleDate.split("-").map(Number);
+  const now = new Date();
+  return Math.max(0, Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime() - new Date(y, m - 1, d).getTime()) / 86400000));
+}
+
+/**
+ * Payment status. Pass `saleDate` to also show how long an unpaid or partly paid sale has been waiting.
+ * BizPilot has no payment terms or due dates yet, so "overdue" counts from the sale date.
+ */
+export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleDate?: string }) => {
+  const days = saleDate && status !== "paid" ? daysSince(saleDate) : 0;
+  return (
+    <Badge tone={STATUS_TONE[status]}>
+      <span title={days > 0 ? "Days since the sale date. BizPilot has no payment terms yet." : undefined}>
+        {STATUS_LABEL[status]}{days > 0 && ` (${days} ${days === 1 ? "day" : "days"})`}
+      </span>
+    </Badge>
+  );
+};
+
+export default function Sales({ initial }: { initial?: NavFilter }) {
+  const { sales, customers } = useWorkspace();
+  const [q, setQ] = useState(initial?.q ?? "");
+  const [status, setStatus] = useState(initial?.status ?? "all");
+  const [from, setFrom] = useState(initial?.from ?? "");
+  const [to, setTo] = useState(initial?.to ?? "");
+  const [creating, setCreating] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
+
+  const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return sales.rows.filter((s) =>
+      (status === "all" || (status === "owing" ? s.payment_status !== "paid" : s.payment_status === status)) &&
+      (!from || s.sale_date >= from) && (!to || s.sale_date <= to) &&
+      (!term || s.description.toLowerCase().includes(term) || (customerName(s.customer_id) ?? "").toLowerCase().includes(term) || amountMatches(term, [s.amount, s.amount_paid, round2(toNumber(s.amount) - toNumber(s.amount_paid))])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sales.rows, customers.rows, q, status, from, to]);
+
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
+        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded</p></div>
+        <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>
+      </div>
+      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_150px_150px]">
+        <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
+        <select className="field" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid + partial</option>}<option value="paid">Paid</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid</option>
+        </select>
+        <input aria-label="From date" className="field" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
+        <input aria-label="To date" className="field" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      {(q || status !== "all" || from || to) && !sales.loading && !sales.error && sales.rows.length > 0 && (
+        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
+          <span>Showing {rows.length} of {sales.rows.length} · Total of shown: <strong className="text-slate-800">{money(round2(rows.reduce((t, x) => t + toNumber(x.amount), 0)))}</strong></span>
+          <button className="font-bold text-blue-600" onClick={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }}>Clear filters</button>
+        </div>
+      )}
+
+      {sales.loading ? <LoadingState /> : sales.error ? <ErrorState message={sales.error} onRetry={sales.reload} /> :
+        sales.rows.length === 0 ? (
+          <EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
+            action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first sale</button>} />
+        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
+                <th className="px-5 py-3">Date</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Customer</th><th className="px-5 py-3">Status</th>
+                <th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th>
+              </tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((s) => {
+                  const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
+                  return (
+                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s.id)}>
+                      <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(s.sale_date)}</td>
+                      <td className="max-w-xs truncate px-5 py-4 font-semibold">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></td>
+                      <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}</td>
+                      <td className="px-5 py-4"><StatusBadge status={s.payment_status} saleDate={s.sale_date} /></td>
+                      <td className="px-5 py-4 text-right font-bold">{money(toNumber(s.amount))}</td>
+                      <td className={`px-5 py-4 text-right ${balance > 0 ? "font-semibold text-amber-700" : "text-slate-400"}`}>{balance > 0 ? money(balance) : "—"}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+      {creating && <NewSale onClose={() => setCreating(false)} />}
+      {viewing && <SaleDetailModal saleId={viewing} onClose={() => setViewing(null)} />}
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ New sale */
+
+type Line = { key: string; productId: string; name: string; qty: string; price: string; disc: string };
+const newLine = (): Line => ({ key: crypto.randomUUID(), productId: "", name: "", qty: "1", price: "", disc: "0" });
+const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
+const today = () => dayKey(new Date());
+
+function NewSale({ onClose }: { onClose: () => void }) {
+  const { products, customers, salesApi, receipts, notify } = useWorkspace();
+  const [files, setFiles] = useState<File[]>([]);
+  const [date, setDate] = useState(today());
+  const [customerId, setCustomerId] = useState("");
+  const [lines, setLines] = useState<Line[]>([newLine()]);
+  const [discount, setDiscount] = useState("0");
+  const [pay, setPay] = useState<PaymentStatus>("paid");
+  const [paidStr, setPaidStr] = useState("");
+  const [method, setMethod] = useState("Cash");
+  const [notes, setNotes] = useState("");
+  const [error, setError] = useState("");
+
+  const active = products.rows.filter((p) => p.is_active);
+  const draft: DraftLine[] = lines.map((l) => ({ product_id: l.productId && l.productId !== "__custom" ? l.productId : null, name: l.name.trim(), quantity: num(l.qty), unit_price: num(l.price), discount: 0 }));
+  const totals = calcSale(draft, num(discount));
+  const paid = pay === "paid" ? totals.total : pay === "unpaid" ? 0 : round2(num(paidStr));
+
+  const setLine = (key: string, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  function pickProduct(key: string, id: string) {
+    const p = products.rows.find((x) => x.id === id);
+    setLine(key, p ? { productId: id, name: p.name, price: String(p.selling_price) } : { productId: id, name: "", price: "" });
+  }
+
+  async function save() {
+    for (const [i, l] of lines.entries()) {
+      const d = draft[i];
+      if (!l.productId) return setError(`Line ${i + 1}: choose a product/service or "Custom item".`);
+      if (l.productId === "__custom" && !d.name) return setError(`Line ${i + 1}: enter a name for the custom item.`);
+      if (!(d.quantity > 0)) return setError(`Line ${i + 1}: quantity must be greater than zero.`);
+      if (l.price.trim() === "" || d.unit_price < 0) return setError(`Line ${i + 1}: enter a price of zero or more.`);
+    }
+    if (num(discount) < 0 || num(discount) > totals.subtotal) return setError("Sale discount cannot exceed the subtotal.");
+    if (!(totals.total > 0)) return setError("The sale total must be greater than zero.");
+    if (pay === "partial" && !(paid > 0 && paid < totals.total)) return setError("For a partial payment, enter an amount above 0 and below the total.");
+    if (!date) return setError("Choose the sale date.");
+
+    const res = await salesApi.create({ customer_id: customerId || null, sale_date: date, payment_method: method, amount_paid: paid, discount: num(discount), notes: notes.trim(), lines: draft });
+    if (res.error) return setError(res.error);
+    let message = "Sale recorded.";
+    if (files.length && res.id) {
+      const problems = await receipts.uploadMany("sale", res.id, files);
+      if (problems.length) message = `Sale recorded, but ${problems.length} receipt(s) could not be uploaded: ${problems[0]} You can add them from the sale details.`;
+    }
+    notify(message);
+    onClose();
+  }
+
+  return (
+    <Modal title="New sale" subtitle="Add items, apply a discount if any, and record payment." onClose={onClose} wide>
+      <Form onSubmit={save} error={error} submitLabel="Save sale" onCancel={onClose}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormRow label="Sale date"><input className="field" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></FormRow>
+          <FormRow label="Customer (optional)">
+            <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+              <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </FormRow>
+        </div>
+
+        <div>
+          <div className="mb-2 text-sm font-semibold">Items</div>
+          <div className="space-y-3">
+            {lines.map((l, i) => (
+              <div key={l.key} className="rounded-xl border border-slate-200 p-3">
+                <div className="grid gap-3 sm:grid-cols-[1fr_96px_140px_auto]">
+                  <div>
+                    <span className="mb-1 block text-xs font-semibold text-slate-500">Product / service</span>
+                    <select aria-label={`Item ${i + 1}`} className="field" value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
+                      <option value="">Select product / service…</option>
+                      {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                      <option value="__custom">Custom item…</option>
+                    </select>
+                    {l.productId === "__custom" && <input className="field mt-2" placeholder="Item name" value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} />}
+                    {(() => {
+                      const p = products.rows.find((x) => x.id === l.productId);
+                      if (!p || !isTracked(p)) return null;
+                      const want = lines.filter((x) => x.productId === p.id).reduce((t, x) => t + num(x.qty), 0);
+                      const left = stockOf(p) - want;
+                      return <p className={`mt-1 text-xs ${left < 0 ? "font-semibold text-rose-600" : stockOf(p) <= Number(p.reorder_level ?? 0) ? "text-amber-600" : "text-slate-400"}`}>
+                        {qty(stockOf(p))} {p.unit} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
+                    })()}
+                  </div>
+                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
+                  <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="justify-self-end self-end rounded-lg p-3 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>
+                </div>
+                <div className="mt-2 text-right text-xs text-slate-500">Line total: <strong>{money(totals.lineTotals[i] ?? 0)}</strong></div>
+              </div>
+            ))}
+          </div>
+          <button type="button" className="btn btn-light mt-3" onClick={() => setLines((ls) => [...ls, newLine()])}><Plus size={14} /> Add line</button>
+          {active.length === 0 && <p className="mt-2 text-xs text-slate-400">Tip: add products or services in the catalog to pick them here. You can still use custom items.</p>}
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormRow label="Sale discount (₱)" hint="Taken off the whole sale total."><input className="field" type="number" min="0" step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} /></FormRow>
+          <div className="rounded-xl bg-slate-50 p-4 text-sm">
+            <div className="flex justify-between"><span className="text-slate-500">Subtotal</span><span>{money(totals.subtotal)}</span></div>
+            <div className="flex justify-between"><span className="text-slate-500">Sale discount</span><span>− {money(num(discount))}</span></div>
+            <div className="mt-1 flex justify-between border-t border-slate-200 pt-2 text-base font-extrabold"><span>Total</span><span>{money(totals.total)}</span></div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormRow label="Payment">
+            <select className="field" value={pay} onChange={(e) => setPay(e.target.value as PaymentStatus)}>
+              <option value="paid">Paid in full</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid (pay later)</option>
+            </select>
+          </FormRow>
+          {pay === "partial" && <FormRow label="Amount received (₱)"><input className="field" type="number" min="0" step="0.01" value={paidStr} onChange={(e) => setPaidStr(e.target.value)} /></FormRow>}
+        </div>
+        {pay !== "unpaid" && (
+          <div className="grid gap-4 sm:grid-cols-2">
+            <FormRow label="Payment method"><select className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select></FormRow>
+          </div>
+        )}
+        {totals.total > 0 && <p className="text-xs text-slate-500">Status: <strong>{STATUS_LABEL[statusFor(totals.total, paid)]}</strong>{pay !== "paid" && <> · Balance due: <strong>{money(round2(totals.total - paid))}</strong></>}</p>}
+        <FormRow label="Notes (optional)"><textarea className="field" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></FormRow>
+        <PendingFiles files={files} onChange={setFiles} />
+      </Form>
+    </Modal>
+  );
+}
+
+/* --------------------------------------------------------------- Sale detail */
+
+function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => void }) {
+  const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo } = useWorkspace();
+  const sale = sales.rows.find((s) => s.id === saleId) as Sale | undefined;
+  const [detail, setDetail] = useState<SaleDetail | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [amount, setAmount] = useState("");
+  const [method, setMethod] = useState("Cash");
+  const [paidAt, setPaidAt] = useState(today());
+  const [payError, setPayError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    let alive = true;
+    salesApi.detail(saleId).then((r) => { if (!alive) return; if (r.error) setLoadError(r.error); else setDetail(r.data ?? null); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [saleId, version]);
+
+  if (!sale) return null; // deleted
+  const balance = round2(toNumber(sale.amount) - toNumber(sale.amount_paid));
+  const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? "Walk-in";
+
+  async function addPayment() {
+    const value = round2(Number(amount));
+    if (!(value > 0)) return setPayError("Enter a payment amount above zero.");
+    if (value > balance) return setPayError(`Payment cannot exceed the balance (${money(balance)}).`);
+    const r = await salesApi.addPayment(saleId, value, method, paidAt);
+    if (r.error) return setPayError(r.error);
+    setAmount(""); setPayError(""); setVersion((v) => v + 1); notify("Payment recorded.");
+  }
+
+  return (
+    <Modal title="Sale details" subtitle={`${dateLabel(sale.sale_date)} · ${customer}`} onClose={onClose} wide>
+      <div className="mb-4"><StatusBadge status={sale.payment_status} saleDate={sale.sale_date} /></div>
+      {loadError ? <ErrorState message={loadError} /> : !detail ? <LoadingState /> : (
+        <>
+          <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-4 py-2">Item</th><th className="px-4 py-2 text-right">Qty</th><th className="px-4 py-2 text-right">Price</th>{detail.items.some((i) => toNumber(i.discount_amount) > 0) && <th className="px-4 py-2 text-right">Disc.</th>}<th className="px-4 py-2 text-right">Total</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {detail.items.map((i) => <tr key={i.id}><td className="px-4 py-2 font-semibold">{i.item_name}</td><td className="px-4 py-2 text-right">{toNumber(i.quantity)}</td><td className="px-4 py-2 text-right">{money(toNumber(i.unit_price))}</td>{detail.items.some((x) => toNumber(x.discount_amount) > 0) && <td className="px-4 py-2 text-right text-slate-500">{toNumber(i.discount_amount) ? money(toNumber(i.discount_amount)) : "—"}</td>}<td className="px-4 py-2 text-right font-bold">{money(toNumber(i.line_total))}</td></tr>)}
+              </tbody>
+            </table>
+          </div>
+          <dl className="ml-auto mt-4 max-w-xs space-y-1 text-sm">
+            <Row k="Subtotal" v={money(toNumber(sale.subtotal))} />
+            {toNumber(sale.discount_amount) > 0 && <Row k="Sale discount" v={`− ${money(toNumber(sale.discount_amount))}`} />}
+            <Row k="Total" v={money(toNumber(sale.amount))} strong />
+            <Row k="Received" v={money(toNumber(sale.amount_paid))} />
+            <Row k="Balance due" v={money(balance)} strong={balance > 0} />
+          </dl>
+          {sale.notes && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{sale.notes}</p>}
+
+          <div className="mt-6"><ReceiptList kind="sale" recordId={saleId} /></div>
+
+          <h3 className="mb-2 mt-6 text-sm font-bold">Payments</h3>
+          {detail.payments.length === 0 ? <p className="text-sm text-slate-400">No payments recorded.</p> : (
+            <ul className="divide-y divide-slate-100 text-sm">
+              {detail.payments.map((p) => <li key={p.id} className="flex justify-between py-2"><span>{dateLabel(p.paid_at)} · {p.method}</span><strong>{money(toNumber(p.amount))}</strong></li>)}
+            </ul>
+          )}
+
+          {balance > 0 && (
+            <form className="mt-4 rounded-xl border border-slate-200 p-4" onSubmit={(e) => { e.preventDefault(); addPayment(); }}>
+              <div className="mb-2 text-sm font-bold">Record a payment</div>
+              <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
+                <input aria-label="Payment amount" className="field" type="number" min="0" step="0.01" placeholder={`Up to ${balance}`} value={amount} onChange={(e) => setAmount(e.target.value)} />
+                <select aria-label="Payment method" className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+                <input aria-label="Payment date" className="field" type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
+                <button className="btn btn-primary">Add payment</button>
+              </div>
+              <button type="button" className="mt-2 text-xs font-semibold text-blue-600" onClick={() => setAmount(String(balance))}>Pay full balance</button>
+              {payError && <p className="mt-2 text-sm text-rose-600">{payError}</p>}
+            </form>
+          )}
+        </>
+      )}
+      <div className="mt-6 flex justify-between">
+        {canDelete ? <button className="btn btn-light text-rose-600" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Delete sale</button> : <span />}
+        <button className="btn btn-light" onClick={onClose}>Close</button>
+      </div>
+      {confirmDelete && (
+        <ConfirmDialog title="Delete this sale?" message="The sale, its items, payments and receipt photos will be permanently removed and totals will change. Only do this to correct a mistake."
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => { const cleared = await receipts.removeAllFor("sale", saleId); if (cleared.error) { setConfirmDelete(false); notify(cleared.error); return; } const r = await sales.remove(saleId); setConfirmDelete(false); if (r.error) notify(r.error); else { if (!isDemo) products.reload(); /* stock is put back by the database */ notify("Sale deleted."); onClose(); } }} />
+      )}
+    </Modal>
+  );
+}
+
+const Row = ({ k, v, strong }: { k: string; v: string; strong?: boolean }) => (
+  <div className={`flex justify-between ${strong ? "font-extrabold" : ""}`}><dt className="text-slate-500">{k}</dt><dd>{v}</dd></div>
+);

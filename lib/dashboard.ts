@@ -1,0 +1,101 @@
+import { dayKey, round2, toNumber } from "./format";
+import type { Category, Expense, Sale } from "./types";
+
+/** Shape returned by the database function dashboard_summary() (see migration 005). */
+export type DashboardSummary = {
+  granularity: "day" | "month";
+  from: string;
+  to: string;
+  sales: { total: number; count: number; discounts: number };
+  cash_received: number;
+  outstanding: { total: number; count: number };
+  expenses: { total: number; count: number };
+  /** profit = sales - cogs. coverage_pct = share of PRODUCT sales that had a cost price (null = no product sales). */
+  gross_profit: { cogs: number; profit: number; coverage_pct: number | null; missing_cost_items: number };
+  /** sales - cogs - expenses */
+  net_profit: number;
+  series: { day: string; sales: number; expenses: number }[];
+  top_items: { name: string; revenue: number; quantity: number }[];
+  top_expense_categories: { name: string; total: number }[];
+  recent_sales: { id: string; description: string; amount: number; sale_date: string; payment_status: "paid" | "partial" | "unpaid" }[];
+  recent_expenses: { id: string; description: string; amount: number; expense_date: string; category: string }[];
+};
+
+export type Preset = "today" | "7d" | "30d" | "month" | "last_month" | "year" | "custom";
+export const PRESET_LABEL: Record<Preset, string> = {
+  today: "Today", "7d": "Last 7 days", "30d": "Last 30 days", month: "This month", last_month: "Last month", year: "This year", custom: "Custom range",
+};
+
+const fromKey = (k: string) => { const [y, m, d] = k.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+
+export function rangeFor(preset: Preset, customFrom: string, customTo: string): { from: string; to: string } {
+  const today = new Date();
+  const t = dayKey(today);
+  switch (preset) {
+    case "today": return { from: t, to: t };
+    case "7d": return { from: dayKey(addDays(today, -6)), to: t };
+    case "30d": return { from: dayKey(addDays(today, -29)), to: t };
+    case "month": return { from: dayKey(new Date(today.getFullYear(), today.getMonth(), 1)), to: t };
+    case "last_month": return { from: dayKey(new Date(today.getFullYear(), today.getMonth() - 1, 1)), to: dayKey(new Date(today.getFullYear(), today.getMonth(), 0)) };
+    case "year": return { from: dayKey(new Date(today.getFullYear(), 0, 1)), to: t };
+    default: return { from: customFrom, to: customTo };
+  }
+}
+
+/** The period of equal length immediately before [from, to]. */
+export function previousRange(from: string, to: string): { from: string; to: string } {
+  const f = fromKey(from), t = fromKey(to);
+  const days = Math.round((t.getTime() - f.getTime()) / 86400000) + 1;
+  return { from: dayKey(addDays(f, -days)), to: dayKey(addDays(f, -1)) };
+}
+
+/** Percent change, or null when there is nothing to compare with (previous period was zero). */
+export function pctChange(current: number, previous: number): number | null {
+  if (!previous) return null;
+  return Math.round(((current - previous) / Math.abs(previous)) * 1000) / 10;
+}
+
+/**
+ * Preview-mode only: builds the same summary from the in-memory demo rows.
+ * (Connected mode never does this; the database computes it.) Item costs are unknown in demo data.
+ */
+export function demoSummary(sales: Sale[], expenses: Expense[], categories: Category[], from: string, to: string): DashboardSummary {
+  const days = Math.round((fromKey(to).getTime() - fromKey(from).getTime()) / 86400000) + 1;
+  const granularity = days > 92 ? "month" : "day";
+  const bucket = (k: string) => (granularity === "day" ? k : `${k.slice(0, 7)}-01`);
+  const inRange = (k: string) => k >= from && k <= to;
+
+  const s = sales.filter((x) => inRange(x.sale_date));
+  const e = expenses.filter((x) => inRange(x.expense_date));
+  const salesBy = new Map<string, number>(), expBy = new Map<string, number>();
+  s.forEach((x) => salesBy.set(bucket(x.sale_date), (salesBy.get(bucket(x.sale_date)) ?? 0) + toNumber(x.amount)));
+  e.forEach((x) => expBy.set(bucket(x.expense_date), (expBy.get(bucket(x.expense_date)) ?? 0) + toNumber(x.amount)));
+
+  const keys: string[] = [];
+  for (let d = fromKey(from); d <= fromKey(to); d = addDays(d, 1)) { const k = bucket(dayKey(d)); if (keys[keys.length - 1] !== k) keys.push(k); }
+
+  const catTotals = new Map<string, number>();
+  e.forEach((x) => { const n = categories.find((c) => c.id === x.category_id)?.name ?? "Uncategorized"; catTotals.set(n, (catTotals.get(n) ?? 0) + toNumber(x.amount)); });
+  const recentS = [...sales].sort((a, b) => b.sale_date.localeCompare(a.sale_date)).slice(0, 5);
+  const recentE = [...expenses].sort((a, b) => b.expense_date.localeCompare(a.expense_date)).slice(0, 5);
+  const owing = sales.filter((x) => toNumber(x.amount) > toNumber(x.amount_paid));
+
+  return {
+    granularity, from, to,
+    sales: { total: round2(s.reduce((t, x) => t + toNumber(x.amount), 0)), count: s.length, discounts: round2(s.reduce((t, x) => t + toNumber(x.discount_amount), 0)) },
+    cash_received: round2(s.reduce((t, x) => t + toNumber(x.amount_paid), 0)), // demo approximation: payments are not tracked by date here
+    outstanding: { total: round2(owing.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0)), count: owing.length },
+    expenses: { total: round2(e.reduce((t, x) => t + toNumber(x.amount), 0)), count: e.length },
+    gross_profit: { cogs: 0, profit: round2(s.reduce((a, x) => a + toNumber(x.amount), 0)), coverage_pct: null, missing_cost_items: 0 }, // demo rows carry no item costs
+    net_profit: round2(s.reduce((a, x) => a + toNumber(x.amount), 0) - e.reduce((a, x) => a + toNumber(x.amount), 0)),
+    series: keys.map((k) => ({ day: k, sales: round2(salesBy.get(k) ?? 0), expenses: round2(expBy.get(k) ?? 0) })),
+    top_items: [],
+    top_expense_categories: [...catTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, total]) => ({ name, total: round2(total) })),
+    recent_sales: recentS.map((x) => ({ id: x.id, description: x.description, amount: toNumber(x.amount), sale_date: x.sale_date, payment_status: x.payment_status })),
+    recent_expenses: recentE.map((x) => ({ id: x.id, description: x.description, amount: toNumber(x.amount), expense_date: x.expense_date, category: categories.find((c) => c.id === x.category_id)?.name ?? "Uncategorized" })),
+  };
+}
+
+/** Filters the dashboard hands to another tab when you click a tile, chart point or list item. */
+export type NavFilter = { from?: string; to?: string; status?: string; q?: string; cat?: string; tab?: string };

@@ -1,0 +1,137 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { StatusBadge } from "./Sales";
+import { dateLabel, money, round2, toNumber } from "@/lib/format";
+import { Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { useWorkspace } from "@/lib/workspace";
+import type { Customer } from "@/lib/types";
+import { ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+
+export default function Customers() {
+  const { customers, sales, canDelete, notify } = useWorkspace();
+  const [viewing, setViewing] = useState<Customer | null>(null);
+  const stats = useMemo(() => {
+    const m = new Map<string, { count: number; spent: number; owed: number }>();
+    sales.rows.forEach((x) => {
+      if (!x.customer_id) return;
+      const e = m.get(x.customer_id) ?? { count: 0, spent: 0, owed: 0 };
+      e.count += 1; e.spent += toNumber(x.amount); e.owed += toNumber(x.amount) - toNumber(x.amount_paid);
+      m.set(x.customer_id, e);
+    });
+    return m;
+  }, [sales.rows]);
+  const [q, setQ] = useState("");
+  const [editing, setEditing] = useState<Customer | "new" | null>(null);
+  const [deleting, setDeleting] = useState<Customer | null>(null);
+
+  const rows = useMemo(() => {
+    const term = q.trim().toLowerCase();
+    return customers.rows.filter((c) => !term || [c.name, c.email, c.phone, c.address, c.notes].some((v) => v?.toLowerCase().includes(term)));
+  }, [customers.rows, q]);
+
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
+        <div><h2 className="font-bold">Customers</h2><p className="mt-1 text-xs text-slate-400">{customers.rows.length} customer profiles</p></div>
+        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add customer</button>
+      </div>
+      <div className="border-b border-slate-100 p-4">
+        <SearchBox className="max-w-md" value={q} onChange={setQ} placeholder="Search name, phone, email, notes" />
+      </div>
+
+      {customers.loading ? <LoadingState /> : customers.error ? <ErrorState message={customers.error} onRetry={customers.reload} /> :
+        customers.rows.length === 0 ? (
+          <EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
+            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first customer</button>} />
+        ) : rows.length === 0 ? (
+          <EmptyState icon={Search} title="No matches" text="No customers match your search." />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Name</th><th className="px-5 py-3">Contact</th><th className="px-5 py-3 text-right">Sales</th><th className="px-5 py-3 text-right">Total spent</th><th className="px-5 py-3 text-right">Owes</th><th className="px-5 py-3">Notes</th><th className="px-5 py-3" /></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {rows.map((c) => (
+                  <tr key={c.id}>
+                    <td className="px-5 py-4 font-semibold"><button className="text-left text-blue-700 hover:underline" onClick={() => setViewing(c)}>{c.name}</button></td>
+                    <td className="px-5 py-4 text-slate-500"><div>{c.phone || "—"}</div><div className="text-xs">{c.email || ""}</div></td>
+                    <td className="px-5 py-4 text-right text-slate-500">{stats.get(c.id)?.count ?? 0}</td><td className="px-5 py-4 text-right font-bold">{money(round2(stats.get(c.id)?.spent ?? 0))}</td><td className="px-5 py-4 text-right text-amber-700">{(stats.get(c.id)?.owed ?? 0) > 0.004 ? money(round2(stats.get(c.id)!.owed)) : "—"}</td>
+                    <td className="max-w-xs truncate px-5 py-4 text-slate-500">{c.notes || "—"}</td>
+                    <td className="whitespace-nowrap px-5 py-4 text-right">
+                      <button aria-label={`Edit ${c.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(c)}><Pencil size={15} /></button>
+                      {canDelete && <button aria-label={`Delete ${c.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(c)}><Trash2 size={15} /></button>}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+      {viewing && <CustomerHistory customer={customers.rows.find((c) => c.id === viewing.id) ?? viewing} onClose={() => setViewing(null)} />}
+      {editing && <CustomerForm customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
+      {deleting && (
+        <ConfirmDialog title="Delete customer?" message={`"${deleting.name}" will be permanently removed.`} onCancel={() => setDeleting(null)}
+          onConfirm={async () => { const r = await customers.remove(deleting.id); setDeleting(null); notify(r.error ?? "Customer deleted."); }} />
+      )}
+    </section>
+  );
+}
+
+function CustomerForm({ customer, onClose, onSaved }: { customer: Customer | null; onClose: () => void; onSaved: (m: string) => void }) {
+  const { customers } = useWorkspace();
+  const [f, setF] = useState({ name: customer?.name ?? "", phone: customer?.phone ?? "", email: customer?.email ?? "", address: customer?.address ?? "", notes: customer?.notes ?? "" });
+  const [error, setError] = useState("");
+  const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
+
+  async function save() {
+    if (!f.name.trim()) return setError("Name is required.");
+    if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) return setError("Enter a valid email address or leave it blank.");
+    const values = { name: f.name.trim(), phone: f.phone.trim() || null, email: f.email.trim() || null, address: f.address.trim() || null, notes: f.notes.trim() || null };
+    const res = customer ? await customers.update(customer.id, values) : await customers.create(values);
+    if (res.error) return setError(res.error);
+    onSaved(customer ? "Customer updated." : "Customer added.");
+  }
+
+  return (
+    <Modal title={customer ? "Edit customer" : "Add customer"} onClose={onClose}>
+      <Form onSubmit={save} error={error} submitLabel={customer ? "Save changes" : "Add customer"} onCancel={onClose}>
+        <FormRow label="Name *"><input className="field" value={f.name} onChange={(e) => set("name", e.target.value)} /></FormRow>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormRow label="Phone"><input className="field" value={f.phone} onChange={(e) => set("phone", e.target.value)} /></FormRow>
+          <FormRow label="Email"><input className="field" type="email" value={f.email} onChange={(e) => set("email", e.target.value)} /></FormRow>
+        </div>
+        <FormRow label="Address"><input className="field" value={f.address} onChange={(e) => set("address", e.target.value)} /></FormRow>
+        <FormRow label="Notes"><textarea className="field" rows={3} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
+      </Form>
+    </Modal>
+  );
+}
+
+function CustomerHistory({ customer, onClose }: { customer: Customer; onClose: () => void }) {
+  const { sales } = useWorkspace();
+  const mine = sales.rows.filter((x) => x.customer_id === customer.id);
+  const spent = round2(mine.reduce((t, x) => t + toNumber(x.amount), 0));
+  const owed = round2(mine.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0));
+  return (
+    <Modal title={customer.name} subtitle={[customer.phone, customer.email, customer.address].filter(Boolean).join(" · ") || "No contact details"} onClose={onClose} wide>
+      <div className="mb-4 grid grid-cols-3 gap-3 text-center">
+        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Sales</div><div className="font-extrabold">{mine.length}</div></div>
+        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Total spent</div><div className="font-extrabold">{money(spent)}</div></div>
+        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Outstanding</div><div className="font-extrabold">{money(owed)}</div></div>
+      </div>
+      {customer.notes && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{customer.notes}</p>}
+      {mine.length === 0 ? <p className="text-sm text-slate-400">No sales linked to this customer yet.</p> : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {mine.map((x) => (
+            <li key={x.id} className="flex items-center justify-between gap-3 py-3">
+              <div><div className="font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.sale_date)}</div></div>
+              <div className="flex items-center gap-3"><StatusBadge status={x.payment_status} saleDate={x.sale_date} /><strong>{money(toNumber(x.amount))}</strong></div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="mt-5 text-right"><button className="btn btn-light" onClick={onClose}>Close</button></div>
+    </Modal>
+  );
+}

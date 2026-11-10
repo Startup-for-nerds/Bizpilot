@@ -1,0 +1,499 @@
+"use client";
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { calcSale, statusFor, type DraftLine } from "./sales-calc";
+import type { User } from "@supabase/supabase-js";
+import { isSupabaseConfigured, supabase } from "./supabase";
+import { useBusinessTable, type TableState } from "./useBusinessTable";
+import {
+  DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_SALES, DEMO_SUPPLIERS,
+} from "./demo-data";
+import { extFor, prepareForUpload } from "./receipts";
+import { demoSummary, type DashboardSummary } from "./dashboard";
+import { demoProfit, type ProfitReport } from "./profit";
+import { demoReceivables, type Receivables } from "./receivables";
+import { dayKey } from "./format";
+import { demoReportSummary, type Frequency, type NotificationPrefs, type ReportRun, type ReportSchedule, type Section } from "./schedules";
+import { demoCashFlow, type CashFlowData, demoExpenseReport, demoSalesReport, type ExpenseReportData, type ExpenseReportFilter, type SalesReportData, type SalesReportFilter } from "./reports";
+import type { Attachment, Business, Category, Customer, Expense, Product, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
+
+type Status = "loading" | "signed_out" | "needs_business" | "ready" | "error";
+
+export type NewSaleInput = {
+  customer_id: string | null; sale_date: string; payment_method: string; amount_paid: number;
+  discount: number; notes: string; lines: DraftLine[];
+};
+export type StockInput = { product_id: string; type: "stock_in" | "damaged" | "adjustment"; quantity: number; unit_cost?: number | null; supplier_id?: string | null; note?: string; date?: string };
+export type SaleDetail = { items: SaleItem[]; payments: SalePayment[] };
+type Result = { error: string | null };
+export type RecordKind = "sale" | "expense";
+
+type Workspace = {
+  isDemo: boolean;
+  status: Status;
+  error: string;
+  user: User | null;
+  business: Business | null;
+  role: Role | null;
+  canDelete: boolean; // owner / admin / manager (mirrors the database policy)
+  notice: string;
+  notify: (message: string) => void;
+  signIn: (email: string, password: string) => Promise<string | null>;
+  signUp: (email: string, password: string) => Promise<string | null>;
+  signOut: () => Promise<void>;
+  createBusiness: (name: string, industry: string) => Promise<string | null>;
+  retry: () => void;
+  sales: TableState<Sale>;
+  salesApi: {
+    create: (input: NewSaleInput) => Promise<Result & { id?: string }>;
+    addPayment: (saleId: string, amount: number, method: string, paidAt: string) => Promise<Result>;
+    detail: (saleId: string) => Promise<Result & { data?: SaleDetail }>;
+  };
+  expenses: TableState<Expense>;
+  /** Dashboard numbers for a date range. Connected mode: computed by the database. Demo mode: from sample rows. */
+  dashboard: (from: string, to: string) => Promise<{ error: string | null; data?: DashboardSummary }>;
+  /** Profit report for a date range (detail=false returns the summary only). */
+  profitReport: (from: string, to: string, detail?: boolean) => Promise<{ error: string | null; data?: ProfitReport }>;
+  /** Sales report and expense report for a date range with optional filters (computed by the database). */
+  /** Phase 0.4: report schedules, report history and the current user's notification preferences. */
+  reportSchedules: TableState<ReportSchedule>;
+  reportRuns: TableState<ReportRun>;
+  notificationPrefs: TableState<NotificationPrefs>;
+  /** Generate a report now (manual) and keep it in the history. */
+  generateReport: (frequency: Frequency | "custom", from: string, to: string, sections: Section[]) => Promise<{ error: string | null; id?: string }>;
+  cashFlow: (from: string, to: string) => Promise<{ error: string | null; data?: CashFlowData }>;
+  salesReport: (from: string, to: string, filter?: SalesReportFilter) => Promise<{ error: string | null; data?: SalesReportData }>;
+  expenseReport: (from: string, to: string, filter?: ExpenseReportFilter) => Promise<{ error: string | null; data?: ExpenseReportData }>;
+  /** Unpaid sales grouped by age, as of today. */
+  receivables: () => Promise<{ error: string | null; data?: Receivables }>;
+  attachments: TableState<Attachment>;
+  receipts: {
+    forRecord: (kind: RecordKind, id: string) => Attachment[];
+    upload: (kind: RecordKind, recordId: string, file: File) => Promise<Result>;
+    /** Uploads several files; returns a list of problems (empty when all succeeded). */
+    uploadMany: (kind: RecordKind, recordId: string, files: File[]) => Promise<string[]>;
+    remove: (att: Attachment) => Promise<Result>;
+    /** Removes every stored file of a record. Call BEFORE deleting the sale/expense itself. */
+    removeAllFor: (kind: RecordKind, recordId: string) => Promise<Result>;
+    url: (att: Attachment) => Promise<string | null>;
+  };
+  categories: TableState<Category>;
+  products: TableState<Product>;
+  customers: TableState<Customer>;
+  /** Phase 0.5 (Retail): optional modules, suppliers and the stock ledger. */
+  suppliers: TableState<Supplier>;
+  setModule: (key: string, enabled: boolean) => Promise<Result>;
+  stock: {
+    movements: (productId?: string, limit?: number) => Promise<Result & { data?: StockMovement[] }>;
+    record: (input: StockInput) => Promise<Result>;
+  };
+};
+
+const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** Seeded demo sales have no stored lines: show them as a single line plus one payment. */
+function demoFallback(sale: Sale): SaleDetail {
+  return {
+    items: [{ id: `${sale.id}-i`, sale_id: sale.id, product_id: null, item_name: sale.description, item_type: "custom", quantity: 1, unit_price: sale.subtotal, unit_cost: null, discount_amount: 0, line_total: sale.subtotal }],
+    payments: sale.amount_paid > 0 ? [{ id: `${sale.id}-p`, sale_id: sale.id, amount: sale.amount_paid, method: sale.payment_method ?? "Cash", paid_at: sale.sale_date }] : [],
+  };
+}
+
+const Ctx = createContext<Workspace | null>(null);
+
+export function useWorkspace() {
+  const v = useContext(Ctx);
+  if (!v) throw new Error("useWorkspace must be used inside <WorkspaceProvider>");
+  return v;
+}
+
+export function WorkspaceProvider({ children }: { children: ReactNode }) {
+  const isDemo = !isSupabaseConfigured;
+  const [status, setStatus] = useState<Status>(isDemo ? "ready" : "loading");
+  const [user, setUser] = useState<User | null>(null);
+  const [business, setBusiness] = useState<Business | null>(isDemo ? DEMO_BUSINESS : null);
+  const [role, setRole] = useState<Role | null>(isDemo ? "owner" : null);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const loadedFor = useRef<string | null>(null);
+
+  const loadBusiness = useCallback(async (u: User) => {
+    if (!supabase) return;
+    setStatus((s) => (s === "ready" ? s : "loading"));
+    let first = await supabase
+      .from("business_members")
+      .select("role, businesses(id,name,industry,modules)")
+      .eq("user_id", u.id)
+      .order("created_at", { ascending: true })
+      .limit(1)
+      .maybeSingle();
+    if (first.error && /modules/i.test(first.error.message)) {
+      // migration 012 not run yet: load the business without the modules column so the app keeps working
+      const fb = await supabase.from("business_members").select("role, businesses(id,name,industry)")
+        .eq("user_id", u.id).order("created_at", { ascending: true }).limit(1).maybeSingle();
+      first = fb as typeof first;
+    }
+    const { data, error: err } = first;
+    if (err) {
+      loadedFor.current = null;
+      setError(err.message);
+      setStatus("error");
+      return;
+    }
+    const row = data as unknown as { role: Role; businesses: Business | Business[] | null } | null;
+    const b = Array.isArray(row?.businesses) ? row?.businesses[0] : row?.businesses;
+    loadedFor.current = u.id;
+    if (!row || !b) {
+      setBusiness(null);
+      setRole(null);
+      setStatus("needs_business");
+    } else {
+      setBusiness(b);
+      setRole(row.role);
+      setStatus("ready");
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!supabase) return;
+    // onAuthStateChange also fires INITIAL_SESSION on subscribe, so no separate getSession() call is needed.
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      const u = session?.user ?? null;
+      if (!u) {
+        loadedFor.current = null;
+        setUser(null);
+        setBusiness(null);
+        setRole(null);
+        setStatus("signed_out");
+        return;
+      }
+      setUser(u);
+      if (event === "TOKEN_REFRESHED" || loadedFor.current === u.id) return; // already loaded
+      // Defer: calling Supabase inside this callback can deadlock the auth client.
+      setTimeout(() => loadBusiness(u), 0);
+    });
+    return () => data.subscription.unsubscribe();
+  }, [loadBusiness]);
+
+  const scope = { businessId: business?.id ?? null, userId: user?.id ?? null, demo: isDemo };
+  const sales = useBusinessTable<Sale>("sales", { ...scope, seed: DEMO_SALES, orderBy: "sale_date" });
+  const expenses = useBusinessTable<Expense>("expenses", { ...scope, seed: DEMO_EXPENSES });
+  const attachments = useBusinessTable<Attachment>("attachments", { ...scope, seed: [] });
+  const categories = useBusinessTable<Category>("categories", { ...scope, seed: DEMO_CATEGORIES, orderBy: "name", ascending: true });
+  const products = useBusinessTable<Product>("products", { ...scope, seed: DEMO_PRODUCTS, orderBy: "name", ascending: true });
+  const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, seed: [], orderBy: "created_at" });
+  const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, seed: [], orderBy: "created_at" });
+  const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, seed: [], orderBy: "created_at" });
+  const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
+  const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
+
+  // ---- Sales API. Connected mode uses database functions (totals computed server-side); demo mode keeps it in memory.
+  const demoDetails = useRef(new Map<string, SaleDetail>());
+  const missingMigration = "Run supabase/migrations/003_sales_line_items.sql in Supabase (see README).";
+
+  const salesApi: Workspace["salesApi"] = {
+    async create(input) {
+      const { lines } = input;
+      if (isDemo) {
+        const t = calcSale(lines, input.discount);
+        const id = crypto.randomUUID();
+        const names = lines.map((l) => l.name);
+        const description = names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : "");
+        const items: SaleItem[] = lines.map((l, i) => ({
+          id: crypto.randomUUID(), sale_id: id, product_id: l.product_id, item_name: l.name, item_type: l.product_id ? "product" : "custom",
+          quantity: l.quantity, unit_price: l.unit_price, unit_cost: null, discount_amount: l.discount, line_total: t.lineTotals[i],
+        }));
+        const payments: SalePayment[] = input.amount_paid > 0
+          ? [{ id: crypto.randomUUID(), sale_id: id, amount: input.amount_paid, method: input.payment_method, paid_at: input.sale_date }] : [];
+        demoDetails.current.set(id, { items, payments });
+        for (const l of lines) { // demo: tracked products lose stock when sold
+          const p = l.product_id ? products.rows.find((x) => x.id === l.product_id) : null;
+          if (p?.track_stock) {
+            const bal = Number(p.stock_qty ?? 0) - l.quantity;
+            await products.update(p.id, { stock_qty: bal });
+            demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: "sale", quantity: -l.quantity, balance_after: bal, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Sale", created_at: new Date().toISOString() });
+          }
+        }
+        const created = await sales.create({
+          id, description, amount: t.total, subtotal: t.subtotal, discount_amount: input.discount, amount_paid: input.amount_paid,
+          payment_status: statusFor(t.total, input.amount_paid), customer_id: input.customer_id, sale_date: input.sale_date,
+          payment_method: input.payment_method, notes: input.notes || null,
+        });
+        return { error: created.error, id };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { data, error: err } = await supabase.rpc("create_sale", {
+        p_business_id: business.id, p_customer_id: input.customer_id, p_sale_date: input.sale_date,
+        p_payment_method: input.payment_method, p_amount_paid: input.amount_paid, p_discount: input.discount, p_notes: input.notes,
+        p_items: lines.map((l) => ({ product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price: l.unit_price, discount: l.discount })),
+      });
+      if (err) return { error: err.code === "PGRST202" ? missingMigration : err.message };
+      await sales.reload();
+      if (business.modules?.inventory) await products.reload(); // stock was deducted in the database
+      return { error: null, id: (data as unknown as Sale | null)?.id };
+    },
+
+    async addPayment(saleId, amount, method, paidAt) {
+      if (isDemo) {
+        const sale = sales.rows.find((x) => x.id === saleId);
+        if (!sale) return { error: "Sale not found." };
+        const balance = round(sale.amount - sale.amount_paid);
+        if (amount <= 0 || amount > balance) return { error: `Payment must be between 0 and the balance (${balance}).` };
+        const d = demoDetails.current.get(saleId) ?? demoFallback(sale);
+        d.payments = [...d.payments, { id: crypto.randomUUID(), sale_id: saleId, amount, method, paid_at: paidAt }];
+        demoDetails.current.set(saleId, d);
+        const paid = round(sale.amount_paid + amount);
+        return sales.update(saleId, { amount_paid: paid, payment_status: statusFor(sale.amount, paid) });
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("add_sale_payment", { p_sale_id: saleId, p_amount: amount, p_method: method, p_paid_at: paidAt });
+      if (err) return { error: err.code === "PGRST202" ? missingMigration : err.message };
+      await sales.reload();
+      return { error: null };
+    },
+
+    async detail(saleId) {
+      if (isDemo) {
+        const sale = sales.rows.find((x) => x.id === saleId);
+        const d = demoDetails.current.get(saleId) ?? (sale ? demoFallback(sale) : { items: [], payments: [] });
+        return { error: null, data: d };
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const [i, p] = await Promise.all([
+        supabase.from("sale_items").select("*").eq("sale_id", saleId).order("created_at", { ascending: true }),
+        supabase.from("sale_payments").select("*").eq("sale_id", saleId).order("paid_at", { ascending: true }),
+      ]);
+      if (i.error || p.error) return { error: (i.error ?? p.error)!.message };
+      return { error: null, data: { items: (i.data ?? []) as SaleItem[], payments: (p.data ?? []) as SalePayment[] } };
+    },
+  };
+
+  // ---- Dashboard summary
+  const dashboard: Workspace["dashboard"] = async (from, to) => {
+    if (isDemo) return { error: null, data: demoSummary(sales.rows, expenses.rows, categories.rows, from, to) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("dashboard_summary", { p_business_id: business.id, p_from: from, p_to: to });
+    if (err) return { error: err.code === "PGRST202" ? "The dashboard function is missing. Run supabase/migrations/005_dashboard_summary.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as DashboardSummary };
+  };
+
+  // ---- Profit report
+  const profitReport: Workspace["profitReport"] = async (from, to, detail = true) => {
+    if (isDemo) return { error: null, data: demoProfit(sales.rows, expenses.rows, categories.rows, from, to, detail) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("profit_report", { p_business_id: business.id, p_from: from, p_to: to, p_detail: detail });
+    if (err) return { error: err.code === "PGRST202" ? "The profit report function is missing. Run supabase/migrations/006_profit_report.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as ProfitReport };
+  };
+
+  // ---- Sales and expense reports
+  const generateReport: Workspace["generateReport"] = async (frequency, from, to, sections) => {
+    if (isDemo) {
+      const r = await reportRuns.create({
+        schedule_id: null, schedule_name: null, frequency, period_from: from, period_to: to, trigger: "manual", status: "generated",
+        summary: demoReportSummary(sales.rows, expenses.rows, categories.rows, from, to), sections, recipients: [], attempts: 0, last_error: null, sent_at: null,
+      });
+      return { error: r.error, id: r.row?.id };
+    }
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("create_report_run", { p_business_id: business.id, p_frequency: frequency, p_from: from, p_to: to, p_sections: sections });
+    if (err) return { error: err.code === "PGRST202" ? "The report function is missing. Run supabase/migrations/010_report_schedules.sql in Supabase (see README)." : err.code === "42501" || /row-level security/i.test(err.message) ? "Only owners, admins and managers can generate reports." : err.message };
+    await reportRuns.reload();
+    return { error: null, id: data as string };
+  };
+  const cashFlow: Workspace["cashFlow"] = async (from, to) => {
+    if (isDemo) return { error: null, data: demoCashFlow(sales.rows, expenses.rows, from, to) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("cash_flow", { p_business_id: business.id, p_from: from, p_to: to });
+    if (err) return { error: err.code === "PGRST202" ? "The cash flow function is missing. Run supabase/migrations/009_cash_flow.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as CashFlowData };
+  };
+  const salesReport: Workspace["salesReport"] = async (from, to, f = {}) => {
+    if (isDemo) return { error: null, data: demoSalesReport(sales.rows, customers.rows, from, to, f) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("sales_report", { p_business_id: business.id, p_from: from, p_to: to, p_customer_id: f.customerId || null, p_product_id: f.productId || null, p_status: f.status || null, p_row_limit: f.limit ?? 500 });
+    if (err) return { error: err.code === "PGRST202" ? "The sales report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as SalesReportData };
+  };
+  const expenseReport: Workspace["expenseReport"] = async (from, to, f = {}) => {
+    if (isDemo) return { error: null, data: demoExpenseReport(expenses.rows, categories.rows, from, to, f) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("expense_report", { p_business_id: business.id, p_from: from, p_to: to, p_category: f.category || null, p_method: f.method || null, p_row_limit: f.limit ?? 500 });
+    if (err) return { error: err.code === "PGRST202" ? "The expense report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as ExpenseReportData };
+  };
+
+  // ---- Accounts receivable aging
+  const receivables: Workspace["receivables"] = async () => {
+    const today = dayKey(new Date());
+    if (isDemo) return { error: null, data: demoReceivables(sales.rows, customers.rows, today) };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("receivables_aging", { p_business_id: business.id, p_as_of: today });
+    if (err) return { error: err.code === "PGRST202" ? "The receivables function is missing. Run supabase/migrations/007_receivables_aging.sql in Supabase (see README)." : err.message };
+    return { error: null, data: data as unknown as Receivables };
+  };
+
+  // ---- Receipts. Files go to the private "receipts" bucket under <business_id>/..., metadata to the attachments table.
+  const demoFiles = useRef(new Map<string, string>()); // attachment id -> object URL (demo mode only)
+  const rowKey = (kind: RecordKind) => (kind === "sale" ? "sale_id" : "expense_id") as "sale_id" | "expense_id";
+
+  const receipts: Workspace["receipts"] = {
+    forRecord: (kind, id) => attachments.rows.filter((a) => a[rowKey(kind)] === id),
+
+    async upload(kind, recordId, file) {
+      const prepared = await prepareForUpload(file);
+      if ("error" in prepared) return { error: prepared.error };
+      const f = prepared.file;
+      if (receipts.forRecord(kind, recordId).length >= 5) return { error: "A record can have at most 5 receipt files." };
+      if (isDemo) {
+        const row = await attachments.create({ [rowKey(kind)]: recordId, file_path: `demo/${crypto.randomUUID()}`, file_name: f.name, mime_type: f.type, size_bytes: f.size });
+        if (row.row) demoFiles.current.set(row.row.id, URL.createObjectURL(f));
+        return { error: row.error };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const path = `${business.id}/${kind}s/${recordId}/${crypto.randomUUID()}.${extFor(f.type)}`;
+      const up = await supabase.storage.from("receipts").upload(path, f, { contentType: f.type, upsert: false });
+      if (up.error) {
+        if (/bucket not found/i.test(up.error.message)) return { error: "Receipt storage is not set up. Run migration 004 in Supabase (see README)." };
+        return { error: up.error.message };
+      }
+      const row = await attachments.create({ [rowKey(kind)]: recordId, file_path: path, file_name: f.name, mime_type: f.type, size_bytes: f.size });
+      if (row.error) {
+        await supabase.storage.from("receipts").remove([path]); // do not leave an unreferenced file behind
+        return { error: row.error };
+      }
+      return { error: null };
+    },
+
+    async uploadMany(kind, recordId, files) {
+      const problems: string[] = [];
+      for (const f of files) {
+        const r = await receipts.upload(kind, recordId, f);
+        if (r.error) problems.push(r.error);
+      }
+      return problems;
+    },
+
+    async remove(att) {
+      // Row first (permission-checked by RLS), then the file (allowed once no row references it).
+      const r = await attachments.remove(att.id);
+      if (r.error) return r;
+      if (isDemo) {
+        const u = demoFiles.current.get(att.id);
+        if (u) URL.revokeObjectURL(u);
+        demoFiles.current.delete(att.id);
+      } else if (supabase) await supabase.storage.from("receipts").remove([att.file_path]);
+      return { error: null };
+    },
+
+    async removeAllFor(kind, recordId) {
+      const list = receipts.forRecord(kind, recordId);
+      if (list.length === 0) return { error: null };
+      if (isDemo) {
+        list.forEach((a) => { const u = demoFiles.current.get(a.id); if (u) URL.revokeObjectURL(u); demoFiles.current.delete(a.id); });
+        return { error: null };
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.storage.from("receipts").remove(list.map((a) => a.file_path));
+      return { error: err ? `Could not remove receipt files: ${err.message}` : null };
+    },
+
+    async url(att) {
+      if (isDemo) return demoFiles.current.get(att.id) ?? null;
+      if (!supabase) return null;
+      const { data } = await supabase.storage.from("receipts").createSignedUrl(att.file_path, 3600);
+      return data?.signedUrl ?? null;
+    },
+  };
+
+  // ---- Phase 0.5: modules and stock. Connected mode writes through database functions (stock can only change that way).
+  const demoMoves = useRef<StockMovement[]>([...DEMO_MOVEMENTS]);
+  const setModule: Workspace["setModule"] = async (key, enabled) => {
+    if (!business) return { error: "No active business workspace." };
+    const modules = { ...(business.modules ?? {}), [key]: enabled };
+    if (!isDemo) {
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { data, error: err } = await supabase.from("businesses").update({ modules }).eq("id", business.id).select("id");
+      if (err) return { error: /modules/i.test(err.message) ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message };
+      if (!data || data.length === 0) return { error: "Only the owner or an admin can change modules." };
+    }
+    setBusiness({ ...business, modules });
+    return { error: null };
+  };
+  const stock: Workspace["stock"] = {
+    async movements(productId, limit = 200) {
+      if (isDemo) return { error: null, data: demoMoves.current.filter((m) => !productId || m.product_id === productId).slice(0, limit) };
+      if (!supabase || !business) return { error: "No active business workspace." };
+      let q = supabase.from("stock_movements").select("*").eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
+      if (productId) q = q.eq("product_id", productId);
+      const { data, error: err } = await q;
+      return err ? { error: err.code === "42P01" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message } : { error: null, data: (data ?? []) as StockMovement[] };
+    },
+    async record(i) {
+      if (isDemo) {
+        const p = products.rows.find((x) => x.id === i.product_id);
+        if (!p) return { error: "Product not found." };
+        const delta = i.type === "damaged" ? -Math.abs(i.quantity) : i.quantity;
+        const bal = Number(p.stock_qty ?? 0) + delta;
+        let cost = p.cost_price;
+        if (i.type === "stock_in" && i.unit_cost != null) cost = Number(p.stock_qty ?? 0) > 0 && p.cost_price != null ? round((Number(p.stock_qty) * p.cost_price + i.quantity * i.unit_cost) / (Number(p.stock_qty) + i.quantity)) : i.unit_cost;
+        await products.update(p.id, { stock_qty: bal, cost_price: cost });
+        demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: i.type as StockMovementType, quantity: delta, balance_after: bal, unit_cost: i.type === "stock_in" ? i.unit_cost ?? null : null, supplier_id: i.supplier_id ?? null, sale_id: null, movement_date: i.date ?? dayKey(new Date()), note: i.note?.trim() || null, created_at: new Date().toISOString() });
+        return { error: null };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { error: err } = await supabase.rpc("record_stock_movement", {
+        p_business_id: business.id, p_product_id: i.product_id, p_type: i.type, p_quantity: i.quantity,
+        p_unit_cost: i.unit_cost ?? null, p_supplier_id: i.supplier_id ?? null, p_note: i.note ?? null, p_date: i.date ?? null,
+      });
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message };
+      await products.reload(); // stock_qty changed in the database
+      return { error: null };
+    },
+  };
+
+  const signIn = async (email: string, password: string) => {
+    if (!supabase) return "Supabase is not configured.";
+    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    return err ? err.message : null;
+  };
+
+  const signUp = async (email: string, password: string) => {
+    if (!supabase) return "Supabase is not configured.";
+    const { data, error: err } = await supabase.auth.signUp({ email: email.trim(), password });
+    if (err) return err.message;
+    if (!data.session) return "Account created. Check your email to confirm it, then sign in.";
+    return null;
+  };
+
+  const signOut = async () => {
+    if (supabase) await supabase.auth.signOut();
+  };
+
+  const createBusiness = async (name: string, industry: string) => {
+    if (!supabase || !user) return "You are not signed in.";
+    const { error: err } = await supabase.rpc("create_business", { p_name: name.trim(), p_industry: industry });
+    if (err) {
+      if (err.code === "PGRST202")
+        return "The create_business function is missing. Run supabase/migrations/002_core_catalog_customers.sql (see README).";
+      return err.message;
+    }
+    loadedFor.current = null;
+    await loadBusiness(user);
+    setNotice("Your business workspace is ready.");
+    return null;
+  };
+
+  const retry = () => {
+    if (user) loadBusiness(user);
+  };
+
+  const value: Workspace = {
+    isDemo, status, error, user, business, role,
+    canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
+    notice, notify: setNotice,
+    signIn, signUp, signOut, createBusiness, retry,
+    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock,
+  };
+  return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
+}
