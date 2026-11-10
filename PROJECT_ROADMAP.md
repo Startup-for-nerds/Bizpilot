@@ -2,18 +2,28 @@
 
 Legend: ✅ done and tested · 🟡 partial · ⬜ not started
 
+## Platform decisions (10–11 Nov 2026)
+- **Supabase-first backend:** money/stock/permission logic in database functions; secrets and outside services in Supabase Edge Functions; Next.js is the front end only (see `Architecture.md` §1).
+- **New Supabase project in Singapore** (ap-southeast-1). Migrations 001–016 applied and the test checklist passed on it (owner, 11 Nov 2026). The old project is retired.
+- Front-end hosting: Vercel (not set up yet; private preview after the security foundation).
+- Context files for every session (repo root): `Agents.md`, `Security.md`, `Performance.md`, `PRD.md`, `Architecture.md`, `Design_System.md`.
+- Code lives in GitHub `Startup-for-nerds/Bizpilot`; each step is built on its own branch for review.
+
 ## Phase 0 — Foundation and stabilization: 🟡
 - ✅ Monolithic `page.tsx` split into components, a workspace context and a generic table hook
 - ✅ Duplicate workspace load removed (single auth listener); no demo data for signed-in users; load errors shown instead of silently falling back
 - ✅ KPIs no longer limited to the last 10 rows; fake percentages, fake chart and dead buttons removed; mobile navigation added
 - ✅ Atomic `create_business` function (no orphan businesses)
 - ✅ RLS: WITH CHECK on updates, business_id immutable, deletes limited to owner/admin/manager (verified on scratch Postgres)
-- ⬜ Server-side session handling with `@supabase/ssr` and middleware (dependency installed, not yet used)
+- 🟡 **Security and speed foundation** (branch `security-foundation`):
+  - ✅ Part 1: sessions in cookies with `@supabase/ssr` + `middleware.ts` session refresh; security headers (HSTS, nosniff, frame DENY, referrer, permissions) and a per-request nonce Content-Security-Policy; `X-Powered-By` removed; production build fails without Supabase settings (no accidental demo mode); audit log (migration 017: deletes, team/role changes, module changes, stock adjustments, export events; owners/admins read, append-only); shared Edge Function helpers (`supabase/functions/_shared`: auth, CORS allowlist, validation, safe errors, redacted logs); hardened `.gitignore`. Verified: type-check, production build, headers and nonce on every script, headless-Chrome walk through every tab + PDF download with zero CSP violations (demo mode), 25 SQL tests for 017 on scratch Postgres (all roles, re-run safe, business delete not blocked), 7 Deno tests for the helpers. NOT yet verified live: real sign-in with cookie sessions, CSP against the live Supabase project, 017 on the live project (checklist section 15).
+  - ⬜ Part 2: server-side pagination and filtering for long lists (replaces the 5,000-row loads)
+  - ⬜ Next: rate limiting with Upstash Redis in Edge Functions; Vercel private preview
 - ⬜ shadcn/ui adoption (currently hand-written Tailwind classes)
 - ⬜ Business switching (only the first business is loaded)
 - ⬜ Automated tests
 
-## Phase 0.2 — Core business management: 🟡
+## Phase 0.2 — Core business management: ✅
 - ✅ Step 1: schema (categories, products, customers) + migration 002
 - ✅ Step 2: Products & services CRUD; Customers CRUD
 - ✅ Step 3: Sales with line items, line + sale discounts, payments (paid/partial/unpaid), customer link, customer history/spending (migration 003)
@@ -24,12 +34,12 @@ Legend: ✅ done and tested · 🟡 partial · ⬜ not started
 - ✅ Step 6b: dashboard tiles, chart points, top expense categories and top sellers open the right tab with filters applied; visible search boxes; date range filter in Sales
 - ✅ Sales tab shows the age in the status badge, e.g. 'Unpaid (40 days)' (counted from the sale date; no payment terms yet)
 - ✅ Net profit defined as sales − COGS − expenses (product purchases must not also be entered as expenses)
-- ⬜ Step 6: End-to-end workflow test against live Supabase
+- ✅ Step 6: End-to-end workflow test against live Supabase (owner, 11 Nov 2026, Singapore project)
 
 ## Phase 0.3 — Analytics and reporting: 🟡
 - ✅ Dashboard analytics: period filter, revenue/expense trend, comparison with previous period, top items, expense categories, outstanding
 - ✅ Reports: profit & loss (migration 006), accounts receivable aging 'Who owes you' (migration 007; ages from the sale date because payment terms do not exist yet); chart click popup on the dashboard
-- 🟡 Sales report and expense report (migration 008): built; database totals match independent SQL; filters, CSV export and screens NOT yet tested by me end-to-end
+- ✅ Sales report and expense report (migration 008): database totals match independent SQL; screens, filters and CSV tested live by the owner via the test checklist (11 Nov 2026)
 - ✅ Cash flow summary (migration 009): money in by payment date, money out by expense date, running net, by payment method; matches independent SQL
 - ✅ Filters by product/service and customer (sales report); printable reports (Print button)
 - ✅ Real PDF files (Phase 0.4 step 3, done): Download PDF on every report tab and on saved report history
@@ -39,7 +49,7 @@ Legend: ✅ done and tested · 🟡 partial · ⬜ not started
 
 ## Scalability (deferred by decision; measured facts kept for later)
 - On 535,000 sales / 100 businesses, the old per-row access rule made a 60,000-sale business ~17x slower to total (278 ms vs 16 ms); migration 005 brings it back to ~19 ms with isolation unchanged.
-- Still to do when needed: pagination of long lists, multi-business switching, lazy table loading, isolation test suite, ARCHITECTURE/DATABASE_DESIGN/SCALABILITY documents, load tests.
+- Still to do when needed: pagination of long lists (now part 2 of the security and speed foundation), multi-business switching, lazy table loading, isolation test suite, ARCHITECTURE/DATABASE_DESIGN/SCALABILITY documents, load tests.
 
 ## Phase 0.4 — Automated reporting: 🟡 (plan: docs/PHASE_0_4_AUTOMATED_REPORTING.md)
 - ✅ Step 1: schedules (daily/weekly/monthly/custom time), report history with frozen snapshots, generate now, notification preferences, RLS (migration 010; tested with owner/manager/staff/outsider on a scratch Postgres)
@@ -66,6 +76,6 @@ Requirement from the owner: when a business is created, the app (menu and Overvi
 - Verified (step 3): migration 003 incl. legacy-data backfill and re-run; create_sale/add_sale_payment rules, price snapshot, overpayment/discount limits, direct-insert lockout, cross-tenant and staff-delete rules on scratch Postgres; full sale → payment → customer history flow in the demo-mode browser.
 - Verified (step 5): dashboard_summary matched independent SQL to the cent across 4 date ranges (incl. monthly buckets), other-business/signed-out/invalid-range calls rejected, JSON shape matches the app type, period selector/compare/empty states in the demo browser.
 - Verified (step 4): migration 004 incl. legacy expense/category conversion and re-run; storage and attachment rules (cross-tenant, staff vs manager delete, 5-file and 5 MB limits, cascade) on scratch Postgres with a storage stub; expense CRUD, filters, receipt upload/compress (22 MB photo -> 890 KB)/view/remove for sales and expenses in the demo-mode browser.
-- NOT yet verified: real Supabase Storage uploads and signed links (needs your project).
+- Verified live (owner, 11 Nov 2026, Singapore project): migrations 001–016, full test checklist, receipt upload and opening (Supabase Storage + signed links); Security Advisor shows no issues.
 - Verified: type-check, production build, demo-mode browser test, migration SQL and RLS rules on a scratch Postgres.
-- Not yet verified: the app against a live Supabase project (needs your project; see README test checklist).
+- Not yet verified live: scheduled email Edge Function and timer (paused by the owner); security foundation part 1 (checklist section 15).

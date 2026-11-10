@@ -1,9 +1,11 @@
 # BizPilot — Progress Report
 
-_As of 11 Nov 2026 (updated after step 4). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
+_As of 11 Nov 2026 (updated after security foundation part 1). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
 
 ## Summary
-BizPilot is a multi-tenant web app for small businesses in Davao City (Next.js, TypeScript, Tailwind, Supabase with row-level security). Phases 0 to 0.4 are built, and Phase 0.5 (industry modules) is in progress with Retail inventory, Supplier purchases and Restaurant menu/recipes done. Everything was tested in preview mode and on a scratch Postgres database. **Nothing has yet been run against your live Supabase project**, so the test checklist in `docs/TEST_CHECKLIST.md` is the next big step on your side.
+BizPilot is a multi-tenant web app for small businesses in Davao City (Next.js, TypeScript, Tailwind, Supabase with row-level security). Phases 0 to 0.4 are built, and Phase 0.5 (industry modules) has Retail inventory, Supplier purchases, Restaurant menu/recipes with ingredient stock, and Service providers done. **Migrations 001–016 run on your live Supabase project in Singapore and the test checklist passed** (11 Nov 2026).
+
+We are now building the **security and speed foundation** before more features. Part 1 (sessions, security headers, audit log, Edge Function helpers) is on the `security-foundation` branch, ready for you to test.
 
 ## Done
 
@@ -24,6 +26,14 @@ BizPilot is a multi-tenant web app for small businesses in Davao City (Next.js, 
 - Real PDF download on every report and on saved reports
 - Scheduled **email delivery is built but paused** at your request (setup guide: `docs/EMAIL_SETUP.md`)
 
+### Security foundation, part 1 (branch `security-foundation`, migration 017)
+- **Sign-in sessions now live in secure cookies**, refreshed on every page load, instead of browser storage
+- **Security headers on every page**: only BizPilot's own scripts can run (Content-Security-Policy with a fresh code per request), the app can't be embedded in other sites, and the browser is told to use HTTPS only
+- **Production safety**: a production build refuses to start without your Supabase settings, so it can never fall back to demo mode by mistake
+- **Audit log (migration 017)**: deleted sales/expenses/purchases/staff, team and role changes, module changes and stock adjustments are recorded automatically with who did it. Only owners and admins can read it; nobody can edit or delete it
+- **Edge Function helpers** for the next steps: sign-in check, allowed-sites list, input checks, safe error messages, logs without secrets
+- Tested: build, every tab and a PDF download in a real browser with no blocked content, 25 database tests for the audit log, 7 tests for the helpers
+
 ### Phase 0.5: Industry-specific modules (in progress)
 Modules are switched on per business in **Settings**, and the menu and Overview adapt to what is on.
 - **Step 1, Retail inventory (migration 012):** track stock per product, stock in, damaged/lost and stock-count adjustments, automatic deduction when you sell, low and out-of-stock warnings, stock value, stock history, suppliers
@@ -33,17 +43,19 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-001, 002, 003, 004, 004b, 005, 006, 007, 008, 009, 010, 011, 012, 013, 014, 015, 016 (all in `supabase/migrations/`, run in the Supabase SQL Editor; each is safe to re-run).
+001 to 016 are applied to your live Singapore project. **New: 017** (audit log) — run it after testing the branch. All are in `supabase/migrations/`, run in the Supabase SQL Editor, and safe to re-run.
 
 ## Not done yet
 | Item | Status |
 |---|---|
+| Security foundation part 2: pagination for long lists | **Next** |
+| Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
 | Phase 0.5 step 5: Agencies and professional services (projects, client billing, profitability) | Next on the roadmap |
 | Historical data import (Excel/CSV), planned after Phase 0.5 | Documented only (`docs/HISTORICAL_DATA_MIGRATION.md`) |
 | Scheduled email delivery set-up (Resend) | Built, paused by you |
 | Phases 0.6 to 1.1 | Not started |
-| Scalability work (business switcher, pagination, load tests) | Deferred by you |
+| Scalability work (business switcher, load tests) | Deferred by you |
 
 ## Known limitations
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
@@ -51,15 +63,15 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.
 - Profit is overstated for product sales with no cost price (the dashboard warns).
 - Recipe ingredient order may change when a dish is re-opened. Ingredient stock unit cannot be changed while recipes or conversions use it. Kitchen sizes assumed: 1 tsp = 5 ml, 1 tbsp = 15 ml, 1 cup = 240 ml.
-- Not verified against a live Supabase project: real file uploads, deployed email function and timer.
+- Not verified live: deployed email function and timer (paused); security foundation part 1 (checklist section 15).
 
 ## Decisions on record
 - Net profit = Sales − cost of goods sold − expenses (do not also enter product purchases as expenses).
 - Different industries will use different tabs; Overview layouts per industry are not decided yet and will be agreed before each industry module is built.
 - Scalability, email delivery and the import feature follow your priorities above.
+- Supabase-first backend; new Supabase project in Singapore; security and speed foundation before more features (agreed 10–11 Nov 2026).
 
 ## Your next steps
-1. Extract the latest zip, keep `.env.local`, run `npm install`.
-2. Run any migrations you have not yet applied (012 to 016).
-3. Run `npm run dev` and work through `docs/TEST_CHECKLIST.md` (sections 9 to 14 cover the newest features).
-4. Tell me what to do next: step 5 (agencies) is next on the roadmap. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+1. In GitHub Desktop, fetch and switch to the `security-foundation` branch, run `npm install`, then `npm run dev`.
+2. Work through `docs/TEST_CHECKLIST.md` **section 15** (you will be signed out once; sign in again). Run migration 017 as part of it.
+3. Tell me the result. If it all passes, merge the branch, and I start part 2 (pagination).

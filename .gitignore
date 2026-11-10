@@ -1,6 +1,18 @@
+# Dependencies and build output
 node_modules
 .next
 out
+*.tsbuildinfo
+
+# Secrets: never commit (Security.md §2, §23). Only the example file is allowed.
 .env
-.env.local
+.env.*
+!.env.local.example
+supabase/functions/.env
+supabase/.temp
+*.pem
+*.key
+
+# Tools and OS
+.vercel
 .DS_Store

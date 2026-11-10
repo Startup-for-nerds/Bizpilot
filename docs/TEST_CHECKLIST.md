@@ -141,3 +141,18 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] Try deleting Ana (has a sale): refused with a friendly message; marking her Inactive works.
 - [ ] Overview: **Appointments today**, **Top staff this month** and **Next appointments** appear and open the right tab.
 - [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete staff.
+
+## 15. Security foundation (part 1) — run migration 017 first (after 016)
+Sessions, headers and the audit log. Nothing on screen changes; these checks confirm the protection is on.
+- [ ] Pull the `security-foundation` branch, run `npm install`, then `npm run dev`. Sign in: it works as before. **Everyone is signed out once** after this update (sessions moved from browser storage to cookies); just sign in again.
+- [ ] Refresh the page and close/reopen the tab: you stay signed in. Sign out: you're back on the sign-in screen.
+- [ ] Open the browser's developer tools (F12) → **Console**, click through every tab (Overview, Sales, Expenses, Products & Services, Customers, Reports, Services, Menu, Inventory, Settings), open a receipt photo and download a PDF. There must be **no red "Content Security Policy" errors**. If there are, copy them to Claude.
+- [ ] Developer tools → **Network** → click the first request (the page) → **Response headers**: you see `content-security-policy`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy`, `permissions-policy`. There is **no** `x-powered-by`.
+- [ ] Developer tools → **Application** → Local Storage: no `sb-…-auth-token` entry any more. **Cookies** has `sb-…-auth-token`.
+- [ ] Run `017_audit_log.sql` in the SQL Editor (run it twice: it must succeed both times).
+- [ ] As the owner: delete a test sale, delete a test expense, turn a module off and on in Settings, record a **Damaged** stock adjustment. Then in the SQL Editor run:
+      `select occurred_at, action, target_table, actor_id from audit_log order by occurred_at desc limit 20;`
+      You see `sales_deleted`, `expenses_deleted`, `modules_changed` (twice) and `stock_damaged`, with your user id as `actor_id`.
+- [ ] Ordinary actions (new sale, stock in, editing a product) do **not** create audit entries.
+- [ ] Database → Advisors → **Security Advisor**: still no errors.
+
