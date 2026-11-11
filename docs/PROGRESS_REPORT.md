@@ -48,7 +48,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-001 to 019 are applied to your live Singapore project (019 = audit log). New on this branch: **020** projects, **021** several employees per appointment and confidential evaluations, **022** PINs on client links, access log, invites and split credit. 020 was first run on the live project under its old name `019_projects.sql`; run `020_projects.sql` once more (it is safe to re-run and changes no data) so deleting a project is also recorded in the audit log. 021 and 022 are applied on the live project. **023** (new) closes a gap from 022: a correct PIN made the evaluation file readable in storage for 10 minutes by anyone who listed the bucket; files now go to the client only through the `open-shared-evaluation` Edge Function. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
+All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
 ## Not done yet
 | Item | Status |
@@ -68,7 +68,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.
 - Profit is overstated for product sales with no cost price (the dashboard warns).
 - Recipe ingredient order may change when a dish is re-opened. Ingredient stock unit cannot be changed while recipes or conversions use it. Kitchen sizes assumed: 1 tsp = 5 ml, 1 tbsp = 15 ml, 1 cup = 240 ml.
-- Not verified live: deployed email function and timer (paused); security foundation part 1 (checklist section 17).
+- Not verified live: deployed email function and timer (paused); checklist sections 17–21 on the live project (database and function are in place, the screens are not tested live yet).
 
 ## Decisions on record
 - Net profit = Sales − cost of goods sold − expenses (do not also enter product purchases as expenses).
@@ -77,13 +77,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - Supabase-first backend; new Supabase project in Singapore; security and speed foundation before more features (agreed 10–11 Nov 2026).
 
 ## Your next steps
-1. In GitHub Desktop, fetch and switch to the `merge-projects` branch, run `npm install`, then `npm run dev`.
-2. In the Supabase SQL Editor run `020_projects.sql` again (safe; it adds the audit trigger for deleted projects). 021 and 022 are already applied.
-3. Deploy the Edge Function (first time only, from the project folder in a terminal):
-   - `npx supabase login`
-   - `npx supabase link --project-ref YOUR_PROJECT_REF` (Supabase → Project Settings → General → Project ID)
-   - `npx supabase secrets set APP_URL=http://localhost:3000` (change it to your real address when you go live)
-   - `npx supabase functions deploy open-shared-evaluation --no-verify-jwt` (if it says Docker is not running, add `--use-api`)
-4. Then run `023_evaluation_files_via_edge_function.sql` in the SQL Editor. (Deploy first: after 023, client links can only open files through the function.)
-5. Work through `docs/TEST_CHECKLIST.md` sections **18–21** and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors.
-6. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+1. In GitHub Desktop, switch to the `merge-projects` branch, run `npm install`, then `npm run dev`.
+2. Make sure the Edge Function secret `APP_URL` is set to `http://localhost:3000` (Supabase → Edge Functions → Secrets).
+3. Work through `docs/TEST_CHECKLIST.md` sections **18–21** and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors. Section 17's audit-log checks can now be done too (the audit log is live).
+4. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
