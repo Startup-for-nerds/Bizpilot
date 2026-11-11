@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import {
-  BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, type LucideIcon,
+  BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import Dashboard from "./modules/Dashboard";
@@ -16,6 +16,7 @@ import Inventory from "./modules/Inventory";
 import MenuPage from "./modules/Menu";
 import Services from "./modules/Services";
 import Employees from "./modules/Employees";
+import Projects from "./modules/Projects";
 import SettingsPage from "./modules/Settings";
 import { hasModule } from "@/lib/modules";
 
@@ -26,11 +27,11 @@ const BASE_NAV: { name: string; icon: LucideIcon }[] = [
 ];
 
 /** The menu follows the modules a business has switched on (Phase 0.5). */
-const navFor = (inventory: boolean, menu: boolean, services: boolean) => [...BASE_NAV.slice(0, 4), ...(services ? [{ name: "Services", icon: CalendarClock }] : []), ...(menu ? [{ name: "Menu", icon: ChefHat }] : []), ...(inventory ? [{ name: "Inventory", icon: Boxes }] : []), ...BASE_NAV.slice(4)];
+const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: boolean) => [...BASE_NAV.slice(0, 4), ...(projects ? [{ name: "Projects", icon: FolderKanban }] : []), ...(services ? [{ name: "Services", icon: CalendarClock }] : []), ...(menu ? [{ name: "Menu", icon: ChefHat }] : []), ...(inventory ? [{ name: "Inventory", icon: Boxes }] : []), ...BASE_NAV.slice(4)];
 
 export default function AppShell() {
   const { business, user, isDemo, signOut, notice, notify } = useWorkspace();
-  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu"), hasModule(business, "services"));
+  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu"), hasModule(business, "services"), hasModule(business, "projects"));
   const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>({ section: "Overview", n: 0 });
   const section = nav.section;
   // Every navigation remounts the target tab (new key), so dashboard filters are applied fresh.
@@ -82,6 +83,7 @@ export default function AppShell() {
             section === "Customers" ? <Customers /> :
             section === "Employees" ? <Employees /> :
             section === "Reports" ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
+            section === "Projects" && hasModule(business, "projects") ? <Projects key={nav.n} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
             section === "Menu" && hasModule(business, "menu") ? <MenuPage /> :
             section === "Inventory" && hasModule(business, "inventory") ? <Inventory key={nav.n} initial={nav.filter} goTo={setSection} /> :

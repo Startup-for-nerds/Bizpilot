@@ -16,6 +16,7 @@ export type Sale = {
   payment_status: PaymentStatus;
   customer_id: string | null;
   staff_id?: string | null; // who did the work (Services module)
+  project_id?: string | null; // project this was billed on (Projects module)
   sale_date: string; // YYYY-MM-DD
   payment_method?: string | null;
   notes?: string | null;
@@ -55,6 +56,7 @@ export type Expense = {
   category?: string | null; // legacy text column, only a fallback
   recurrence: "none" | "weekly" | "monthly" | "quarterly" | "yearly";
   next_due_date: string | null;
+  project_id?: string | null;
   created_at: string;
 };
 
@@ -145,3 +147,7 @@ export type Appointment = {
   service_name: string; price: number; starts_at: string; duration_minutes: number;
   status: AppointmentStatus; notes: string | null; sale_id: string | null; created_at: string;
 };
+
+/** Phase 0.5 step 5 (Agencies & professional services). */
+export type ProjectStatus = "planned" | "active" | "on_hold" | "completed" | "cancelled";
+export type Project = { id: string; customer_id: string | null; name: string; description: string | null; status: ProjectStatus; start_date: string | null; due_date: string | null; budget: number; notes: string | null; created_at: string };

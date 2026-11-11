@@ -167,3 +167,17 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] "Service commission rates": give one service its own % (e.g. 60). Sell that service for the employee: the commission uses 60% for that line and the employee's 40% for other lines. Clear the box to go back to the employee rate.
 - [ ] A staff-role member does not see the Commissions tab or the commission field.
 - [ ] Customers → click a customer name: a full page shows contact details, Sales count, Total spent, Outstanding, Average sale, Last purchase, Appointments (if the Services module is on; upcoming and past) and every sale with the employee who did the work. "Back to customers" returns to the list; "Edit customer" works.
+
+## 17. Projects, client billing and project profit (Phase 0.5 step 5) — run migration 019 first (after 018)
+- [ ] Create a NEW business with industry **Professional Services**: **Projects** and **Services** are in the menu. For an existing business, turn on **Projects & client billing** in Settings.
+- [ ] Customers: add a client. Projects → New project: name, client, budget 50,000, dates. It opens the project page.
+- [ ] **Bill client**: description "50% deposit", amount 25,000, received 10,000. A sale appears in Sales for that client ("50% deposit (project name)"), partially paid, and on the project page. Billed 25,000, Collected 10,000, Still owed 15,000, "50% of the budget".
+- [ ] **Add expense** on the project (8,000): it also appears in Expenses. Profit = billed − expenses = 17,000.
+- [ ] Sales → New sale: **Project (optional)** picker; Expenses → Add expense: **Project (optional)** picker. A completed or cancelled project is not offered for new sales.
+- [ ] On a project page, **Link an existing sale** to the project; **Unlink** removes it. Profit updates.
+- [ ] Change the status (Planned, Active, On hold, Completed, Cancelled). Billing a cancelled project is refused.
+- [ ] Projects → **Profit by client**: totals per client across their projects (billed, collected, still owed, expenses, profit).
+- [ ] Delete a project: its sales and expenses remain, just not on a project. Deleting a client keeps their projects ("No client").
+- [ ] Overview: **Open projects**, **Owed on projects** and **Open projects by profit**.
+- [ ] Customer history page and the Receivables report include the project billings like any other sale.
+- [ ] Services → Calendar (Build B follow-up): clearer grid with hour and half-hour lines, a legend, weekend shading and a hover "+ time" highlight on free slots.

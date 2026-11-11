@@ -233,10 +233,10 @@ function PerformanceTab() {
 }
 
 /* ---------------------------------------------------------------- Calendar (week view) */
-const ROW = 48; // px per hour
+const ROW = 60; // px per hour
 const startOfWeek = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }; // Monday
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const BLOCK: Record<string, string> = { booked: "border-blue-300 bg-blue-50 text-blue-800", in_progress: "border-amber-300 bg-amber-50 text-amber-800", done: "border-emerald-300 bg-emerald-50 text-emerald-800", cancelled: "" };
+const BLOCK: Record<string, string> = { booked: "border-l-4 border-blue-600 bg-blue-100 text-blue-900 hover:bg-blue-200", in_progress: "border-l-4 border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200", done: "border-l-4 border-emerald-600 bg-emerald-100 text-emerald-900", cancelled: "" };
 
 function CalendarTab() {
   const { appointments, staff, customers, notify } = useWorkspace();
@@ -244,6 +244,7 @@ function CalendarTab() {
   const [emp, setEmp] = useState("all");
   const [editing, setEditing] = useState<Appointment | "new" | null>(null);
   const [slot, setSlot] = useState<string | undefined>();
+  const [hover, setHover] = useState<{ day: number; mins: number } | null>(null);
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const keys = days.map((d) => localDate(d));
   const todayKey = localDate(new Date());
@@ -264,8 +265,10 @@ function CalendarTab() {
     for (const a of sorted) { const st = minuteOf(a.starts_at); let i = ends.findIndex((e) => e <= st); if (i < 0) { i = ends.length; ends.push(0); } ends[i] = st + a.duration_minutes; out.set(a.id, i); }
     return { out, count: Math.max(1, ends.length) };
   }
+  const slotMins = (e: React.MouseEvent<HTMLDivElement>) => lo * 60 + Math.floor(((e.clientY - e.currentTarget.getBoundingClientRect().top) / ROW) * 2) * 30;
+  const clock = (mins: number) => new Date(2000, 0, 1, Math.floor(mins / 60), mins % 60).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
   function newAt(day: Date, e: React.MouseEvent<HTMLDivElement>) {
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top, mins = lo * 60 + Math.floor((y / ROW) * 2) * 30;
+    const mins = slotMins(e);
     const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
     setSlot(d.toISOString()); setEditing("new");
   }
@@ -286,25 +289,32 @@ function CalendarTab() {
           <button className="btn btn-primary" onClick={() => { setSlot(undefined); setEditing("new"); }}><Plus size={15} /> New</button>
         </div>
       </div>
-      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click an empty time to book it. Click an appointment to edit it. Blue = booked, amber = in progress, green = done.</p>
+      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click any empty time to book it, or click an appointment to edit it.</p>
+      <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 px-4 py-2 text-xs text-slate-600">
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-blue-600 bg-blue-100" /> Booked</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-amber-500 bg-amber-100" /> In progress</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-emerald-600 bg-emerald-100" /> Done</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-dashed border-slate-400 bg-white" /> Free time (click to book)</span>
+      </div>
       <div className="overflow-x-auto">
         <div className="min-w-[760px]">
-          <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-slate-100 text-center text-xs font-bold text-slate-500">
-            <div />{days.map((d, i) => <div key={i} className={`py-2 ${keys[i] === todayKey ? "text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
+          <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b-2 border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-600">
+            <div />{days.map((d, i) => <div key={i} className={`border-l border-slate-300 py-2.5 ${keys[i] === todayKey ? "bg-blue-50 text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
           </div>
-          <div className="grid grid-cols-[56px_repeat(7,1fr)]">
-            <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="pr-2 pt-0.5 text-right text-[11px] text-slate-400">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</div>)}</div>
+          <div className="grid grid-cols-[64px_repeat(7,1fr)]">
+            <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="relative pr-2 text-right text-xs font-semibold text-slate-500"><span className="absolute -top-2 right-2 bg-white px-0.5">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</span></div>)}</div>
             {days.map((d, i) => {
               const list = inWeek.filter((a) => localDate(a.starts_at) === keys[i]); const { out, count } = lanes(list);
               return (
-                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-100 ${keys[i] === todayKey ? "bg-blue-50/30" : ""}`} style={{ height: hours.length * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW - 1}px, #e2e8f0 ${ROW - 1}px, #e2e8f0 ${ROW}px)` }} onClick={(e) => newAt(d, e)}>
+                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-300 ${keys[i] === todayKey ? "bg-blue-50/50" : d.getDay() === 0 || d.getDay() === 6 ? "bg-slate-50" : "bg-white"}`} style={{ height: hours.length * ROW, backgroundImage: `linear-gradient(to bottom, #94a3b8 0, #94a3b8 1px, transparent 1px), repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2}px)`, backgroundSize: `100% ${ROW}px, 100% ${ROW}px` }} onClick={(e) => newAt(d, e)} onMouseMove={(e) => setHover({ day: i, mins: slotMins(e) })} onMouseLeave={() => setHover(null)}>
+                  {hover?.day === i && <div aria-hidden className="pointer-events-none absolute inset-x-0.5 z-0 flex items-center rounded border border-dashed border-blue-400 bg-blue-50/80 px-1.5 text-[11px] font-semibold text-blue-700" style={{ top: ((hover.mins - lo * 60) / 60) * ROW, height: ROW / 2 }}>+ {clock(hover.mins)}</div>}
                   {list.map((a) => {
-                    const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW, height = Math.max(24, (a.duration_minutes / 60) * ROW - 2), lane = out.get(a.id) ?? 0;
+                    const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW + 1, height = Math.max(26, (a.duration_minutes / 60) * ROW - 3), lane = out.get(a.id) ?? 0;
                     const editable = a.status === "booked" || a.status === "in_progress";
                     return (
                       <button key={a.id} type="button" title={`${a.service_name} · ${nameOf(a.customer_id)} · ${staffOf(a.staff_id)} · ${timeLabel(a.starts_at)} (${a.duration_minutes} min)`}
                         onClick={(e) => { e.stopPropagation(); if (editable) { setSlot(undefined); setEditing(a); } else notify("This appointment is done. Open Appointments → Done to review it."); }}
-                        className={`absolute overflow-hidden rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm ${BLOCK[a.status]}`}
+                        className={`absolute z-10 overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight shadow ${BLOCK[a.status]}`}
                         style={{ top, height, left: `calc(${(lane / count) * 100}% + 2px)`, width: `calc(${100 / count}% - 4px)` }}>
                         <div className="truncate font-bold">{a.service_name}</div><div className="truncate">{timeLabel(a.starts_at)} · {nameOf(a.customer_id)}</div>{height > 48 && <div className="truncate opacity-75">{staffOf(a.staff_id)}</div>}
                       </button>

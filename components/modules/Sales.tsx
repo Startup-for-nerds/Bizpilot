@@ -121,7 +121,9 @@ const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n 
 const today = () => dayKey(new Date());
 
 function NewSale({ onClose }: { onClose: () => void }) {
-  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business } = useWorkspace();
+  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business, projects } = useWorkspace();
+  const projectsOn = !!business?.modules?.projects;
+  const [projectId, setProjectId] = useState("");
   const servicesOn = !!business?.modules?.services;
   const [staffId, setStaffId] = useState("");
   const [files, setFiles] = useState<File[]>([]);
@@ -159,7 +161,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
     if (pay === "partial" && !(paid > 0 && paid < totals.total)) return setError("For a partial payment, enter an amount above 0 and below the total.");
     if (!date) return setError("Choose the sale date.");
 
-    const res = await salesApi.create({ customer_id: customerId || null, sale_date: date, payment_method: method, amount_paid: paid, discount: num(discount), notes: notes.trim(), lines: draft, staff_id: servicesOn ? staffId || null : null });
+    const res = await salesApi.create({ customer_id: customerId || null, sale_date: date, payment_method: method, amount_paid: paid, discount: num(discount), notes: notes.trim(), lines: draft, staff_id: servicesOn ? staffId || null : null, project_id: projectsOn ? projectId || null : null });
     if (res.error) return setError(res.error);
     let message = "Sale recorded.";
     if (files.length && res.id) {
@@ -180,6 +182,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
               <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </FormRow>
+          {projectsOn && <FormRow label="Project (optional)" hint="Counts this sale toward the project's billing and profit."><select className="field" value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">Not on a project</option>{projects.rows.filter((p) => p.status !== "cancelled" && p.status !== "completed" || p.id === projectId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></FormRow>}
           {servicesOn && <FormRow label="Done by (optional)" hint="Used for staff performance."><select className="field" value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">Not assigned</option>{staff.rows.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></FormRow>}
         </div>
 
