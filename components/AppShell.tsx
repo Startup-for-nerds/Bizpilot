@@ -1,24 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType } from "react";
+import dynamic from "next/dynamic";
 import {
   BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import Dashboard from "./modules/Dashboard";
 import type { NavFilter } from "@/lib/dashboard";
-import Sales from "./modules/Sales";
-import Expenses from "./modules/Expenses";
-import Products from "./modules/Products";
-import Customers from "./modules/Customers";
-import Reports from "./modules/Reports";
-import Inventory from "./modules/Inventory";
-import MenuPage from "./modules/Menu";
-import Services from "./modules/Services";
-import Employees from "./modules/Employees";
-import Projects from "./modules/Projects";
-import SettingsPage from "./modules/Settings";
 import { hasModule } from "@/lib/modules";
+import { LoadingState } from "./ui";
+
+// Each screen's code (and the chart library some of them use) downloads only when that screen is first opened.
+const screen = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => dynamic(load, { loading: () => <LoadingState /> });
+const Dashboard = screen(() => import("./modules/Dashboard"));
+const Sales = screen(() => import("./modules/Sales"));
+const Expenses = screen(() => import("./modules/Expenses"));
+const Products = screen(() => import("./modules/Products"));
+const Customers = screen(() => import("./modules/Customers"));
+const Reports = screen(() => import("./modules/Reports"));
+const Inventory = screen(() => import("./modules/Inventory"));
+const MenuPage = screen(() => import("./modules/Menu"));
+const Services = screen(() => import("./modules/Services"));
+const Employees = screen(() => import("./modules/Employees"));
+const Projects = screen(() => import("./modules/Projects"));
+const SettingsPage = screen(() => import("./modules/Settings"));
 
 const BASE_NAV: { name: string; icon: LucideIcon }[] = [
   { name: "Overview", icon: LayoutDashboard }, { name: "Sales", icon: ShoppingBag }, { name: "Expenses", icon: Wallet },
