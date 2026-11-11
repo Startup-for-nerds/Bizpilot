@@ -70,7 +70,9 @@ export default function Employees() {
 }
 
 function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMember | null; canManage: boolean; onClose: () => void; onSaved: (m: string) => void }) {
-  const { staff, employeeDetails } = useWorkspace();
+  const { staff, employeeDetails, employeeLogins, linkEmployeeLogin, role, isDemo } = useWorkspace();
+  const isAdmin = isDemo || role === "owner" || role === "admin";
+  const [login, setLogin] = useState(member ? employeeLogins[member.id] ?? "" : "");
   const det = member ? employeeDetails.rows.find((d) => d.staff_id === member.id) : undefined;
   const [f, setF] = useState({
     name: member?.name ?? "", title: member?.title ?? "", phone: member?.phone ?? "", status: (member?.status ?? "active") as EmploymentStatus, end_date: member?.end_date ?? "",
@@ -96,6 +98,10 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
       const dr = det ? await employeeDetails.update(det.id, d) : await employeeDetails.create({ staff_id: id, ...d });
       if (dr.error) return setError(`Saved, but the personal details were not: ${dr.error}`);
     }
+    if (isAdmin && id && login.trim() !== (member ? employeeLogins[member.id] ?? "" : "")) {
+      const lr = await linkEmployeeLogin(id, login);
+      if (lr.error) return setError(`Saved, but the login was not linked: ${lr.error}`);
+    }
     onSaved(member ? "Employee updated." : "Employee added.");
   }
 
@@ -112,6 +118,13 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
           {former && <FormRow label="Last day of work"><input className="field" type="date" value={f.end_date || localDate(new Date())} onChange={(e) => set("end_date", e.target.value)} /></FormRow>}
           {canManage && <FormRow label="Hire date"><input className="field" type="date" value={f.hire_date} onChange={(e) => set("hire_date", e.target.value)} /></FormRow>}
         </div>
+        {isAdmin && (
+          <fieldset className="mt-2 space-y-2 rounded-xl border border-slate-200 p-4">
+            <legend className="px-2 text-xs font-bold uppercase tracking-wide text-slate-400">BizPilot login (owner and admins only)</legend>
+            <FormRow label="Login email" hint="Optional. Link this employee to their own BizPilot login so they can open evaluations for appointments they are assigned to. They must already be a member of this business. Leave empty to unlink.">
+              <input className="field" type="email" value={login} onChange={(e) => setLogin(e.target.value)} placeholder="name@example.com" /></FormRow>
+          </fieldset>
+        )}
         {canManage && (
           <fieldset className="mt-2 space-y-4 rounded-xl border border-slate-200 p-4">
             <legend className="px-2 text-xs font-bold uppercase tracking-wide text-slate-400">Personal details (owner, admins and managers only)</legend>

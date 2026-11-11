@@ -1,5 +1,5 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
-import type { Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
+import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
@@ -82,6 +82,12 @@ const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 export const DEMO_APPOINTMENTS: Appointment[] = [
   { id: "ap1", customer_id: "u1", staff_id: "st1", product_id: null, service_name: "Initial consultation", price: 1500, starts_at: inHours(2), duration_minutes: 60, status: "booked", notes: null, sale_id: null, created_at: daysAgo(1) },
   { id: "ap2", customer_id: "u2", staff_id: "st2", product_id: null, service_name: "Site visit", price: 2500, starts_at: inHours(26), duration_minutes: 90, status: "booked", notes: "Bring the measuring tools", sale_id: null, created_at: daysAgo(1) },
+];
+
+export const DEMO_APPOINTMENT_STAFF: AppointmentStaff[] = [
+  { id: "as1", appointment_id: "ap1", staff_id: "st1", share_percent: 50 },
+  { id: "as2", appointment_id: "ap1", staff_id: "st2", share_percent: 50 },
+  { id: "as3", appointment_id: "ap2", staff_id: "st2", share_percent: 100 },
 ];
 
 export const DEMO_PROJECTS: Project[] = [

@@ -20,7 +20,7 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 
 export default function Dashboard({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
-  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects } = useWorkspace();
+  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff } = useWorkspace();
   const projectsOn = hasModule(business, "projects");
   const prj = useMemo(() => {
     const open = projects.rows.filter((p) => p.status === "active" || p.status === "planned" || p.status === "on_hold").map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
@@ -30,9 +30,9 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   const svc = useMemo(() => {
     const now = new Date(), key = localDate(now);
     const open = appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key).filter((r) => r.staff && r.jobs > 0);
+    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key, saleStaff.rows).filter((r) => r.staff && r.jobs > 0);
     return { today: open.filter((a) => localDate(a.starts_at) === key).length, next: open.filter((a) => new Date(a.starts_at).getTime() >= now.getTime() - 3600000).slice(0, 4), top: month[0] ?? null };
-  }, [appointments.rows, sales.rows, staff.rows]);
+  }, [appointments.rows, sales.rows, staff.rows, saleStaff.rows]);
   const dishes = useMemo(() => products.rows.filter((p) => p.is_dish && p.is_active).map((p) => ({ p, c: dishCost(p, recipeLines.rows, products.rows) })), [products.rows, recipeLines.rows]);
   const menuOn = hasModule(business, "menu") && dishes.length > 0;
   const withPct = dishes.filter((d) => d.c.foodCostPct != null);

@@ -20,6 +20,8 @@ type Opts<T> = {
   seed: T[];
   orderBy?: string;
   ascending?: boolean;
+  /** Columns to load (default all). Needed for tables where some columns are not readable, e.g. secrets. */
+  columns?: string;
 };
 
 function explain(error: { message: string; code?: string }): string {
@@ -36,7 +38,7 @@ function explain(error: { message: string; code?: string }): string {
  * - Connected mode: reads/writes Supabase, always scoped by business_id (RLS enforces it server-side too).
  */
 export function useBusinessTable<T extends { id: string }>(table: string, opts: Opts<T>): TableState<T> {
-  const { businessId, userId, demo, orderBy = "created_at", ascending = false } = opts;
+  const { businessId, userId, demo, orderBy = "created_at", ascending = false, columns = "*" } = opts;
   const seedRef = useRef(opts.seed);
   const requestId = useRef(0);
   const [rows, setRows] = useState<T[]>(demo ? opts.seed : []);
@@ -55,7 +57,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     setError(null);
     const { data, error: err } = await supabase
       .from(table)
-      .select("*")
+      .select(columns)
       .eq("business_id", businessId)
       .order(orderBy, { ascending })
       .limit(5000);
@@ -65,7 +67,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       setRows([]);
     } else setRows((data ?? []) as unknown as T[]);
     setLoading(false);
-  }, [demo, businessId, table, orderBy, ascending]);
+  }, [demo, businessId, table, orderBy, ascending, columns]);
 
   useEffect(() => {
     if (!demo) {
