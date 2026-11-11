@@ -1,9 +1,10 @@
--- BizPilot migration 017 — Security foundation: audit log (Security.md §8).
--- Run AFTER 016. Supabase SQL Editor. Safe to re-run.
+-- BizPilot migration 019 — Security foundation: audit log (Security.md §8).
+-- Run AFTER 018. Supabase SQL Editor. Safe to re-run.
 --
 -- What it records, automatically (database triggers, so no screen or tool can skip it):
---   * deleted sales, expenses, purchases and staff members (with a copy of the deleted row, so it can be checked later)
+--   * deleted sales, expenses, purchases and employees (with a copy of the deleted row, so it can be checked later)
 --   * team changes: member added, role changed, member removed
+--   * employee status changes (active / on leave / resigned / terminated) and commission-rate changes (pay information)
 --   * business changes: modules switched on/off, business renamed
 --   * stock adjustments: stock counts and damaged/lost stock
 --   * app events sent through log_audit_event() (e.g. report and PDF exports)
@@ -129,6 +130,54 @@ drop trigger if exists stock_movements_audit on public.stock_movements;
 create trigger stock_movements_audit after insert on public.stock_movements
   for each row execute function public.audit_stock();
 
+-- Employees (from 017): employment status changes. Only status and dates are logged, never personal details.
+create or replace function public.audit_staff_status()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if new.status is distinct from old.status then
+    perform public.audit_write(new.business_id, 'employee_status_changed', 'staff_members', new.id,
+      jsonb_build_object('name', new.name, 'from', old.status, 'to', new.status, 'end_date', new.end_date));
+  end if;
+  return null;
+end $$;
+drop trigger if exists staff_members_audit_status on public.staff_members;
+create trigger staff_members_audit_status after update on public.staff_members
+  for each row execute function public.audit_staff_status();
+
+-- Pay information (from 018): employee commission % and per-service commission %.
+-- Only the rate is copied; address, contacts and notes in employee_details are never written to the log.
+create or replace function public.audit_commission_rate()
+returns trigger language plpgsql security definer set search_path = '' as $$
+begin
+  if tg_table_name = 'employee_details' then
+    if tg_op = 'INSERT' and coalesce(new.commission_rate, 0) <> 0 then
+      perform public.audit_write(new.business_id, 'commission_rate_changed', 'employee_details', new.staff_id,
+        jsonb_build_object('scope', 'employee', 'from', null, 'to', new.commission_rate));
+    elsif tg_op = 'UPDATE' and new.commission_rate is distinct from old.commission_rate then
+      perform public.audit_write(new.business_id, 'commission_rate_changed', 'employee_details', new.staff_id,
+        jsonb_build_object('scope', 'employee', 'from', old.commission_rate, 'to', new.commission_rate));
+    end if;
+  else -- service_commissions
+    if tg_op = 'INSERT' then
+      perform public.audit_write(new.business_id, 'commission_rate_changed', 'service_commissions', new.product_id,
+        jsonb_build_object('scope', 'service', 'from', null, 'to', new.commission_rate));
+    elsif tg_op = 'UPDATE' and new.commission_rate is distinct from old.commission_rate then
+      perform public.audit_write(new.business_id, 'commission_rate_changed', 'service_commissions', new.product_id,
+        jsonb_build_object('scope', 'service', 'from', old.commission_rate, 'to', new.commission_rate));
+    elsif tg_op = 'DELETE' then
+      perform public.audit_write(old.business_id, 'commission_rate_changed', 'service_commissions', old.product_id,
+        jsonb_build_object('scope', 'service', 'from', old.commission_rate, 'to', null));
+    end if;
+  end if;
+  return null;
+end $$;
+drop trigger if exists employee_details_audit_commission on public.employee_details;
+create trigger employee_details_audit_commission after insert or update on public.employee_details
+  for each row execute function public.audit_commission_rate();
+drop trigger if exists service_commissions_audit on public.service_commissions;
+create trigger service_commissions_audit after insert or update or delete on public.service_commissions
+  for each row execute function public.audit_commission_rate();
+
 ------------------------------------------------------------------
 -- 4. App events (called from the browser for things the database can't see, e.g. exports)
 ------------------------------------------------------------------
@@ -170,3 +219,5 @@ revoke all on function public.audit_on_delete() from public, anon, authenticated
 revoke all on function public.audit_members() from public, anon, authenticated;
 revoke all on function public.audit_business() from public, anon, authenticated;
 revoke all on function public.audit_stock() from public, anon, authenticated;
+revoke all on function public.audit_staff_status() from public, anon, authenticated;
+revoke all on function public.audit_commission_rate() from public, anon, authenticated;

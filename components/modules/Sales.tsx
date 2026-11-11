@@ -10,7 +10,7 @@ import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
 export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
@@ -63,13 +63,12 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
         <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded</p></div>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>
       </div>
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_150px_150px]">
+      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
         <select className="field" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid + partial</option>}<option value="paid">Paid</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid</option>
         </select>
-        <input aria-label="From date" className="field" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-        <input aria-label="To date" className="field" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+        <DateRange className="sm:col-span-2 lg:col-span-1 lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
       {(q || status !== "all" || from || to) && !sales.loading && !sales.error && sales.rows.length > 0 && (
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">

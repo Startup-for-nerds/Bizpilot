@@ -84,6 +84,8 @@ export type Product = {
   description: string | null;
   sku: string | null;
   unit: string;
+  /** Usual length of a service in minutes (migration 017). */
+  default_duration_minutes?: number | null;
   selling_price: number;
   cost_price: number | null;
   is_active: boolean;
@@ -130,7 +132,13 @@ export type Customer = {
 };
 
 /** Phase 0.5 step 4 (Service providers). Staff do not need a login. */
-export type StaffMember = { id: string; name: string; title: string | null; phone: string | null; active: boolean; created_at: string };
+export type EmploymentStatus = "active" | "on_leave" | "resigned" | "terminated";
+/** Employees (migration 017). `active` follows `status` automatically; only active people can be picked for new work. */
+export type StaffMember = { id: string; name: string; title: string | null; phone: string | null; active: boolean; status: EmploymentStatus; end_date: string | null; created_at: string };
+/** Private details, visible to owner/admin/manager only. One row per employee. */
+export type EmployeeDetail = { id: string; staff_id: string; email: string | null; address: string | null; emergency_name: string | null; emergency_phone: string | null; hire_date: string | null; end_reason: string | null; notes: string | null; commission_rate?: number };
+/** A service's own commission rate (percent); overrides the employee's default for that service. Managers only. */
+export type ServiceCommission = { id: string; product_id: string; commission_rate: number };
 export type AppointmentStatus = "booked" | "in_progress" | "done" | "cancelled";
 export type Appointment = {
   id: string; customer_id: string | null; staff_id: string | null; product_id: string | null;

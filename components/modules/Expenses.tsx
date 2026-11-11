@@ -9,7 +9,7 @@ import { EXPENSE_METHODS, RECURRENCE_LABEL, expenseCategory, nextDue } from "@/l
 import type { Expense } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
 export default function Expenses({ initial }: { initial?: NavFilter }) {
   const { expenses, categories, receipts, canDelete, notify } = useWorkspace();
@@ -50,8 +50,7 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
         <SearchBox className="sm:col-span-2 lg:col-span-1" value={q} onChange={setQ} placeholder="Search description, vendor or amount" />
         <select aria-label="Category filter" className="field" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option><option value="none">Uncategorized</option>{expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Payment method filter" className="field" value={method} onChange={(e) => setMethod(e.target.value)}><option value="all">All payment methods</option>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
-        <input aria-label="From date" className="field" type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} />
-        <input aria-label="To date" className="field" type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} />
+        <DateRange className="sm:col-span-2 lg:col-span-1" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
       {filtered && !loading && !error && expenses.rows.length > 0 && (
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">

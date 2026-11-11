@@ -78,9 +78,9 @@ Status legend: ✅ in place · 🟡 partial / not verified on live · ⬜ not do
 - CSV export: prefix cells starting with `=`, `+`, `-`, `@` with `'` to block spreadsheet formula injection.
 - Content-Security-Policy (§14) as a second wall.
 
-## 8. Log suspicious activity — 🟡 (audit log built, migration 017; weekly review and alerts ⬜)
+## 8. Log suspicious activity — 🟡 (audit log built, migration 019; weekly review and alerts ⬜)
 **Rule:** Security-relevant events are recorded, kept and reviewable; logs never contain secrets.
-- `audit_log` table ✅ (migration 017): append-only; written only by `SECURITY DEFINER` triggers and `log_audit_event()`; owners/admins read their business's rows; no updates/deletes. Database events are captured by triggers (deletes, members/roles, modules, stock adjustments); app events (exports) via `log_audit_event()` with a fixed list of event names. Edge Functions log with `_shared/log.ts`.
+- `audit_log` table ✅ (migration 019): append-only; written only by `SECURITY DEFINER` triggers and `log_audit_event()`; owners/admins read their business's rows; no updates/deletes. Database events are captured by triggers (deletes, members/roles, employee status, commission rates, modules, stock adjustments); app events (exports) via `log_audit_event()` with a fixed list of event names. Edge Functions log with `_shared/log.ts`.
 - Log: failed sign-ins (Supabase Auth logs), password resets, MFA changes, member invites/removals, role changes, module changes, deletes of sales/expenses/purchases, stock adjustments, report exports, rate-limit hits, permission-denied errors, webhook signature failures.
 - Fields: time, business_id, user_id, action, target id, IP (from `x-forwarded-for` in Edge Functions), user agent, result.
 - Edge Function logs (Supabase → Edge Functions → Logs) are reviewed with the auth logs.
@@ -302,6 +302,6 @@ Next review date:
 2. ✅ `@supabase/ssr` cookie sessions (§1, §15) — part 1
 3. ✅ Security headers + CSP (§14), demo mode blocked in production (§20) — part 1
 4. ✅ Shared Edge Function helpers (auth, CORS, validation, logging); ⬜ rate limiting with Upstash (§12)
-5. ✅ Audit log (§8) — migration 017
+5. ✅ Audit log (§8) — migration 019
 6. Secret scan, dependency audit, unused packages (§21–24)
 7. Vercel private preview, then first security report (§26–27)

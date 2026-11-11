@@ -1,26 +1,32 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, Play, Plus, RotateCcw, Search, Trash2, UserRound, X, Check } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { money } from "@/lib/format";
 import { dayLabel, findClash, fromLocalInput, localDate, STATUS_LABEL, STATUS_TONE, staffPerformance, timeLabel, toLocalInput } from "@/lib/services";
-import type { Appointment, StaffMember } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import type { Appointment } from "@/lib/types";
+import { hourlyPrice, isHourly } from "@/lib/unit-options";
+import type { CommissionRow } from "@/lib/commissions";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
-const TABS = [["appointments", "Appointments"], ["performance", "Staff performance"], ["staff", "Staff"]] as const;
+const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["performance", "Staff performance"], ["commissions", "Commissions"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Services({ initialTab }: { initialTab?: Tab }) {
+  const { role, isDemo } = useWorkspace();
+  const canSeePay = isDemo || role === "owner" || role === "admin" || role === "manager";
   const [tab, setTab] = useState<Tab>(initialTab ?? "appointments");
   return (
     <div className="space-y-6">
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-        {TABS.map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>)}
+        {TABS.filter(([k]) => k !== "commissions" || canSeePay).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>)}
       </div>
       {tab === "appointments" && <AppointmentsTab />}
+      {tab === "calendar" && <CalendarTab />}
       {tab === "performance" && <PerformanceTab />}
-      {tab === "staff" && <StaffTab />}
+      {tab === "commissions" && canSeePay && <CommissionsTab />}
     </div>
   );
 }
@@ -92,21 +98,40 @@ function AppointmentsTab() {
   );
 }
 
-function AppointmentForm({ appt, onClose, onSaved }: { appt: Appointment | null; onClose: () => void; onSaved: (m: string) => void }) {
+function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appointment | null; defaultStart?: string; onClose: () => void; onSaved: (m: string) => void }) {
   const { appointments, appointmentsApi, customers, staff, products } = useWorkspace();
   const services = products.rows.filter((p) => p.is_active && !p.is_dish && p.item_type === "service");
   const start = new Date(Date.now() + 3600000); start.setMinutes(0, 0, 0);
+  const initMin = appt?.duration_minutes ?? 60;
   const [f, setF] = useState({
     customer_id: appt?.customer_id ?? "", staff_id: appt?.staff_id ?? "", product_id: appt?.product_id ?? "", service_name: appt?.service_name ?? "",
-    price: appt ? String(appt.price) : "", starts: toLocalInput(appt?.starts_at ?? start.toISOString()), duration: String(appt?.duration_minutes ?? 60), notes: appt?.notes ?? "",
+    price: appt ? String(appt.price) : "", starts: toLocalInput(appt?.starts_at ?? defaultStart ?? start.toISOString()), notes: appt?.notes ?? "",
+    duration: initMin % 60 === 0 ? String(initMin / 60) : String(initMin), durUnit: (initMin % 60 === 0 ? "hr" : "min") as "min" | "hr",
   });
+  const [priceTouched, setPriceTouched] = useState(!!appt);
   const [error, setError] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
-  function pick(id: string) {
-    const p = products.rows.find((x) => x.id === id);
-    setF((s) => ({ ...s, product_id: id, service_name: p ? p.name : s.service_name, price: p ? String(p.selling_price ?? "") : s.price }));
+  const minutesOf = (d: string, u: "min" | "hr") => Math.round((Number(d) || 0) * (u === "hr" ? 60 : 1));
+  const rate = (id: string) => products.rows.find((x) => x.id === id);
+  /** Per-hour services price by length (rate × hours); other units keep the flat catalog price until the owner types one. */
+  function autoPrice(productId: string, d: string, u: "min" | "hr") {
+    const p = rate(productId); if (!p) return null;
+    return String(isHourly(p.unit) ? hourlyPrice(Number(p.selling_price), minutesOf(d, u)) : p.selling_price ?? "");
   }
-  const mins = Number(f.duration) || 0;
+  function pick(id: string) {
+    const p = rate(id);
+    setPriceTouched(false);
+    setF((s) => {
+      const dm = p?.default_duration_minutes ?? null;
+      const d = dm ? (dm % 60 === 0 ? String(dm / 60) : String(dm)) : s.duration, u = dm ? (dm % 60 === 0 ? "hr" : "min") as "min" | "hr" : s.durUnit;
+      return { ...s, product_id: id, service_name: p ? p.name : s.service_name, duration: d, durUnit: u, price: (id && autoPrice(id, d, u)) || (p ? "" : s.price) };
+    });
+  }
+  function changeDuration(d: string, u: "min" | "hr") {
+    setF((s) => ({ ...s, duration: d, durUnit: u, price: !priceTouched && s.product_id && isHourly(rate(s.product_id)?.unit) ? (autoPrice(s.product_id, d, u) ?? s.price) : s.price }));
+  }
+  const mins = minutesOf(f.duration, f.durUnit);
+  const hourlySvc = f.product_id && isHourly(rate(f.product_id)?.unit) ? rate(f.product_id) : null;
   const iso = f.starts ? fromLocalInput(f.starts) : "";
   const clash = iso && mins > 0 ? findClash(appointments.rows, f.staff_id || null, iso, mins, appt?.id) : null;
   async function save() {
@@ -126,10 +151,14 @@ function AppointmentForm({ appt, onClose, onSaved }: { appt: Appointment | null;
         <FormRow label="Service *"><input className="field" value={f.service_name} onChange={(e) => set("service_name", e.target.value)} placeholder="e.g. Consultation" /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Customer"><select className="field" value={f.customer_id} onChange={(e) => set("customer_id", e.target.value)}><option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
-          <FormRow label="Staff"><select className="field" value={f.staff_id} onChange={(e) => set("staff_id", e.target.value)}><option value="">Unassigned</option>{staff.rows.filter((s) => s.active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
+          <FormRow label="Employee"><select className="field" value={f.staff_id} onChange={(e) => set("staff_id", e.target.value)}><option value="">Unassigned</option>{staff.rows.filter((s) => s.active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
           <FormRow label="Date and time *"><input className="field" type="datetime-local" value={f.starts} onChange={(e) => set("starts", e.target.value)} /></FormRow>
-          <FormRow label="Duration (minutes)"><input className="field" inputMode="numeric" value={f.duration} onChange={(e) => set("duration", e.target.value)} /></FormRow>
-          <FormRow label="Price (PHP)" hint="Leave empty to use the catalog price."><input className="field" inputMode="decimal" value={f.price} onChange={(e) => set("price", e.target.value)} /></FormRow>
+          <FormRow label="Duration">
+            <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Duration" value={f.duration} onChange={(e) => changeDuration(e.target.value, f.durUnit)} />
+              <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => changeDuration(f.duration, e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
+          </FormRow>
+          <FormRow label="Price (PHP)" hint={hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). You can still change it.` : "Leave empty to use the catalog price."}>
+            <input className="field" inputMode="decimal" value={f.price} onChange={(e) => { setPriceTouched(true); set("price", e.target.value); }} /></FormRow>
         </div>
         {clash && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">This staff member already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
         <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
@@ -178,12 +207,11 @@ function PerformanceTab() {
   const total = rows.reduce((t, r) => t + r.revenue, 0);
   return (
     <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[auto_auto_1fr] sm:items-end">
-        <FormRow label="From"><input className="field" type="date" value={from} onChange={(e) => setFrom(e.target.value)} /></FormRow>
-        <FormRow label="To"><input className="field" type="date" value={to} onChange={(e) => setTo(e.target.value)} /></FormRow>
+      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
+        <DateRange className="sm:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <p className="text-xs text-slate-400 sm:text-right">Revenue is the sale total for sales that name the staff member. Pick the staff member when you record a sale, or finish an appointment.</p>
       </div>
-      {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your staff, then assign them to sales and appointments to see how much each one brings in." /> : (
+      {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your people in the Employees tab, then assign them to sales and appointments to see how much each one brings in." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Staff</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Average / job</th><th className="px-5 py-3 text-right">Share</th></tr></thead>
@@ -204,66 +232,164 @@ function PerformanceTab() {
   );
 }
 
-/* ---------------------------------------------------------------- Staff */
-function StaffTab() {
-  const { staff, role, isDemo, notify } = useWorkspace();
-  const canManage = isDemo || role === "owner" || role === "admin" || role === "manager";
-  const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
-  const [deleting, setDeleting] = useState<StaffMember | null>(null);
+/* ---------------------------------------------------------------- Calendar (week view) */
+const ROW = 48; // px per hour
+const startOfWeek = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }; // Monday
+const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const BLOCK: Record<string, string> = { booked: "border-blue-300 bg-blue-50 text-blue-800", in_progress: "border-amber-300 bg-amber-50 text-amber-800", done: "border-emerald-300 bg-emerald-50 text-emerald-800", cancelled: "" };
+
+function CalendarTab() {
+  const { appointments, staff, customers, notify } = useWorkspace();
+  const [week, setWeek] = useState(startOfWeek(new Date()));
+  const [emp, setEmp] = useState("all");
+  const [editing, setEditing] = useState<Appointment | "new" | null>(null);
+  const [slot, setSlot] = useState<string | undefined>();
+  const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
+  const keys = days.map((d) => localDate(d));
+  const todayKey = localDate(new Date());
+  const inWeek = useMemo(() => appointments.rows.filter((a) => a.status !== "cancelled" && keys.includes(localDate(a.starts_at)) && (emp === "all" || (emp === "none" ? !a.staff_id : a.staff_id === emp))),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [appointments.rows, week, emp]);
+  const minuteOf = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+  const lo = Math.max(0, Math.min(8, ...inWeek.map((a) => Math.floor(minuteOf(a.starts_at) / 60))));
+  const hi = Math.min(24, Math.max(18, ...inWeek.map((a) => Math.ceil((minuteOf(a.starts_at) + a.duration_minutes) / 60))));
+  const hours = Array.from({ length: hi - lo }, (_, i) => lo + i);
+  const nameOf = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "Walk-in";
+  const staffOf = (id: string | null) => staff.rows.find((s) => s.id === id)?.name ?? "Unassigned";
+  const label = `${week.toLocaleDateString("en-PH", { month: "short", day: "numeric" })} – ${addDays(week, 6).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}`;
+
+  /** Side-by-side lanes for overlapping appointments within a day. */
+  function lanes(list: Appointment[]) {
+    const sorted = [...list].sort((a, b) => a.starts_at.localeCompare(b.starts_at)); const ends: number[] = []; const out = new Map<string, number>();
+    for (const a of sorted) { const st = minuteOf(a.starts_at); let i = ends.findIndex((e) => e <= st); if (i < 0) { i = ends.length; ends.push(0); } ends[i] = st + a.duration_minutes; out.set(a.id, i); }
+    return { out, count: Math.max(1, ends.length) };
+  }
+  function newAt(day: Date, e: React.MouseEvent<HTMLDivElement>) {
+    const y = e.clientY - e.currentTarget.getBoundingClientRect().top, mins = lo * 60 + Math.floor((y / ROW) * 2) * 30;
+    const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
+    setSlot(d.toISOString()); setEditing("new");
+  }
+
   return (
     <section className="card overflow-hidden">
-      <div className="flex items-center justify-between border-b border-slate-100 p-4">
-        <p className="text-sm text-slate-500">Your staff or service providers. They do not need a BizPilot login.</p>
-        {canManage && <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add staff</button>}
+      <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center gap-2">
+          <button aria-label="Previous week" className="btn btn-light !px-2.5" onClick={() => setWeek(addDays(week, -7))}><ChevronLeft size={16} /></button>
+          <button className="btn btn-light" onClick={() => setWeek(startOfWeek(new Date()))}>This week</button>
+          <button aria-label="Next week" className="btn btn-light !px-2.5" onClick={() => setWeek(addDays(week, 7))}><ChevronRight size={16} /></button>
+          <span className="ml-1 text-sm font-bold">{label}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <select className="field" aria-label="Calendar employee filter" value={emp} onChange={(e) => setEmp(e.target.value)}>
+            <option value="all">All employees</option><option value="none">Unassigned</option>{staff.rows.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <button className="btn btn-primary" onClick={() => { setSlot(undefined); setEditing("new"); }}><Plus size={15} /> New</button>
+        </div>
       </div>
-      {staff.loading ? <LoadingState /> : staff.error ? <ErrorState message={staff.error} onRetry={staff.reload} /> : staff.rows.length === 0 ? (
-        <EmptyState icon={UserRound} title="No staff yet" text={canManage ? "Add the people who do the work, so you can assign them to sales and appointments." : "A manager or the owner can add staff."}
-          action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first staff member</button> : undefined} />
-      ) : (
-        <ul className="divide-y divide-slate-100">
-          {staff.rows.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 p-5">
-              <div><div className="flex items-center gap-2"><span className="font-semibold">{s.name}</span>{!s.active && <Badge tone="slate">Inactive</Badge>}</div>
-                <div className="mt-1 text-xs text-slate-500">{[s.title, s.phone].filter(Boolean).join(" · ") || "No details"}</div></div>
-              {canManage && <div className="shrink-0">
-                <button aria-label={`Edit ${s.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(s)}><Pencil size={15} /></button>
-                <button aria-label={`Delete ${s.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(s)}><Trash2 size={15} /></button>
-              </div>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {editing && <StaffForm member={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
-      {deleting && <ConfirmDialog title="Delete staff member?" message={`"${deleting.name}" will be removed. If they already have sales or appointments, deleting is blocked. Mark them Inactive instead.`}
-        onCancel={() => setDeleting(null)} onConfirm={async () => {
-          const r = await staff.remove(deleting.id); setDeleting(null);
-          notify(r.error ? (/foreign key|violates|referenced/i.test(r.error) ? "This person has sales or appointments, so they cannot be deleted. Edit them and turn off Active instead." : r.error) : "Staff member deleted.");
-        }} />}
+      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click an empty time to book it. Click an appointment to edit it. Blue = booked, amber = in progress, green = done.</p>
+      <div className="overflow-x-auto">
+        <div className="min-w-[760px]">
+          <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-slate-100 text-center text-xs font-bold text-slate-500">
+            <div />{days.map((d, i) => <div key={i} className={`py-2 ${keys[i] === todayKey ? "text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
+          </div>
+          <div className="grid grid-cols-[56px_repeat(7,1fr)]">
+            <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="pr-2 pt-0.5 text-right text-[11px] text-slate-400">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</div>)}</div>
+            {days.map((d, i) => {
+              const list = inWeek.filter((a) => localDate(a.starts_at) === keys[i]); const { out, count } = lanes(list);
+              return (
+                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-100 ${keys[i] === todayKey ? "bg-blue-50/30" : ""}`} style={{ height: hours.length * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW - 1}px, #e2e8f0 ${ROW - 1}px, #e2e8f0 ${ROW}px)` }} onClick={(e) => newAt(d, e)}>
+                  {list.map((a) => {
+                    const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW, height = Math.max(24, (a.duration_minutes / 60) * ROW - 2), lane = out.get(a.id) ?? 0;
+                    const editable = a.status === "booked" || a.status === "in_progress";
+                    return (
+                      <button key={a.id} type="button" title={`${a.service_name} · ${nameOf(a.customer_id)} · ${staffOf(a.staff_id)} · ${timeLabel(a.starts_at)} (${a.duration_minutes} min)`}
+                        onClick={(e) => { e.stopPropagation(); if (editable) { setSlot(undefined); setEditing(a); } else notify("This appointment is done. Open Appointments → Done to review it."); }}
+                        className={`absolute overflow-hidden rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm ${BLOCK[a.status]}`}
+                        style={{ top, height, left: `calc(${(lane / count) * 100}% + 2px)`, width: `calc(${100 / count}% - 4px)` }}>
+                        <div className="truncate font-bold">{a.service_name}</div><div className="truncate">{timeLabel(a.starts_at)} · {nameOf(a.customer_id)}</div>{height > 48 && <div className="truncate opacity-75">{staffOf(a.staff_id)}</div>}
+                      </button>
+                    );
+                  })}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      {editing && <AppointmentForm key={slot ?? (editing === "new" ? "new" : editing.id)} appt={editing === "new" ? null : editing} defaultStart={slot} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
     </section>
   );
 }
 
-function StaffForm({ member, onClose, onSaved }: { member: StaffMember | null; onClose: () => void; onSaved: (m: string) => void }) {
-  const { staff } = useWorkspace();
-  const [f, setF] = useState({ name: member?.name ?? "", title: member?.title ?? "", phone: member?.phone ?? "", active: member?.active ?? true });
+/* ---------------------------------------------------------------- Commissions (managers only) */
+function CommissionsTab() {
+  const { commissions, sales, staff, employeeDetails, serviceCommissions, products, notify } = useWorkspace();
+  const now = new Date();
+  const [from, setFrom] = useState(localDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [to, setTo] = useState(localDate(now));
+  const [rows, setRows] = useState<CommissionRow[] | null>(null);
   const [error, setError] = useState("");
-  async function save() {
-    if (!f.name.trim()) return setError("Name is required.");
-    const v = { name: f.name.trim(), title: f.title.trim() || null, phone: f.phone.trim() || null, active: f.active };
-    const r = member ? await staff.update(member.id, v) : await staff.create(v);
-    if (r.error) return setError(r.error);
-    onSaved(member ? "Staff member updated." : "Staff member added.");
+  useEffect(() => {
+    let live = true;
+    commissions(from, to).then((r) => { if (!live) return; setError(r.error ?? ""); setRows(r.data ?? []); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to, sales.rows, employeeDetails.rows, serviceCommissions.rows]);
+  const rate = (id: string) => Number(employeeDetails.rows.find((d) => d.staff_id === id)?.commission_rate ?? 0);
+  const nameOf = (id: string) => staff.rows.find((s) => s.id === id)?.name ?? "Former employee";
+  const list = (rows ?? []);
+  const tot = list.reduce((t, r) => ({ earned: t.earned + r.earned, pending: t.pending + r.pending, commission: t.commission + r.commission }), { earned: 0, pending: 0, commission: 0 });
+  const services = products.rows.filter((p) => p.item_type === "service" && p.is_active);
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const current = (pid: string) => { const c = serviceCommissions.rows.find((x) => x.product_id === pid); return c ? String(c.commission_rate) : ""; };
+  const shown = (pid: string) => draft[pid] ?? current(pid);
+  const dirty = services.filter((p) => draft[p.id] !== undefined && draft[p.id].trim() !== current(p.id));
+  async function saveRates() {
+    for (const p of dirty) {
+      const v = draft[p.id].trim(), ex = serviceCommissions.rows.find((x) => x.product_id === p.id);
+      if (v === "") { if (ex) { const r = await serviceCommissions.remove(ex.id); if (r.error) return notify(r.error); } continue; }
+      const n = Number(v); if (!Number.isFinite(n) || n < 0 || n > 100) return notify(`${p.name}: enter a percentage between 0 and 100.`);
+      const r = ex ? await serviceCommissions.update(ex.id, { commission_rate: n }) : await serviceCommissions.create({ product_id: p.id, commission_rate: n });
+      if (r.error) return notify(r.error);
+    }
+    setDraft({}); notify("Service commission rates saved.");
   }
   return (
-    <Modal title={member ? "Edit staff member" : "Add staff member"} onClose={onClose}>
-      <Form onSubmit={save} error={error} submitLabel={member ? "Save changes" : "Add staff member"} onCancel={onClose}>
-        <FormRow label="Name *"><input className="field" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus /></FormRow>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Role / title"><input className="field" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="e.g. Stylist" /></FormRow>
-          <FormRow label="Phone"><input className="field" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} /></FormRow>
+    <div className="space-y-6">
+      <section className="card overflow-hidden">
+        <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[auto_1fr] sm:items-end">
+          <DateRange className="sm:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
+          <p className="text-xs text-slate-400 sm:text-right">Commission = rate × the sale amount after discounts. <strong>Earned</strong> follows what customers have paid; <strong>Pending</strong> becomes earned as balances are collected.</p>
         </div>
-        <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} /> Active (can be assigned to new work)</label>
-      </Form>
-    </Modal>
+        {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : list.length === 0 ? <EmptyState icon={UserRound} title="No commissions yet" text="Set a commission % on each employee (Employees tab), then assign them to sales and appointments." /> : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Employee</th><th className="px-5 py-3 text-right">Rate</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Earned</th><th className="px-5 py-3 text-right">Pending</th><th className="px-5 py-3 text-right">Total</th></tr></thead>
+              <tbody className="divide-y divide-slate-100">
+                {list.map((r) => (
+                  <tr key={r.staff_id}><td className="px-5 py-4 font-semibold">{nameOf(r.staff_id)}</td><td className="px-5 py-4 text-right text-slate-500">{rate(r.staff_id)}%</td><td className="px-5 py-4 text-right">{r.jobs}</td>
+                    <td className="px-5 py-4 text-right">{money(r.revenue)}</td><td className="px-5 py-4 text-right font-bold text-emerald-700">{money(r.earned)}</td><td className="px-5 py-4 text-right text-amber-700">{money(r.pending)}</td><td className="px-5 py-4 text-right font-semibold">{money(r.commission)}</td></tr>
+                ))}
+                <tr className="bg-slate-50 font-bold"><td className="px-5 py-3" colSpan={4}>Total</td><td className="px-5 py-3 text-right text-emerald-700">{money(tot.earned)}</td><td className="px-5 py-3 text-right text-amber-700">{money(tot.pending)}</td><td className="px-5 py-3 text-right">{money(tot.commission)}</td></tr>
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+      <section className="card overflow-hidden">
+        <div className="border-b border-slate-100 p-5"><h2 className="font-bold">Service commission rates (optional)</h2><p className="mt-1 text-xs text-slate-400">Leave a service blank to use each employee&apos;s own rate. Fill it in to pay a different percentage whenever that service is sold.</p></div>
+        {services.length === 0 ? <p className="p-5 text-sm text-slate-400">Add services in Products &amp; Services first.</p> : (
+          <>
+            <ul className="divide-y divide-slate-100">
+              {services.map((p) => (
+                <li key={p.id} className="flex items-center justify-between gap-3 px-5 py-3 text-sm"><span className="font-semibold">{p.name}</span>
+                  <label className="flex items-center gap-2 text-slate-500"><input className="field w-24 text-right" inputMode="decimal" aria-label={`Commission for ${p.name}`} placeholder="Employee rate" value={shown(p.id)} onChange={(e) => setDraft((d) => ({ ...d, [p.id]: e.target.value }))} />%</label></li>
+              ))}
+            </ul>
+            <div className="border-t border-slate-100 p-4 text-right"><button className="btn btn-primary" disabled={dirty.length === 0} onClick={saveRates}>Save rates</button></div>
+          </>
+        )}
+      </section>
+    </div>
   );
 }

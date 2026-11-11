@@ -1,5 +1,5 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
-import type { Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
+import type { EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
@@ -72,8 +72,11 @@ export const DEMO_CUSTOMERS: Customer[] = [
 ];
 
 export const DEMO_STAFF: StaffMember[] = [
-  { id: "st1", name: "Ana Santos", title: "Senior consultant", phone: "0917 555 0111", active: true, created_at: daysAgo(40) },
-  { id: "st2", name: "Ben Cruz", title: "Technician", phone: null, active: true, created_at: daysAgo(30) },
+  { id: "st1", name: "Ana Santos", title: "Senior consultant", phone: "0917 555 0111", active: true, status: "active", end_date: null, created_at: daysAgo(40) },
+  { id: "st2", name: "Ben Cruz", title: "Technician", phone: null, active: true, status: "active", end_date: null, created_at: daysAgo(30) },
+];
+export const DEMO_EMPLOYEE_DETAILS: EmployeeDetail[] = [
+  { id: "ed1", staff_id: "st1", email: "ana@example.com", address: "Matina, Davao City", emergency_name: "Luis Santos", emergency_phone: "0917 555 0199", hire_date: dateOnly(400), end_reason: null, notes: null, commission_rate: 40 },
 ];
 const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 export const DEMO_APPOINTMENTS: Appointment[] = [

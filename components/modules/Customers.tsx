@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react";
 import { StatusBadge } from "./Sales";
 import { dateLabel, money, round2, toNumber } from "@/lib/format";
-import { Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { ArrowLeft, Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import type { Customer } from "@/lib/types";
-import { ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { hasModule } from "@/lib/modules";
+import { dayLabel, STATUS_LABEL, STATUS_TONE, timeLabel } from "@/lib/services";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
 export default function Customers() {
   const { customers, sales, canDelete, notify } = useWorkspace();
@@ -29,6 +31,16 @@ export default function Customers() {
     const term = q.trim().toLowerCase();
     return customers.rows.filter((c) => !term || [c.name, c.email, c.phone, c.address, c.notes].some((v) => v?.toLowerCase().includes(term)));
   }, [customers.rows, q]);
+
+  if (viewing) {
+    const cur = customers.rows.find((c) => c.id === viewing.id) ?? viewing;
+    return (
+      <>
+        <CustomerPage customer={cur} onBack={() => setViewing(null)} onEdit={() => setEditing(cur)} />
+        {editing && <CustomerForm customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
+      </>
+    );
+  }
 
   return (
     <section className="card overflow-hidden">
@@ -68,7 +80,6 @@ export default function Customers() {
           </div>
         )}
 
-      {viewing && <CustomerHistory customer={customers.rows.find((c) => c.id === viewing.id) ?? viewing} onClose={() => setViewing(null)} />}
       {editing && <CustomerForm customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && (
         <ConfirmDialog title="Delete customer?" message={`"${deleting.name}" will be permanently removed.`} onCancel={() => setDeleting(null)}
@@ -108,30 +119,66 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: Customer | nul
   );
 }
 
-function CustomerHistory({ customer, onClose }: { customer: Customer; onClose: () => void }) {
-  const { sales } = useWorkspace();
-  const mine = sales.rows.filter((x) => x.customer_id === customer.id);
+/** Everything about one customer: totals, appointments (Services module) and every sale. */
+function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack: () => void; onEdit: () => void }) {
+  const { sales, appointments, staff, business } = useWorkspace();
+  const servicesOn = hasModule(business, "services");
+  const mine = useMemo(() => sales.rows.filter((x) => x.customer_id === customer.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date)), [sales.rows, customer.id]);
+  const appts = useMemo(() => appointments.rows.filter((a) => a.customer_id === customer.id), [appointments.rows, customer.id]);
   const spent = round2(mine.reduce((t, x) => t + toNumber(x.amount), 0));
   const owed = round2(mine.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0));
+  const last = mine[0]?.sale_date;
+  const upcoming = appts.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  const past = appts.filter((a) => a.status === "done" || a.status === "cancelled").sort((a, b) => b.starts_at.localeCompare(a.starts_at));
+  const who = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
+  const stat = (l: string, v: string) => <div className="rounded-xl bg-slate-50 p-3 text-center"><div className="text-xs text-slate-400">{l}</div><div className="mt-1 font-extrabold">{v}</div></div>;
+  const apptRow = (a: (typeof appts)[number]) => (
+    <li key={a.id} className="flex items-center justify-between gap-3 py-3">
+      <div><div className="flex flex-wrap items-center gap-2 font-semibold">{a.service_name}<Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></div>
+        <div className="mt-1 text-xs text-slate-400">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min{who(a.staff_id) ? ` · ${who(a.staff_id)}` : ""}</div></div>
+      <strong>{money(toNumber(a.price))}</strong>
+    </li>
+  );
   return (
-    <Modal title={customer.name} subtitle={[customer.phone, customer.email, customer.address].filter(Boolean).join(" · ") || "No contact details"} onClose={onClose} wide>
-      <div className="mb-4 grid grid-cols-3 gap-3 text-center">
-        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Sales</div><div className="font-extrabold">{mine.length}</div></div>
-        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Total spent</div><div className="font-extrabold">{money(spent)}</div></div>
-        <div className="rounded-xl bg-slate-50 p-3"><div className="text-xs text-slate-400">Outstanding</div><div className="font-extrabold">{money(owed)}</div></div>
-      </div>
-      {customer.notes && <p className="mb-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{customer.notes}</p>}
-      {mine.length === 0 ? <p className="text-sm text-slate-400">No sales linked to this customer yet.</p> : (
-        <ul className="divide-y divide-slate-100 text-sm">
-          {mine.map((x) => (
-            <li key={x.id} className="flex items-center justify-between gap-3 py-3">
-              <div><div className="font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.sale_date)}</div></div>
-              <div className="flex items-center gap-3"><StatusBadge status={x.payment_status} saleDate={x.sale_date} /><strong>{money(toNumber(x.amount))}</strong></div>
-            </li>
-          ))}
-        </ul>
+    <div className="space-y-6">
+      <button className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline" onClick={onBack}><ArrowLeft size={15} /> Back to customers</button>
+      <section className="card p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div><h2 className="text-xl font-extrabold">{customer.name}</h2>
+            <p className="mt-1 text-sm text-slate-500">{[customer.phone, customer.email, customer.address].filter(Boolean).join(" · ") || "No contact details"}</p>
+            <p className="mt-1 text-xs text-slate-400">Customer since {dateLabel(customer.created_at.slice(0, 10))}</p></div>
+          <button className="btn btn-light" onClick={onEdit}><Pencil size={14} /> Edit customer</button>
+        </div>
+        {customer.notes && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{customer.notes}</p>}
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {stat("Sales", String(mine.length))}{stat("Total spent", money(spent))}{stat("Outstanding", money(owed))}
+          {stat("Average sale", mine.length ? money(round2(spent / mine.length)) : "—")}{stat("Last purchase", last ? dateLabel(last) : "—")}
+        </div>
+      </section>
+      {servicesOn && (
+        <section className="card p-5">
+          <h3 className="font-bold">Appointments</h3>
+          {appts.length === 0 ? <p className="mt-2 text-sm text-slate-400">No appointments for this customer yet.</p> : (
+            <>
+              {upcoming.length > 0 && <><div className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Upcoming</div><ul className="divide-y divide-slate-100 text-sm">{upcoming.map(apptRow)}</ul></>}
+              {past.length > 0 && <><div className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Past</div><ul className="divide-y divide-slate-100 text-sm">{past.map(apptRow)}</ul></>}
+            </>
+          )}
+        </section>
       )}
-      <div className="mt-5 text-right"><button className="btn btn-light" onClick={onClose}>Close</button></div>
-    </Modal>
+      <section className="card p-5">
+        <h3 className="font-bold">Sales</h3>
+        {mine.length === 0 ? <p className="mt-2 text-sm text-slate-400">No sales linked to this customer yet.</p> : (
+          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+            {mine.map((x) => (
+              <li key={x.id} className="flex items-center justify-between gap-3 py-3">
+                <div><div className="font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.sale_date)}{who(x.staff_id ?? null) ? ` · by ${who(x.staff_id ?? null)}` : ""}</div></div>
+                <div className="flex items-center gap-3"><StatusBadge status={x.payment_status} saleDate={x.sale_date} /><strong>{money(toNumber(x.amount))}</strong></div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
   );
 }

@@ -129,7 +129,7 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 
 ## 14. Services: staff, appointments and staff performance (Phase 0.5 step 4) — run migration 016 first (after 015)
 - [ ] Create a NEW business with industry **Professional Services**: the **Services** tab is in the menu already. For an existing business, turn on **Services, jobs & staff** in Settings.
-- [ ] Services → **Staff** → Add staff: Ana (Stylist), Ben. Edit one and turn Active off; it disappears from the pickers for new work.
+- [ ] **Employees** tab (after migration 017, every business has it) → Add employee: Ana (Stylist), Ben. Set one to On leave; it disappears from the pickers for new work.
 - [ ] Products & Services: add a service (type Service, price 300). Customers: add Maria.
 - [ ] Services → **Appointments** → New appointment: pick the catalog service (price fills in), Maria, Ana, a time tomorrow. It shows as **Booked**.
 - [ ] Book a second one for Ana at an overlapping time: a yellow clash warning appears but you can still save.
@@ -138,21 +138,46 @@ insert into business_members (business_id, user_id, role) values ('<business id>
 - [ ] Cancel a booked appointment, **Re-open** it, then delete it. A Done appointment has no delete button.
 - [ ] Sales → New sale: a **Done by** picker appears (only when Services is on). Record a sale for Ben.
 - [ ] Services → **Staff performance** (this month): Ana 1 job ₱350, Ben 1 job ₱300; "Not assigned to anyone" appears if some sales have no staff. Numbers match the Sales report for the same dates.
-- [ ] Try deleting Ana (has a sale): refused with a friendly message; marking her Inactive works.
+- [ ] Employees → delete Ana (has a sale): refused with a friendly message; setting her to Resigned or Terminated works.
 - [ ] Overview: **Appointments today**, **Top staff this month** and **Next appointments** appear and open the right tab.
-- [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete staff.
+- [ ] Staff-role member (not owner/manager): can book and finish appointments and record sales, cannot add/edit/delete employees.
 
-## 15. Security foundation (part 1) — run migration 017 first (after 016)
+## 15. Employees, unit dropdown, hourly services, date-range labels (Build A) — run migration 017 first (after 016)
+- [ ] **Employees** is in the menu for every industry (try a Retail business too). Add an employee with position, phone, email, address, emergency contact and hire date.
+- [ ] Set the employee's status to **Terminated** (with last day and reason): they leave "Current employees", appear under "Former employees" with "left <date>", and are no longer offered in "Done by" on a new sale or as Employee on an appointment.
+- [ ] Their old sales still show "by <name>" and Staff performance still counts them. Set the status back to Active: they are offered again, and the end date clears.
+- [ ] Delete an employee who has sales: refused with a friendly message. Delete one with no history: works.
+- [ ] Sign in as a staff-role member: Employees list is visible but there is no Add/Edit/Delete and no personal details.
+- [ ] Products & Services → Add item: **Unit** is a dropdown. Product list (pc, pack, box, kg, L...) differs from the Service list (hour, session, visit, day, project...). Choose **Other…**, type "carton", save: it shows "/ carton". Edit it again: still "carton".
+- [ ] Switching Product ↔ Service resets the unit to that type's default (pc / session).
+- [ ] A service with unit **hour** shows "Priced per hour". Set usual duration 1.5 hours, price 500.
+- [ ] New appointment, pick that service: duration fills 90 minutes, price 750. Change duration to 45 minutes: price 375. Type your own price: it stays when you change the duration. A non-hourly service keeps its flat price whatever the duration.
+- [ ] Duration can be typed in minutes or hours.
+- [ ] Sales, Expenses, Purchases and Staff performance: the two filter dates are labelled **Date from** and **Date to**.
+- [ ] After running 017 on a database that had Inactive staff from 016: they now show as On leave.
+
+## 16. Calendar, commissions and customer history (Build B) — run migration 018 first (after 017)
+- [ ] Services → **Calendar**: this week shows your appointments as blocks (blue booked, amber in progress, green done). Previous/Next week and "This week" work. The employee filter narrows the blocks.
+- [ ] Click an empty time on a day: the New appointment form opens with that day and time filled in. Save it: it appears on the grid.
+- [ ] Click a booked appointment on the grid: the edit form opens. Click a done appointment: a message tells you where to review it. Two overlapping appointments sit side by side.
+- [ ] Employees → edit an employee → **Commission (% of each sale)**, e.g. 40. Only owner/admin/manager see this field.
+- [ ] Record a sale of ₱1,000 for that employee, fully paid: Services → **Commissions** shows rate 40%, Earned ₱400, Pending ₱0.
+- [ ] Record a ₱1,000 sale for them with only ₱250 received: Commission ₱400 total, Earned ₱100, Pending ₱300. Add a payment on that sale: Pending drops and Earned rises.
+- [ ] A sale with a discount: commission is worked out on the discounted amount.
+- [ ] "Service commission rates": give one service its own % (e.g. 60). Sell that service for the employee: the commission uses 60% for that line and the employee's 40% for other lines. Clear the box to go back to the employee rate.
+- [ ] A staff-role member does not see the Commissions tab or the commission field.
+- [ ] Customers → click a customer name: a full page shows contact details, Sales count, Total spent, Outstanding, Average sale, Last purchase, Appointments (if the Services module is on; upcoming and past) and every sale with the employee who did the work. "Back to customers" returns to the list; "Edit customer" works.
+
+## 17. Security foundation (part 1) — run migration 019 first (after 018)
 Sessions, headers and the audit log. Nothing on screen changes; these checks confirm the protection is on.
 - [ ] Pull the `security-foundation` branch, run `npm install`, then `npm run dev`. Sign in: it works as before. **Everyone is signed out once** after this update (sessions moved from browser storage to cookies); just sign in again.
 - [ ] Refresh the page and close/reopen the tab: you stay signed in. Sign out: you're back on the sign-in screen.
-- [ ] Open the browser's developer tools (F12) → **Console**, click through every tab (Overview, Sales, Expenses, Products & Services, Customers, Reports, Services, Menu, Inventory, Settings), open a receipt photo and download a PDF. There must be **no red "Content Security Policy" errors**. If there are, copy them to Claude.
+- [ ] Open the browser's developer tools (F12) → **Console**, click through every tab (Overview, Sales, Expenses, Products & Services, Customers and a customer's history page, Employees, Reports, Services incl. Calendar and Commissions, Menu, Inventory, Settings), open a receipt photo and download a PDF. There must be **no red "Content Security Policy" errors**. If there are, copy them to Claude.
 - [ ] Developer tools → **Network** → click the first request (the page) → **Response headers**: you see `content-security-policy`, `x-frame-options: DENY`, `x-content-type-options: nosniff`, `referrer-policy`, `permissions-policy`. There is **no** `x-powered-by`.
 - [ ] Developer tools → **Application** → Local Storage: no `sb-…-auth-token` entry any more. **Cookies** has `sb-…-auth-token`.
-- [ ] Run `017_audit_log.sql` in the SQL Editor (run it twice: it must succeed both times).
-- [ ] As the owner: delete a test sale, delete a test expense, turn a module off and on in Settings, record a **Damaged** stock adjustment. Then in the SQL Editor run:
+- [ ] Run `019_audit_log.sql` in the SQL Editor (run it twice: it must succeed both times).
+- [ ] As the owner: delete a test sale, delete a test expense, turn a module off and on in Settings, record a **Damaged** stock adjustment, change an employee's commission % and set an employee to **On leave**. Then in the SQL Editor run:
       `select occurred_at, action, target_table, actor_id from audit_log order by occurred_at desc limit 20;`
-      You see `sales_deleted`, `expenses_deleted`, `modules_changed` (twice) and `stock_damaged`, with your user id as `actor_id`.
+      You see `sales_deleted`, `expenses_deleted`, `modules_changed` (twice), `stock_damaged`, `commission_rate_changed` and `employee_status_changed`, with your user id as `actor_id`.
 - [ ] Ordinary actions (new sale, stock in, editing a product) do **not** create audit entries.
 - [ ] Database → Advisors → **Security Advisor**: still no errors.
-

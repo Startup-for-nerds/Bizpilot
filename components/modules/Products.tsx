@@ -8,18 +8,23 @@ import { money, round2 } from "@/lib/format";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
+import { defaultUnit, isHourly, unitGroups } from "@/lib/unit-options";
 import { isTracked, qty, stockOf, stockState } from "@/lib/inventory";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { UnitSelect, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
 type FormState = {
   item_type: "product" | "service"; name: string; description: string; categoryId: string; newCategory: string;
-  sku: string; unit: string; selling_price: string; cost_price: string; is_active: boolean; track_stock: boolean; reorder_level: string;
+  sku: string; unit: string; duration: string; durUnit: "min" | "hr"; selling_price: string; cost_price: string; is_active: boolean; track_stock: boolean; reorder_level: string;
 };
 
 const blank: FormState = {
   item_type: "product", name: "", description: "", categoryId: "", newCategory: "",
-  sku: "", unit: "pc", selling_price: "", cost_price: "", is_active: true, track_stock: false, reorder_level: "",
+  sku: "", unit: "pc", duration: "", durUnit: "min", selling_price: "", cost_price: "", is_active: true, track_stock: false, reorder_level: "",
 };
+
+/** A stored duration in minutes, shown as hours when it is a whole number of hours. */
+const durationFields = (m: number | null | undefined): { duration: string; durUnit: "min" | "hr" } =>
+  !m ? { duration: "", durUnit: "min" } : m % 60 === 0 ? { duration: String(m / 60), durUnit: "hr" } : { duration: String(m), durUnit: "min" };
 
 export default function Products({ initial }: { initial?: NavFilter }) {
   const { products, categories, canDelete, notify, business } = useWorkspace();
@@ -117,7 +122,7 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
   const [convs, setConvs] = useState(origConvs);
   const [f, setF] = useState<FormState>(product ? {
     item_type: product.item_type, name: product.name, description: product.description ?? "", categoryId: product.category_id ?? "", newCategory: "",
-    sku: product.sku ?? "", unit: product.unit, selling_price: String(product.selling_price), cost_price: product.cost_price != null ? String(product.cost_price) : "", is_active: product.is_active,
+    sku: product.sku ?? "", unit: product.unit, ...durationFields(product.default_duration_minutes), selling_price: String(product.selling_price), cost_price: product.cost_price != null ? String(product.cost_price) : "", is_active: product.is_active,
     track_stock: !!product.track_stock, reorder_level: product.reorder_level ? String(product.reorder_level) : "",
   } : blank);
   const [error, setError] = useState("");
@@ -150,7 +155,8 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
 
     const values = {
       item_type: f.item_type, name, description: f.description.trim() || null, category_id: categoryId,
-      sku: f.sku.trim() || null, unit: f.unit.trim() || (f.item_type === "service" ? "service" : "pc"),
+      sku: f.sku.trim() || null, unit: f.unit.trim() || defaultUnit(f.item_type),
+      ...(f.item_type === "service" ? { default_duration_minutes: f.duration.trim() ? Math.round(Number(f.duration) * (f.durUnit === "hr" ? 60 : 1)) : null } : {}),
       selling_price: round2(price), cost_price: cost === null ? null : round2(cost), is_active: f.is_active,
       ...(inventory ? { track_stock: f.item_type === "product" && f.track_stock, reorder_level: reorder } : {}),
     };
@@ -170,7 +176,7 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
       <Form onSubmit={save} error={error} submitLabel={product ? "Save changes" : "Add item"} onCancel={onClose}>
         <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
           {(["product", "service"] as const).map((t) => (
-            <button type="button" key={t} onClick={() => set("item_type", t)} className={`rounded-lg py-2 text-sm font-bold ${f.item_type === t ? "bg-white text-blue-600 shadow-sm" : "text-slate-500"}`}>{t === "product" ? "Physical product" : "Service"}</button>
+            <button type="button" key={t} onClick={() => setF((s) => (s.item_type === t ? s : { ...s, item_type: t, unit: defaultUnit(t) }))} className={`rounded-lg py-2 text-sm font-bold ${f.item_type === t ? "bg-white text-blue-600 shadow-sm" : "text-slate-500"}`}>{t === "product" ? "Physical product" : "Service"}</button>
           ))}
         </div>
         <FormRow label="Name *"><input className="field" value={f.name} onChange={(e) => set("name", e.target.value)} /></FormRow>
@@ -183,7 +189,13 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
           </FormRow>
           {f.categoryId === "__new" && <FormRow label="New category name"><input className="field" value={f.newCategory} onChange={(e) => set("newCategory", e.target.value)} /></FormRow>}
           <FormRow label="SKU / reference code"><input className="field" value={f.sku} onChange={(e) => set("sku", e.target.value)} /></FormRow>
-          <FormRow label="Unit"><input className="field" value={f.unit} onChange={(e) => set("unit", e.target.value)} placeholder={f.item_type === "service" ? "hour, session, job" : "pc, kg, box"} /></FormRow>
+          <FormRow label="Unit" hint={f.item_type === "service" ? (isHourly(f.unit) ? "Priced per hour: an appointment's price is the rate × its length." : "A flat price per unit. Choose “hour” to price by the hour.") : "What you count or measure it in."}>
+            <UnitSelect key={f.item_type} value={f.unit} onChange={(v) => set("unit", v)} groups={unitGroups(f.item_type)} />
+          </FormRow>
+          {f.item_type === "service" && <FormRow label="Usual duration (optional)" hint="Fills in the length when you book this service.">
+            <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Usual duration" value={f.duration} onChange={(e) => set("duration", e.target.value)} placeholder="e.g. 60" />
+              <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => set("durUnit", e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
+          </FormRow>}
           <FormRow label="Selling price (PHP) *"><input className="field" type="number" min="0" step="0.01" value={f.selling_price} onChange={(e) => set("selling_price", e.target.value)} /></FormRow>
           <FormRow label="Cost price (PHP)" hint={product?.is_dish ? "Calculated from the recipe. Change the recipe in the Menu tab." : "What it costs you to buy or make one unit. Optional, but needed for profit."}><input className="field" disabled={!!product?.is_dish} type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>
           <div className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2">{(() => { const sp = Number(f.selling_price), cp = Number(f.cost_price); if (f.cost_price === "" || f.selling_price === "" || !Number.isFinite(sp) || !Number.isFinite(cp)) return <span className="text-slate-500">Enter a selling price and a cost price to see the profit per unit.</span>; const pr = round2(sp - cp); return <span>Profit per unit: <strong className={pr < 0 ? "text-rose-600" : "text-emerald-700"}>{money(pr)}</strong>{sp > 0 && <span className="text-slate-500"> ({Math.round((pr / sp) * 100)}% margin)</span>}</span>; })()}</div>

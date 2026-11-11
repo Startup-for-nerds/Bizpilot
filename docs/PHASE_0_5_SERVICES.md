@@ -19,3 +19,13 @@ Service catalog = Products & Services (type Service). Client management = Custom
 - Clashes for the same staff member are a warning only.
 - Times are stored with time zone and shown in the browser's time zone.
 - Not included: recurring appointments, reminders/SMS, online booking, calendar grid, staff commissions or payroll, per-client history page, appointment deposits. These can be added later on request.
+
+## Update: Build A (migration 017)
+- The Staff tab moved out of Services into **Employees**, a tab every business has. Same table (`staff_members`), now with employment status (Active, On leave, Resigned, Terminated) and a last day. Only Active people are offered on new sales and appointments; former employees keep their history. Personal details (email, address, emergency contact, hire date, reason for leaving, notes) are in `employee_details`, visible to owner/admin/manager only.
+- Appointment duration is typed in minutes or hours. A service whose unit is **hour** is priced by length (rate x hours) when an appointment is booked; other units are flat prices. Services can have a usual duration that fills in on booking.
+- Unit dropdown (with Other...) for products and services, and clearer "Date from / Date to" filters.
+
+## Update: Build B (migration 018)
+- **Calendar** (Services → Calendar): week view (Monday to Sunday), appointments as blocks by time and length, overlap shown side by side, employee filter, click an empty slot to book, click a block to edit. Cancelled appointments are hidden.
+- **Staff commissions** (migration 018, owner/admin/manager only): one default rate per employee, optional per-service rate that overrides it. Commission is on the sale amount after discounts; Earned follows what customers have paid, Pending is the rest. Chosen as the simplest widely used model (flat percentage per person with optional per-service overrides). Not built: tiers, base pay, deductions, draws, payroll.
+- **Customer history page** (Customers → click a name): totals, appointments and every sale with who did the work.

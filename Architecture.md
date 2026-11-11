@@ -18,7 +18,7 @@ The owner chose one backend platform: **Supabase**. Every piece of server-side l
 
 **Next.js has no business logic and no secrets.** It only does what must happen where pages are served: show screens, keep users signed in (`@supabase/ssr` middleware), block pages for signed-out users, and send security headers. There are no Next.js API routes or server actions that change data.
 
-Why: database functions already give one-transaction safety and are built and tested (migrations 001–017). Edge Functions keep secrets and outside services in the same platform. Moving money logic into Edge Functions would add a network hop and lose single-transaction safety, so it is not done.
+Why: database functions already give one-transaction safety and are built and tested (migrations 001–019). Edge Functions keep secrets and outside services in the same platform. Moving money logic into Edge Functions would add a network hop and lose single-transaction safety, so it is not done.
 
 ---
 
@@ -30,7 +30,7 @@ Why: database functions already give one-transaction safety and are built and te
 | Styling / UI | Tailwind CSS → shadcn/ui, lucide-react, Recharts, Sonner | 🟡 | See `Design_System.md` |
 | Sessions | `@supabase/ssr` + Next.js middleware | ✅ | Cookie sessions + CSP nonce (security foundation part 1) |
 | Auth | Supabase Auth (email + password) | ✅ | Google OAuth 📋, MFA/TOTP 📋 (dashboard settings + DB checks) |
-| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–017 (017 = audit log) |
+| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–019 (017–018 = employees, commissions; 019 = audit log) |
 | Business logic | Postgres functions (RPC) | ✅ | Money, stock, reports |
 | Server-side jobs and integrations | Supabase Edge Functions (Deno, TypeScript) | 🟡 | 1 built (report email, paused); others planned |
 | Scheduler | Supabase Cron (`pg_cron`) calling Edge Functions or DB functions | ⏸ | Report schedules |
@@ -59,7 +59,7 @@ lib/
   validation/              zod schemas for forms (UX only)
 middleware.ts              session refresh + CSP nonce ✅
 supabase/
-  migrations/              001 … 017 SQL, each safe to re-run (next: 018)
+  migrations/              001 … 019 SQL, each safe to re-run (next: 020)
   functions/
     _shared/               ✅ http.ts (serve wrapper), cors.ts, auth.ts (user client from JWT), validate.ts, log.ts; 📋 redis.ts, ratelimit.ts
     send-scheduled-reports/  ⏸ existing email function
@@ -192,6 +192,6 @@ Keys: the Supabase URL and anon/publishable key are public by design (safe only 
 3. Security headers + CSP ✅ (live test pending)
 4. Server-side pagination ⬜ (part 2, next)
 5. Rate limiting in Edge Functions (Upstash) ⬜
-6. Audit log table ✅ migration 017 (live test pending)
+6. Audit log table ✅ migration 019 (live test pending)
 7. Vercel private preview ⬜
 8. Automated tests ⬜
