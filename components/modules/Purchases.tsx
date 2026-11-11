@@ -7,8 +7,8 @@ import { isTracked, qty } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { PaymentStatus, Purchase } from "@/lib/types";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
-import { PAYMENT_METHODS, daysSince } from "./Sales";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { PAYMENT_METHODS, PayState, daysSince } from "./Sales";
 
 const STATUS: Record<PaymentStatus, { label: string; tone: "green" | "amber" | "rose" }> = {
   paid: { label: "Paid", tone: "green" }, partial: { label: "Partly paid", tone: "amber" }, unpaid: { label: "Unpaid", tone: "rose" },
@@ -40,44 +40,36 @@ export default function Purchases() {
   const filtered = q.trim() !== "" || status !== "all" || from !== "" || to !== "";
 
   return (
-    <div className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="card p-5"><div className="text-sm font-semibold text-slate-500">You owe suppliers</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(owed)}</div><div className="mt-1 text-xs text-slate-400">{owedCount} purchase{owedCount === 1 ? "" : "s"} not fully paid</div></div>
-        <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Purchases recorded</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{purchases.rows.length}</div><div className="mt-1 text-xs text-slate-400">Purchases add stock; they are not expenses. Their cost reaches your profit when you sell the goods.</div></div>
-      </div>
+    <div className="space-y-6">
+      <section>
+        <div className="text-base text-slate-500">You owe suppliers</div>
+        <div className="mt-1 text-4xl font-bold tabular">{money(owed)}</div>
+        <p className="mt-2 text-sm text-slate-500">{owedCount} purchase{owedCount === 1 ? "" : "s"} not fully paid. Purchases add stock; they are not expenses. Their cost reaches your profit when you sell the goods.</p>
+      </section>
 
-      <section className="card overflow-hidden">
-        <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_170px_auto_auto]">
-          <SearchBox value={q} onChange={setQ} placeholder="Search supplier, reference, item or amount" />
+      <section>
+        <ListHeader summary={`${purchases.rows.length} purchase${purchases.rows.length === 1 ? "" : "s"} recorded`} action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New purchase</button> : undefined} />
+        <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_190px_auto]">
+          <SearchBox className="sm:col-span-2 lg:col-span-1" value={q} onChange={setQ} placeholder="Search supplier, reference, item or amount" />
           <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="all">All statuses</option><option value="unpaid">Unpaid</option><option value="partial">Partly paid</option><option value="paid">Paid</option>
+            <option value="all">All statuses</option><option value="unpaid">Unpaid</option><option value="partial">Part paid</option><option value="paid">Paid</option>
           </select>
           <DateRange className="lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
-          {canDelete && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New purchase</button>}
         </div>
-        {filtered && <div className="flex items-center justify-between bg-slate-50 px-4 py-2 text-xs text-slate-500">
-          <span>Showing {rows.length} of {purchases.rows.length} · total of shown {money(shownTotal)}</span>
-          <button className="font-bold text-blue-600" onClick={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }}>Clear filters</button></div>}
-        {purchases.loading ? <LoadingState /> : purchases.error ? <ErrorState message={purchases.error} onRetry={purchases.reload} /> : purchases.rows.length === 0 ? (
-          <EmptyState icon={ShoppingBag} title="No purchases yet" text={canDelete ? "Record stock you buy from suppliers. Stock goes up automatically and you can track what you still owe." : "Only owners, admins and managers can record purchases."}
-            action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first purchase</button> : undefined} />
-        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No purchase matches your search or filters." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Supplier</th><th className="px-5 py-3">Items</th><th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th><th className="px-5 py-3">Status</th></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((p) => (
-                  <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setOpenId(p.id)}>
-                    <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(p.purchase_date)}</td>
-                    <td className="px-5 py-4"><div className="font-semibold">{sname(p.supplier_id)}</div>{p.reference && <div className="text-xs text-slate-400">Ref {p.reference}</div>}</td>
-                    <td className="max-w-xs truncate px-5 py-4 text-slate-600">{p.description}</td>
-                    <td className="px-5 py-4 text-right font-bold">{money(p.amount)}</td>
-                    <td className="px-5 py-4 text-right text-slate-600">{p.amount > p.amount_paid ? money(p.amount - p.amount_paid) : "—"}</td>
-                    <td className="px-5 py-4"><PayBadge p={p} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {filtered && <FilterSummary shown={rows.length} total={purchases.rows.length} amount={money(shownTotal)} onClear={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }} />}
+        {purchases.loading ? <LoadingState /> : purchases.error ? <div className="card"><ErrorState message={purchases.error} onRetry={purchases.reload} /></div> : purchases.rows.length === 0 ? (
+          <div className="card"><EmptyState icon={ShoppingBag} title="No purchases yet" text={canDelete ? "Record stock you buy from suppliers. Stock goes up automatically and you can track what you still owe." : "Only owners, admins and managers can record purchases."}
+            action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first purchase</button> : undefined} /></div>
+        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No purchase matches your search or filters." /></div> : (
+          <div className="list">
+            {rows.map((p) => (
+              <button key={p.id} type="button" className="row" onClick={() => setOpenId(p.id)}>
+                <span className="row-title">{sname(p.supplier_id)}</span>
+                <span className="row-amount">{money(p.amount)}</span>
+                <span className="row-detail">{[dateLabel(p.purchase_date), p.description, p.reference ? `ref ${p.reference}` : null].filter(Boolean).join(", ")}</span>
+                <PayState status={p.payment_status} saleDate={p.purchase_date} balance={round2(p.amount - p.amount_paid)} />
+              </button>
+            ))}
           </div>
         )}
       </section>
@@ -132,7 +124,7 @@ function NewPurchase({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   return (
     <Modal title="New purchase" subtitle="Stock you bought from a supplier" onClose={onClose}>
       <Form onSubmit={save} error={error} submitLabel={saving ? "Saving…" : "Save purchase"} onCancel={onClose}>
-        {tracked.length === 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">No product has &quot;Track stock&quot; turned on yet. Turn it on in Products &amp; Services first.</p> : (<>
+        {tracked.length === 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-ink">No product has &quot;Track stock&quot; turned on yet. Turn it on in Products &amp; Services first.</p> : (<>
           <div className="grid gap-4 sm:grid-cols-3">
             <FormRow label="Supplier"><select className="field" value={supplier} onChange={(e) => setSupplier(e.target.value)}><option value="">No supplier</option>{suppliers.rows.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
             <FormRow label="Purchase date"><input className="field" type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></FormRow>
@@ -147,7 +139,7 @@ function NewPurchase({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
                 <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="mb-1 rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>
               </div>
             ))}
-            <button type="button" className="btn btn-light" onClick={() => setLines((ls) => [...ls, { key: Math.max(...ls.map((x) => x.key)) + 1, productId: "", qty: "1", cost: "" }])}><Plus size={14} /> Add another product</button>
+            <button type="button" className="btn btn-light" onClick={() => setLines((ls) => [...ls, { key: Math.max(...ls.map((x) => x.key)) + 1, productId: "", qty: "1", cost: "" }])}><Plus size={16} /> Add another product</button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <FormRow label="Paid to the supplier now (PHP)" hint="Leave 0 if you will pay later."><input aria-label="Paid now" className="field" type="number" min="0" step="0.01" value={paid} onChange={(e) => setPaid(e.target.value)} /></FormRow>
@@ -195,12 +187,12 @@ function PurchaseView({ id, onClose }: { id: string; onClose: () => void }) {
     <Modal title="Purchase" subtitle={`${dateLabel(p.purchase_date)} · ${suppliers.rows.find((s) => s.id === p.supplier_id)?.name ?? "No supplier"}${p.reference ? ` · Ref ${p.reference}` : ""}`} onClose={onClose}>
       <div className="space-y-4 text-sm">
         <div className="flex items-center justify-between"><PayBadge p={p} /><span className="text-lg font-extrabold">{money(p.amount)}</span></div>
-        {error && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-rose-700">{error}</p>}
+        {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-700">{error}</p>}
         {!detail ? <LoadingState /> : (<>
-          <table className="w-full text-left"><thead className="text-xs uppercase text-slate-400"><tr><th className="py-2">Item</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Cost</th><th className="py-2 text-right">Total</th></tr></thead>
+          <table className="w-full text-left"><thead className="text-xs font-semibold text-slate-500"><tr><th className="py-2">Item</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Cost</th><th className="py-2 text-right">Total</th></tr></thead>
             <tbody className="divide-y divide-slate-100">{detail.items.map((i) => <tr key={i.id}><td className="py-2">{i.item_name}</td><td className="py-2 text-right">{qty(i.quantity)}</td><td className="py-2 text-right">{money(i.unit_cost)}</td><td className="py-2 text-right font-semibold">{money(i.line_total)}</td></tr>)}</tbody></table>
           <div>
-            <h3 className="text-xs font-bold uppercase text-slate-400">Payments to supplier</h3>
+            <h3 className="text-xs font-bold text-slate-400">Payments to supplier</h3>
             {detail.payments.length === 0 ? <p className="mt-2 text-slate-500">Nothing paid yet.</p> : <ul className="mt-2 divide-y divide-slate-100">{detail.payments.map((x) => <li key={x.id} className="flex justify-between py-2"><span>{dateLabel(x.paid_at)} · {x.method}</span><strong>{money(x.amount)}</strong></li>)}</ul>}
           </div>
         </>)}
@@ -213,11 +205,11 @@ function PurchaseView({ id, onClose }: { id: string; onClose: () => void }) {
               <select aria-label="Payment method" className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
               <button className="btn btn-primary" onClick={pay}>Add payment</button>
             </div>
-            <button className="mt-2 text-xs font-bold text-blue-600" onClick={() => setAmount(String(balance))}>Pay the full balance</button>
+            <button className="mt-2 link text-sm" onClick={() => setAmount(String(balance))}>Pay the full balance</button>
           </div>
         )}
         <div className="flex justify-between pt-2">
-          {canDelete ? <button className="btn btn-light text-rose-600" onClick={() => setConfirm(true)}><Trash2 size={14} /> Delete purchase</button> : <span />}
+          {canDelete ? <button className="btn btn-danger-soft" onClick={() => setConfirm(true)}><Trash2 size={16} /> Delete purchase</button> : <span />}
           <button className="btn btn-primary" onClick={onClose}>Close</button>
         </div>
       </div>

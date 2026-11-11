@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDownToLine, Boxes, Pencil, Plus, Search, SlidersHorizontal, Trash2, Truck } from "lucide-react";
+import { AlertTriangle, ArrowDownToLine, Boxes, Plus, Search, SlidersHorizontal, Trash2, Truck } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { MOVEMENT_LABEL, isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
@@ -9,7 +9,7 @@ import { amountMatches } from "@/lib/search";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product, StockMovement, Supplier } from "@/lib/types";
 import Purchases from "./Purchases";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 
 type Tab = "stock" | "history" | "purchases" | "suppliers";
 
@@ -20,22 +20,22 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[
-          ["Stock value (at cost)", money(sum.costValue), `${qty(sum.units)} units across ${sum.tracked} tracked product${sum.tracked === 1 ? "" : "s"}`],
-          ["Value at selling price", money(sum.retailValue), `Potential profit ${money(sum.potentialProfit)}`],
-          ["Low stock", String(sum.low), "At or below the reorder level"],
-          ["Out of stock", String(sum.out), "Nothing left to sell"],
-        ].map(([l, v, n]) => (
-          <div key={l} className="card p-5"><div className="text-sm font-semibold text-slate-500">{l}</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{v}</div><div className="mt-1 text-xs text-slate-400">{n}</div></div>
-        ))}
-      </div>
-      {sum.missingCost > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{sum.missingCost} tracked product{sum.missingCost === 1 ? " has" : "s have"} no cost price, so the stock value is understated. Add cost prices in Products &amp; Services, or record stock in with a unit cost.</p>}
-      {sum.negative > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</p>}
+      <section>
+        <div className="text-base text-slate-500">Stock value at cost</div>
+        <div className="mt-1 text-4xl font-bold tabular">{money(sum.costValue)}</div>
+        <p className="mt-2 text-sm text-slate-500">{qty(sum.units)} units across {sum.tracked} tracked product{sum.tracked === 1 ? "" : "s"}</p>
+        <div className="list mt-5">
+          <div className="row"><span className="row-title">Value at selling price</span><span className="row-amount text-xl font-bold">{money(sum.retailValue)}</span><span className="row-detail">Potential profit {money(sum.potentialProfit)}</span><span /></div>
+          <div className="row"><span className="row-title">Running low</span><span className="row-amount text-xl font-bold">{sum.low}</span><span className="row-detail">At or below the reorder level</span>{sum.low > 0 ? <State tone="warn" icon={AlertTriangle}>Restock soon</State> : <span />}</div>
+          <div className="row"><span className="row-title">Out of stock</span><span className="row-amount text-xl font-bold">{sum.out}</span><span className="row-detail">Nothing left to sell</span>{sum.out > 0 ? <State tone="neg" icon={AlertTriangle}>Restock now</State> : <span />}</div>
+        </div>
+        {sum.missingCost > 0 && <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" /><span>{sum.missingCost} tracked product{sum.missingCost === 1 ? " has" : "s have"} no cost price, so the stock value is understated. Add cost prices in Products &amp; Services, or record stock in with a unit cost.</span></p>}
+        {sum.negative > 0 && <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-600" /><span>{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</span></p>}
+      </section>
 
-      <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold print:hidden">
+      <div role="tablist" aria-label="Inventory views" className="seg max-w-full overflow-x-auto print:hidden">
         {([["stock", "Stock on hand"], ["history", "Stock history"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>
         ))}
       </div>
 
@@ -44,7 +44,7 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
   );
 }
 
-const STATE_BADGE = { out: <Badge tone="rose">Out of stock</Badge>, low: <Badge tone="amber">Low stock</Badge>, ok: <Badge tone="green">In stock</Badge> };
+const STATE_LINE = { out: <State tone="neg" icon={AlertTriangle}>Out of stock</State>, low: <State tone="warn" icon={AlertTriangle}>Running low</State>, ok: <State tone="muted">In stock</State> };
 
 function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
   const { products, canDelete, notify } = useWorkspace();
@@ -63,43 +63,35 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
   }, [products.rows, q, filter]);
 
   return (
-    <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-[1fr_220px]">
+    <section>
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_260px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search product, SKU or price" />
         <select className="field" aria-label="Stock filter" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="all">All tracked products</option><option value="attention">Needs attention (low or out)</option><option value="low">Low stock</option><option value="out">Out of stock</option><option value="ok">In stock</option>
+          <option value="all">All tracked products</option><option value="attention">Needs attention (low or out)</option><option value="low">Running low</option><option value="out">Out of stock</option><option value="ok">In stock</option>
         </select>
       </div>
       {products.loading ? <LoadingState /> : tracked.length === 0 ? (
-        <EmptyState icon={Boxes} title="No products are tracked yet" text='Open a product in Products & Services and turn on "Track stock". Then record how many you have with "Stock in".'
-          action={<button className="btn btn-primary" onClick={goToProducts}>Go to Products &amp; Services</button>} />
-      ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No tracked product matches your search or filter." /> : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
-              <th className="px-5 py-3">Product</th><th className="px-5 py-3 text-right">On hand</th><th className="px-5 py-3 text-right">Reorder at</th>
-              <th className="px-5 py-3 text-right">Cost</th><th className="px-5 py-3 text-right">Value</th><th className="px-5 py-3">Status</th><th className="px-5 py-3" />
-            </tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map((p) => (
-                <tr key={p.id}>
-                  <td className="px-5 py-4"><div className="font-semibold">{p.name}</div>{p.sku && <div className="text-xs text-slate-400">{p.sku}</div>}</td>
-                  <td className={`px-5 py-4 text-right font-bold ${stockOf(p) < 0 ? "text-rose-600" : ""}`}>{qty(stockOf(p))} <span className="font-normal text-slate-400">{p.unit}</span></td>
-                  <td className="px-5 py-4 text-right text-slate-500">{Number(p.reorder_level ?? 0) > 0 ? qty(Number(p.reorder_level)) : "—"}</td>
-                  <td className="px-5 py-4 text-right text-slate-500">{p.cost_price != null ? money(p.cost_price) : "—"}</td>
-                  <td className="px-5 py-4 text-right">{money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}</td>
-                  <td className="px-5 py-4">{STATE_BADGE[stockState(p)]}</td>
-                  <td className="whitespace-nowrap px-5 py-4 text-right">
-                    <button className="btn btn-light !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={14} /> Stock in</button>
-                    {canDelete && <button className="btn btn-light ml-2 !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "adjust" })}><SlidersHorizontal size={14} /> Adjust</button>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="card"><EmptyState icon={Boxes} title="No products are tracked yet" text='Open a product in Products & Services and turn on "Track stock". Then record how many you have with "Stock in".'
+          action={<button className="btn btn-primary" onClick={goToProducts}>Go to Products &amp; Services</button>} /></div>
+      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No tracked product matches your search or filter." /></div> : (
+        <div className="list">
+          {rows.map((p) => (
+            <div key={p.id} className="flex flex-col sm:flex-row sm:items-center">
+              <div className="row flex-1">
+                <span className="row-title">{p.name}</span>
+                <span className="row-amount">{qty(stockOf(p))} <span className="font-normal text-slate-500">{p.unit}</span></span>
+                <span className="row-detail">{[p.sku ? `SKU ${p.sku}` : null, `worth ${money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}`, p.cost_price != null ? `${money(p.cost_price)} each` : "no cost price", Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null].filter(Boolean).join(", ")}</span>
+                {STATE_LINE[stockState(p)]}
+              </div>
+              <div className="flex gap-2 px-4 pb-3.5 sm:px-0 sm:pb-0 sm:pr-4">
+                <button className="btn btn-light btn-sm flex-1 sm:flex-none" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={16} /> Stock in</button>
+                {canDelete && <button className="btn btn-light btn-sm flex-1 sm:flex-none" onClick={() => setActing({ p, mode: "adjust" })}><SlidersHorizontal size={16} /> Adjust</button>}
+              </div>
+            </div>
+          ))}
         </div>
       )}
-      {untracked > 0 && tracked.length > 0 && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-500">{untracked} active product{untracked === 1 ? " is" : "s are"} not tracked, so stock is not counted for {untracked === 1 ? "it" : "them"}. Turn on &quot;Track stock&quot; in Products &amp; Services.</p>}
+      {untracked > 0 && tracked.length > 0 && <p className="mt-4 text-sm text-slate-500">{untracked} active product{untracked === 1 ? " is" : "s are"} not tracked, so stock is not counted for {untracked === 1 ? "it" : "them"}. Turn on &quot;Track stock&quot; in Products &amp; Services.</p>}
       {acting?.mode === "in" && <StockInForm product={acting.p} onClose={() => setActing(null)} onDone={(m) => { setActing(null); notify(m); }} />}
       {acting?.mode === "adjust" && <AdjustForm product={acting.p} onClose={() => setActing(null)} onDone={(m) => { setActing(null); notify(m); }} />}
     </section>
@@ -161,9 +153,9 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
   return (
     <Modal title="Adjust stock" subtitle={`${product.name} · ${qty(cur)} ${product.unit} on hand now`} onClose={onClose}>
       <Form onSubmit={save} error={error} submitLabel="Save" onCancel={onClose}>
-        <div className="grid grid-cols-2 gap-2 rounded-xl bg-slate-100 p-1">
+        <div role="tablist" aria-label="Kind of adjustment" className="seg grid w-full grid-cols-2">
           {([["count", "Stock count"], ["damaged", "Damaged or lost"]] as const).map(([k, l]) => (
-            <button type="button" key={k} onClick={() => setKind(k)} className={`rounded-lg py-2 text-sm font-bold ${kind === k ? "bg-white text-blue-600 shadow-sm" : "text-slate-500"}`}>{l}</button>
+            <button type="button" key={k} onClick={() => setKind(k)} role="tab" aria-selected={kind === k}>{l}</button>
           ))}
         </div>
         <FormRow label={kind === "count" ? `Quantity you actually counted (${product.unit}) *` : `Quantity damaged or lost (${product.unit}) *`}
@@ -196,31 +188,24 @@ function HistoryTab() {
   const pname = (id: string) => products.rows.find((p) => p.id === id)?.name ?? "Deleted product";
   const sname = (id: string | null) => suppliers.rows.find((s) => s.id === id)?.name;
   return (
-    <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2">
+    <section>
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2">
         <select className="field" aria-label="Product" value={pid} onChange={(e) => setPid(e.target.value)}><option value="">All products</option>{products.rows.filter(isTracked).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
         <select className="field" aria-label="Movement type" value={type} onChange={(e) => setType(e.target.value)}><option value="all">All movements</option>{Object.entries(MOVEMENT_LABEL).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
       </div>
-      {rows === null ? <LoadingState /> : error ? <ErrorState message={error} onRetry={load} /> : shown.length === 0 ? <EmptyState icon={Boxes} title="No stock movements" text="Stock in, sales of tracked products and adjustments will be listed here." /> : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Date</th><th className="px-5 py-3">Product</th><th className="px-5 py-3">What happened</th><th className="px-5 py-3 text-right">Change</th><th className="px-5 py-3 text-right">Balance</th><th className="px-5 py-3">Details</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {shown.map((m) => (
-                <tr key={m.id}>
-                  <td className="whitespace-nowrap px-5 py-3 text-slate-500">{dateLabel(m.movement_date)}</td>
-                  <td className="px-5 py-3 font-semibold">{pname(m.product_id)}</td>
-                  <td className="px-5 py-3"><Badge tone={m.quantity > 0 ? "green" : m.movement_type === "sale" ? "blue" : "amber"}>{MOVEMENT_LABEL[m.movement_type]}</Badge></td>
-                  <td className={`px-5 py-3 text-right font-bold ${m.quantity > 0 ? "text-emerald-700" : "text-slate-700"}`}>{m.quantity > 0 ? "+" : ""}{qty(m.quantity)}</td>
-                  <td className="px-5 py-3 text-right">{qty(m.balance_after)}</td>
-                  <td className="px-5 py-3 text-xs text-slate-500">{[m.unit_cost != null ? `${money(m.unit_cost)} each` : "", sname(m.supplier_id) ?? "", m.note ?? ""].filter(Boolean).join(" · ") || "—"}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      {rows === null ? <LoadingState /> : error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> : shown.length === 0 ? <div className="card"><EmptyState icon={Boxes} title="No stock movements" text="Stock in, sales of tracked products and adjustments will be listed here." /></div> : (
+        <div className="list">
+          {shown.map((m) => (
+            <div key={m.id} className="row">
+              <span className="row-title">{pname(m.product_id)}</span>
+              <span className="row-amount">{m.quantity > 0 ? "+" : ""}{qty(m.quantity)}</span>
+              <span className="row-detail">{[dateLabel(m.movement_date), MOVEMENT_LABEL[m.movement_type], m.unit_cost != null ? `${money(m.unit_cost)} each` : "", sname(m.supplier_id) ?? "", m.note ?? ""].filter(Boolean).join(", ")}</span>
+              <State tone={m.quantity > 0 ? "pos" : "muted"} icon={m.quantity > 0 ? ArrowDownToLine : undefined}>{`${qty(m.balance_after)} left`}</State>
+            </div>
+          ))}
         </div>
       )}
-      {rows && rows.length >= 300 && <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">Showing the latest 300 movements.</p>}
+      {rows && rows.length >= 300 && <p className="mt-3 text-sm text-slate-500">Showing the latest 300 movements.</p>}
     </section>
   );
 }
@@ -232,30 +217,25 @@ function SuppliersTab() {
   const [q, setQ] = useState("");
   const rows = suppliers.rows.filter((s) => !q.trim() || [s.name, s.contact_person, s.phone, s.email].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase())));
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row sm:items-center sm:justify-between">
-        <SearchBox className="sm:w-80" value={q} onChange={setQ} placeholder="Search suppliers" />
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add supplier</button>
-      </div>
-      {suppliers.loading ? <LoadingState /> : suppliers.error ? <ErrorState message={suppliers.error} onRetry={suppliers.reload} /> : suppliers.rows.length === 0 ? (
-        <EmptyState icon={Truck} title="No suppliers yet" text="Keep the people and companies you buy from, then pick them when you record stock coming in."
-          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first supplier</button>} />
-      ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No supplier matches your search." /> : (
-        <ul className="divide-y divide-slate-100">
+    <section>
+      <ListHeader summary={`${suppliers.rows.length} supplier${suppliers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add supplier</button>} />
+      <SearchBox className="mb-4 max-w-xl" value={q} onChange={setQ} placeholder="Search suppliers" />
+      {suppliers.loading ? <LoadingState /> : suppliers.error ? <div className="card"><ErrorState message={suppliers.error} onRetry={suppliers.reload} /></div> : suppliers.rows.length === 0 ? (
+        <div className="card"><EmptyState icon={Truck} title="No suppliers yet" text="Keep the people and companies you buy from, then pick them when you record stock coming in."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first supplier</button>} /></div>
+      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No supplier matches your search." /></div> : (
+        <div className="list">
           {rows.map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 p-5">
-              <div className="min-w-0">
-                <div className="flex items-center gap-2"><span className="font-semibold">{s.name}</span>{!s.is_active && <Badge tone="slate">Inactive</Badge>}</div>
-                <div className="mt-1 text-xs text-slate-500">{[s.contact_person, s.phone, s.email, s.address].filter(Boolean).join(" · ") || "No contact details"}</div>
-                {s.notes && <div className="mt-1 text-xs text-slate-400">{s.notes}</div>}
-              </div>
-              <div className="shrink-0">
-                <button aria-label={`Edit ${s.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(s)}><Pencil size={15} /></button>
-                {canDelete && <button aria-label={`Delete ${s.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(s)}><Trash2 size={15} /></button>}
-              </div>
-            </li>
+            <div key={s.id} className={`flex items-center pr-2 ${s.is_active ? "" : "opacity-75"}`}>
+              <button type="button" className="row flex-1" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}>
+                <span className="row-title">{s.name}</span>
+                <span className="row-amount">{!s.is_active && <Badge tone="slate">Inactive</Badge>}</span>
+                <span className="row-detail">{[s.contact_person, s.phone, s.email, s.address].filter(Boolean).join(", ") || "No contact details"}{s.notes ? `. ${s.notes}` : ""}</span><span />
+              </button>
+              {canDelete && <IconButton label={`Delete ${s.name}`} tone="danger" onClick={() => setDeleting(s)}><Trash2 size={18} /></IconButton>}
+            </div>
           ))}
-        </ul>
+        </div>
       )}
       {editing && <SupplierForm supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && <ConfirmDialog title="Delete supplier?" message={`"${deleting.name}" will be removed. Past stock records keep their quantities but lose the supplier name. Consider marking it Inactive instead.`}

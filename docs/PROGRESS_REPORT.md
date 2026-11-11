@@ -26,6 +26,12 @@ We are now building the **security and speed foundation** before more features. 
 - Real PDF download on every report and on saved reports
 - Scheduled **email delivery is built but paused** at your request (setup guide: `docs/EMAIL_SETUP.md`)
 
+### New look (branch `abib`, waiting for your check)
+- The whole app follows the new BizPilot design system: light by default, with Dark and "Match this device" in Settings → Appearance
+- Larger, darker text everywhere (nothing smaller than 13 px), no uppercase labels, the device's own font
+- The Overview and other summaries show one big amount and a single list instead of rows of boxes; every list screen uses two-line rows with the status in words
+- Works on a phone down to 320 px wide with nothing running off the screen; test steps in `docs/TEST_CHECKLIST.md` section 22
+
 ### Security foundation, part 1 (branch `security-foundation`, migration 019)
 - **Sign-in sessions now live in secure cookies**, refreshed on every page load, instead of browser storage
 - **Security headers on every page**: only BizPilot's own scripts can run (Content-Security-Policy with a fresh code per request), the app can't be embedded in other sites, and the browser is told to use HTTPS only

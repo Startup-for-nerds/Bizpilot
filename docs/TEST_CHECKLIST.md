@@ -246,3 +246,17 @@ Set up: you need the owner login plus two more logins that are **members** of th
 - [ ] Right after the client has opened the link, sign in as a staff member who is not assigned to that evaluation: it is still not listed for them and they cannot open its file.
 - [ ] In the SQL Editor: `select has_function_privilege('anon', 'public.unlock_shared_evaluation(text,text)', 'execute');` returns **false**.
 - [ ] Supabase → Edge Functions → **open-shared-evaluation** → Logs: no errors after opening a link.
+
+## 22. New look: design system v2 (branch `abib`) — no migration
+Run `npm run dev` on the `abib` branch. Check on a phone (or the browser's phone view at 390 px wide) and on a computer.
+- [ ] The app opens in **light**: pale grey background, white lists, dark text, a green **BizPilot** mark. Nothing is blue.
+- [ ] **Settings → Appearance:** pick **Dark**; the whole app turns dark at once. Reload the page: it stays dark with no white flash. Pick **Match this device**, then switch your phone or computer between light and dark: the app follows. Pick **Light** again.
+- [ ] **Overview:** one big "Sales in this period" amount, then one list (Cash received, Customers owe you, Expenses, Gross profit, Net profit). There are no boxes with coloured icon squares. Tapping a row opens the matching screen.
+- [ ] **Sales, Expenses, Products & Services, Customers, Employees, Projects, Purchases, Suppliers, Menu, Appointments:** each is a list of two-line rows: name and amount on top, details and a status in words underneath ("Paid", "Owes ₱5,200.00", "Running low"). Tapping a row opens or edits that record. The grey bin at the end of a row asks before deleting.
+- [ ] Search and filters sit above each list; with a filter on, a line says "Showing X of Y" with **Clear filters**.
+- [ ] On a phone nothing runs off the right edge on any screen, and no row text is squeezed into a narrow column. Report tables scroll sideways inside their own box.
+- [ ] Text is easy to read everywhere: no tiny or pale grey text, no uppercase labels.
+- [ ] Forms (New sale, Add expense, etc.) slide up from the bottom on a phone with labels above every field; Esc closes them on a computer. The sign-in screen shows "Email address" and "Password" labels.
+- [ ] Reports: charts use green for money in and amber for money out, in both themes. Print still prints the report on white.
+- [ ] **Services → Calendar:** booked appointments are grey blocks, in-progress amber, done green; today's date has a dark circle.
+- [ ] **Settings → Modules:** each module has an on/off switch that turns green when on.

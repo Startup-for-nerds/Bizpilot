@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Check, CircleDashed, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { amountMatches } from "@/lib/search";
 import { useWorkspace, type SaleDetail } from "@/lib/workspace";
 import { calcSale, statusFor, type DraftLine } from "@/lib/sales-calc";
@@ -10,7 +10,7 @@ import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 
 export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
@@ -37,6 +37,21 @@ export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleD
   );
 };
 
+/** Payment status as a state line for list rows: an icon and words, coloured by meaning. Shows the balance when given. */
+export function PayState({ status, balance }: { status: PaymentStatus; saleDate?: string; balance?: number }) {
+  if (status === "paid") return <State tone="pos" icon={Check}>Paid</State>;
+  const owed = balance != null && balance > 0.004 ? money(balance) : "";
+  return status === "partial"
+    ? <State tone="warn" icon={CircleDashed}>{owed ? `Owes ${owed}` : "Part paid"}</State>
+    : <State tone="neg" icon={ArrowUpRight}>{`Unpaid${owed ? ` ${owed}` : ""}`}</State>;
+}
+
+/** "2 days unpaid" for a sale that still has a balance. BizPilot has no due dates, so age counts from the sale date. */
+export const unpaidAge = (status: PaymentStatus, saleDate: string) => {
+  const d = status === "paid" ? 0 : daysSince(saleDate);
+  return d > 0 ? `${d} ${d === 1 ? "day" : "days"} unpaid` : "";
+};
+
 export default function Sales({ initial }: { initial?: NavFilter }) {
   const { sales, customers, staff } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
@@ -57,53 +72,39 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sales.rows, customers.rows, q, status, from, to]);
 
+  const filtered = !!(q || status !== "all" || from || to);
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded</p></div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>
-      </div>
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_auto]">
+    <section>
+      <ListHeader summary={`${sales.rows.length} sale${sales.rows.length === 1 ? "" : "s"} recorded`} action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button>} />
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
-        <select className="field" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid + partial</option>}<option value="paid">Paid</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid</option>
+        <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid and part paid</option>}<option value="paid">Paid</option><option value="partial">Part paid</option><option value="unpaid">Unpaid</option>
         </select>
         <DateRange className="sm:col-span-2 lg:col-span-1 lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
-      {(q || status !== "all" || from || to) && !sales.loading && !sales.error && sales.rows.length > 0 && (
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-          <span>Showing {rows.length} of {sales.rows.length} · Total of shown: <strong className="text-slate-800">{money(round2(rows.reduce((t, x) => t + toNumber(x.amount), 0)))}</strong></span>
-          <button className="font-bold text-blue-600" onClick={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }}>Clear filters</button>
-        </div>
+      {filtered && !sales.loading && !sales.error && sales.rows.length > 0 && (
+        <FilterSummary shown={rows.length} total={sales.rows.length} amount={money(round2(rows.reduce((t, x) => t + toNumber(x.amount), 0)))} onClear={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }} />
       )}
 
-      {sales.loading ? <LoadingState /> : sales.error ? <ErrorState message={sales.error} onRetry={sales.reload} /> :
+      {sales.loading ? <LoadingState /> : sales.error ? <div className="card"><ErrorState message={sales.error} onRetry={sales.reload} /></div> :
         sales.rows.length === 0 ? (
-          <EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
-            action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first sale</button>} />
-        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
-                <th className="px-5 py-3">Date</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Customer</th><th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th>
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((s) => {
-                  const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
-                  return (
-                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s.id)}>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(s.sale_date)}</td>
-                      <td className="max-w-xs truncate px-5 py-4 font-semibold">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></td>
-                      <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}{s.staff_id && staffName(s.staff_id) && <div className="text-xs text-slate-400">by {staffName(s.staff_id)}</div>}</td>
-                      <td className="px-5 py-4"><StatusBadge status={s.payment_status} saleDate={s.sale_date} /></td>
-                      <td className="px-5 py-4 text-right font-bold">{money(toNumber(s.amount))}</td>
-                      <td className={`px-5 py-4 text-right ${balance > 0 ? "font-semibold text-amber-700" : "text-slate-400"}`}>{balance > 0 ? money(balance) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+          <div className="card"><EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
+            action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first sale</button>} /></div>
+        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /></div> : (
+          <div className="list">
+            {rows.map((s) => {
+              const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
+              const who = [customerName(s.customer_id) ?? "Walk-in", s.staff_id && staffName(s.staff_id) ? `by ${staffName(s.staff_id)}` : ""].filter(Boolean).join(" ");
+              return (
+                <button key={s.id} type="button" className="row" onClick={() => setViewing(s.id)}>
+                  <span className="row-title">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></span>
+                  <span className="row-amount">{money(toNumber(s.amount))}</span>
+                  <span className="row-detail">{[dateLabel(s.sale_date), who, unpaidAge(s.payment_status, s.sale_date)].filter(Boolean).join(", ")}</span>
+                  <PayState status={s.payment_status} saleDate={s.sale_date} balance={balance} />
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -216,15 +217,15 @@ function NewSale({ onClose }: { onClose: () => void }) {
                         {qty(stockOf(p))} {p.unit} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
                     })()}
                   </div>
-                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 font-normal" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
                   <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="justify-self-end self-end rounded-lg p-3 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>
                 </div>
                 <div className="mt-2 text-right text-xs text-slate-500">Line total: <strong>{money(totals.lineTotals[i] ?? 0)}</strong></div>
               </div>
             ))}
           </div>
-          <button type="button" className="btn btn-light mt-3" onClick={() => setLines((ls) => [...ls, newLine()])}><Plus size={14} /> Add line</button>
+          <button type="button" className="btn btn-light mt-3" onClick={() => setLines((ls) => [...ls, newLine()])}><Plus size={16} /> Add line</button>
           {active.length === 0 && <p className="mt-2 text-xs text-slate-400">Tip: add products or services in the catalog to pick them here. You can still use custom items.</p>}
         </div>
 
@@ -299,7 +300,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-4 py-2">Item</th><th className="px-4 py-2 text-right">Qty</th><th className="px-4 py-2 text-right">Price</th>{detail.items.some((i) => toNumber(i.discount_amount) > 0) && <th className="px-4 py-2 text-right">Disc.</th>}<th className="px-4 py-2 text-right">Total</th></tr></thead>
+              <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-4 py-2">Item</th><th className="px-4 py-2 text-right">Qty</th><th className="px-4 py-2 text-right">Price</th>{detail.items.some((i) => toNumber(i.discount_amount) > 0) && <th className="px-4 py-2 text-right">Disc.</th>}<th className="px-4 py-2 text-right">Total</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {detail.items.map((i) => <tr key={i.id}><td className="px-4 py-2 font-semibold">{i.item_name}</td><td className="px-4 py-2 text-right">{toNumber(i.quantity)}</td><td className="px-4 py-2 text-right">{money(toNumber(i.unit_price))}</td>{detail.items.some((x) => toNumber(x.discount_amount) > 0) && <td className="px-4 py-2 text-right text-slate-500">{toNumber(i.discount_amount) ? money(toNumber(i.discount_amount)) : "—"}</td>}<td className="px-4 py-2 text-right font-bold">{money(toNumber(i.line_total))}</td></tr>)}
               </tbody>
@@ -332,14 +333,14 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
                 <input aria-label="Payment date" className="field" type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
                 <button className="btn btn-primary">Add payment</button>
               </div>
-              <button type="button" className="mt-2 text-xs font-semibold text-blue-600" onClick={() => setAmount(String(balance))}>Pay full balance</button>
+              <button type="button" className="mt-2 link text-sm" onClick={() => setAmount(String(balance))}>Pay full balance</button>
               {payError && <p className="mt-2 text-sm text-rose-600">{payError}</p>}
             </form>
           )}
         </>
       )}
       <div className="mt-6 flex justify-between">
-        {canDelete ? <button className="btn btn-light text-rose-600" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Delete sale</button> : <span />}
+        {canDelete ? <button className="btn btn-danger-soft" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete sale</button> : <span />}
         <button className="btn btn-light" onClick={onClose}>Close</button>
       </div>
       {confirmDelete && (

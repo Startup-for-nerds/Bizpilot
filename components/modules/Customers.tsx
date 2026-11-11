@@ -1,14 +1,14 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { StatusBadge } from "./Sales";
+import { PayState } from "./Sales";
 import { dateLabel, money, round2, toNumber } from "@/lib/format";
-import { ArrowLeft, Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Check, Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import type { Customer } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
 import { dayLabel, STATUS_LABEL, STATUS_TONE, timeLabel } from "@/lib/services";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 
 export default function Customers() {
   const { customers, sales, canDelete, notify } = useWorkspace();
@@ -43,40 +43,33 @@ export default function Customers() {
   }
 
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Customers</h2><p className="mt-1 text-xs text-slate-400">{customers.rows.length} customer profiles</p></div>
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add customer</button>
-      </div>
-      <div className="border-b border-slate-100 p-4">
-        <SearchBox className="max-w-md" value={q} onChange={setQ} placeholder="Search name, phone, email, notes" />
-      </div>
+    <section>
+      <ListHeader summary={`${customers.rows.length} customer${customers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
+      <SearchBox className="mb-4 max-w-xl" value={q} onChange={setQ} placeholder="Search name, phone, email or notes" />
 
-      {customers.loading ? <LoadingState /> : customers.error ? <ErrorState message={customers.error} onRetry={customers.reload} /> :
+      {customers.loading ? <LoadingState /> : customers.error ? <div className="card"><ErrorState message={customers.error} onRetry={customers.reload} /></div> :
         customers.rows.length === 0 ? (
-          <EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
-            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first customer</button>} />
+          <div className="card"><EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
+            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first customer</button>} /></div>
         ) : rows.length === 0 ? (
-          <EmptyState icon={Search} title="No matches" text="No customers match your search." />
+          <div className="card"><EmptyState icon={Search} title="No matches" text="No customers match your search." /></div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Name</th><th className="px-5 py-3">Contact</th><th className="px-5 py-3 text-right">Sales</th><th className="px-5 py-3 text-right">Total spent</th><th className="px-5 py-3 text-right">Owes</th><th className="px-5 py-3">Notes</th><th className="px-5 py-3" /></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((c) => (
-                  <tr key={c.id}>
-                    <td className="px-5 py-4 font-semibold"><button className="text-left text-blue-700 hover:underline" onClick={() => setViewing(c)}>{c.name}</button></td>
-                    <td className="px-5 py-4 text-slate-500"><div>{c.phone || "—"}</div><div className="text-xs">{c.email || ""}</div></td>
-                    <td className="px-5 py-4 text-right text-slate-500">{stats.get(c.id)?.count ?? 0}</td><td className="px-5 py-4 text-right font-bold">{money(round2(stats.get(c.id)?.spent ?? 0))}</td><td className="px-5 py-4 text-right text-amber-700">{(stats.get(c.id)?.owed ?? 0) > 0.004 ? money(round2(stats.get(c.id)!.owed)) : "—"}</td>
-                    <td className="max-w-xs truncate px-5 py-4 text-slate-500">{c.notes || "—"}</td>
-                    <td className="whitespace-nowrap px-5 py-4 text-right">
-                      <button aria-label={`Edit ${c.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(c)}><Pencil size={15} /></button>
-                      {canDelete && <button aria-label={`Delete ${c.name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(c)}><Trash2 size={15} /></button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="list">
+            {rows.map((c) => {
+              const st = stats.get(c.id);
+              const owed = st?.owed ?? 0;
+              return (
+                <div key={c.id} className="flex items-center pr-2">
+                  <button type="button" className="row flex-1" onClick={() => setViewing(c)}>
+                    <span className="row-title">{c.name}</span>
+                    <span className="row-amount">{money(round2(st?.spent ?? 0))}</span>
+                    <span className="row-detail">{[c.phone, c.email].filter(Boolean).join(", ") || "No contact details"}{`, ${st?.count ?? 0} sale${st?.count === 1 ? "" : "s"}`}</span>
+                    {owed > 0.004 ? <State tone="neg" icon={ArrowUpRight}>{`Owes ${money(round2(owed))}`}</State> : <span />}
+                  </button>
+                  {canDelete && <IconButton label={`Delete ${c.name}`} tone="danger" onClick={() => setDeleting(c)}><Trash2 size={18} /></IconButton>}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -131,52 +124,57 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
   const upcoming = appts.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const past = appts.filter((a) => a.status === "done" || a.status === "cancelled").sort((a, b) => b.starts_at.localeCompare(a.starts_at));
   const who = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
-  const stat = (l: string, v: string) => <div className="rounded-xl bg-slate-50 p-3 text-center"><div className="text-xs text-slate-400">{l}</div><div className="mt-1 font-extrabold">{v}</div></div>;
   const apptRow = (a: (typeof appts)[number]) => (
-    <li key={a.id} className="flex items-center justify-between gap-3 py-3">
-      <div><div className="flex flex-wrap items-center gap-2 font-semibold">{a.service_name}<Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></div>
-        <div className="mt-1 text-xs text-slate-400">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min{who(a.staff_id) ? ` · ${who(a.staff_id)}` : ""}</div></div>
-      <strong>{money(toNumber(a.price))}</strong>
-    </li>
+    <div key={a.id} className="row">
+      <span className="row-title">{a.service_name}</span><span className="row-amount">{money(toNumber(a.price))}</span>
+      <span className="row-detail">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)}, {a.duration_minutes} min{who(a.staff_id) ? `, ${who(a.staff_id)}` : ""}</span>
+      <span className="row-state"><Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></span>
+    </div>
   );
   return (
-    <div className="space-y-6">
-      <button className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline" onClick={onBack}><ArrowLeft size={15} /> Back to customers</button>
-      <section className="card p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div><h2 className="text-xl font-extrabold">{customer.name}</h2>
-            <p className="mt-1 text-sm text-slate-500">{[customer.phone, customer.email, customer.address].filter(Boolean).join(" · ") || "No contact details"}</p>
-            <p className="mt-1 text-xs text-slate-400">Customer since {dateLabel(customer.created_at.slice(0, 10))}</p></div>
-          <button className="btn btn-light" onClick={onEdit}><Pencil size={14} /> Edit customer</button>
+    <div className="space-y-8">
+      <div>
+        <BackButton label="Back to customers" onClick={onBack} />
+        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0"><h2 className="text-2xl font-bold">{customer.name}</h2>
+            <p className="mt-1 text-base text-slate-600">{[customer.phone, customer.email, customer.address].filter(Boolean).join(", ") || "No contact details"}</p>
+            <p className="mt-0.5 text-sm text-slate-500">Customer since {dateLabel(customer.created_at.slice(0, 10))}</p></div>
+          <button className="btn btn-light" onClick={onEdit}><Pencil size={16} /> Edit customer</button>
         </div>
-        {customer.notes && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{customer.notes}</p>}
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {stat("Sales", String(mine.length))}{stat("Total spent", money(spent))}{stat("Outstanding", money(owed))}
-          {stat("Average sale", mine.length ? money(round2(spent / mine.length)) : "—")}{stat("Last purchase", last ? dateLabel(last) : "—")}
+        {customer.notes && <p className="mt-4 max-w-2xl whitespace-pre-line text-base text-slate-600">{customer.notes}</p>}
+      </div>
+      <section>
+        <div className="text-base text-slate-500">Total spent</div>
+        <div className="mt-1 text-4xl font-bold tabular">{money(spent)}</div>
+        <div className="list mt-5">
+          <div className="row"><span className="row-title">Owes you</span><span className="row-amount text-xl font-bold">{money(owed)}</span><span className="row-detail">Unpaid balance across their sales</span>{owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>}</div>
+          <div className="row"><span className="row-title">Sales</span><span className="row-amount text-xl font-bold">{mine.length}</span><span className="row-detail">Average sale {mine.length ? money(round2(spent / mine.length)) : "not yet"}</span><span /></div>
+          <div className="row"><span className="row-title">Last purchase</span><span className="row-amount text-xl font-bold">{last ? dateLabel(last) : "None yet"}</span><span className="row-detail" /><span /></div>
         </div>
       </section>
       {servicesOn && (
-        <section className="card p-5">
-          <h3 className="font-bold">Appointments</h3>
-          {appts.length === 0 ? <p className="mt-2 text-sm text-slate-400">No appointments for this customer yet.</p> : (
-            <>
-              {upcoming.length > 0 && <><div className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Upcoming</div><ul className="divide-y divide-slate-100 text-sm">{upcoming.map(apptRow)}</ul></>}
-              {past.length > 0 && <><div className="mt-3 text-xs font-bold uppercase tracking-wide text-slate-400">Past</div><ul className="divide-y divide-slate-100 text-sm">{past.map(apptRow)}</ul></>}
-            </>
+        <section>
+          <h3 className="mb-3 text-lg font-semibold">Appointments</h3>
+          {appts.length === 0 ? <p className="text-base text-slate-500">No appointments for this customer yet.</p> : (
+            <div className="space-y-4">
+              {upcoming.length > 0 && <div><h4 className="mb-2 text-sm font-semibold text-slate-500">Upcoming</h4><div className="list">{upcoming.map(apptRow)}</div></div>}
+              {past.length > 0 && <div><h4 className="mb-2 text-sm font-semibold text-slate-500">Past</h4><div className="list">{past.map(apptRow)}</div></div>}
+            </div>
           )}
         </section>
       )}
-      <section className="card p-5">
-        <h3 className="font-bold">Sales</h3>
-        {mine.length === 0 ? <p className="mt-2 text-sm text-slate-400">No sales linked to this customer yet.</p> : (
-          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+      <section>
+        <h3 className="mb-3 text-lg font-semibold">Sales</h3>
+        {mine.length === 0 ? <p className="text-base text-slate-500">No sales linked to this customer yet.</p> : (
+          <div className="list">
             {mine.map((x) => (
-              <li key={x.id} className="flex items-center justify-between gap-3 py-3">
-                <div><div className="font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.sale_date)}{who(x.staff_id ?? null) ? ` · by ${who(x.staff_id ?? null)}` : ""}</div></div>
-                <div className="flex items-center gap-3"><StatusBadge status={x.payment_status} saleDate={x.sale_date} /><strong>{money(toNumber(x.amount))}</strong></div>
-              </li>
+              <div key={x.id} className="row">
+                <span className="row-title">{x.description}</span><span className="row-amount">{money(toNumber(x.amount))}</span>
+                <span className="row-detail">{dateLabel(x.sale_date)}{who(x.staff_id ?? null) ? `, by ${who(x.staff_id ?? null)}` : ""}</span>
+                <PayState status={x.payment_status} saleDate={x.sale_date} balance={round2(toNumber(x.amount) - toNumber(x.amount_paid))} />
+              </div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
     </div>

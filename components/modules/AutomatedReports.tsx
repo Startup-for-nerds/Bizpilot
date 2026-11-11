@@ -57,7 +57,7 @@ export default function AutomatedReports() {
 
   return (
     <div className="space-y-6">
-      <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+      <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-ink">
         <strong>Emails go out only after email delivery is set up for your project</strong> (see <code>docs/EMAIL_SETUP.md</code>). Until then schedules and reports are saved here but nothing is emailed.
         Reports are checked every 5 minutes, so an email can arrive up to about 5 minutes after the scheduled time.
       </p>
@@ -86,8 +86,8 @@ export default function AutomatedReports() {
                   <div className="flex shrink-0 items-center gap-2">
                     {s.enabled && s.recipients.length > 0 && <button className="btn btn-light" title="Email this report within about 5 minutes" onClick={() => sendNow(s)}>Send now</button>}
                     <button className="btn btn-light" onClick={async () => { const r = await reportSchedules.update(s.id, { enabled: !s.enabled }); if (r.error) notify(r.error); }}>{s.enabled ? "Pause" : "Turn on"}</button>
-                    <button className="btn btn-light" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}><Pencil size={15} /></button>
-                    <button className="btn btn-light text-rose-600" aria-label={`Delete ${s.name}`} onClick={() => setDeleting(s)}><Trash2 size={15} /></button>
+                    <button className="btn btn-light" aria-label={`Edit ${s.name}`} onClick={() => setEditing(s)}><Pencil size={17} /></button>
+                    <button className="btn btn-danger-soft" aria-label={`Delete ${s.name}`} onClick={() => setDeleting(s)}><Trash2 size={17} /></button>
                   </div>
                 )}
               </li>
@@ -115,7 +115,7 @@ export default function AutomatedReports() {
           {canDelete && (
             <div className="flex items-end gap-2">
               <label className="block text-xs font-semibold text-slate-500">Generate a report now
-                <select className="field mt-1 w-56 text-sm font-normal text-slate-900" value={period} onChange={(e) => setPeriod(e.target.value)}>
+                <select className="field mt-1 w-56 font-normal" value={period} onChange={(e) => setPeriod(e.target.value)}>
                   {MANUAL_PERIODS.map((p) => <option key={p.key} value={p.key}>{p.label}</option>)}
                 </select></label>
               <button className="btn btn-primary" disabled={generating} onClick={generate}>{generating ? "Generating…" : "Generate"}</button>
@@ -205,7 +205,7 @@ function Delta({ cur, prev, lowerIsBetter }: { cur: number; prev: number; lowerI
   const c = pctChange(cur, prev);
   if (c == null) return <span className="text-xs text-slate-400">no earlier data to compare</span>;
   const good = lowerIsBetter ? c <= 0 : c >= 0;
-  return <span className={`text-xs font-bold ${good ? "text-emerald-600" : "text-rose-600"}`}>{c > 0 ? "+" : ""}{c}% vs the previous period</span>;
+  return <span className={`text-xs font-semibold ${good ? "text-emerald-700" : "text-rose-600"}`}>{c > 0 ? "+" : ""}{c}% vs the previous period</span>;
 }
 
 function ReportViewer({ run, onClose, onDelete, canDeleteRun }: { run: ReportRun; onClose: () => void; onDelete: () => Promise<void>; canDeleteRun: boolean }) {
@@ -252,7 +252,7 @@ function ReportViewer({ run, onClose, onDelete, canDeleteRun }: { run: ReportRun
           {has("receivables") && <Tile label="Still owed to you" value={money(s.outstanding.total)} note={`${s.outstanding.count} unpaid or partly paid sale${s.outstanding.count === 1 ? "" : "s"}`} />}
         </div>
         {has("profit") && s.gross_profit.coverage_pct != null && s.gross_profit.coverage_pct < 99.95 && (
-          <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">Only {s.gross_profit.coverage_pct}% of product sales had a cost price, so profit is overstated.</p>
+          <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-ink">Only {s.gross_profit.coverage_pct}% of product sales had a cost price, so profit is overstated.</p>
         )}
         {has("sales") && s.top_items.length > 0 && (
           <div><h3 className="mb-2 text-sm font-bold">Best sellers</h3>
@@ -265,8 +265,8 @@ function ReportViewer({ run, onClose, onDelete, canDeleteRun }: { run: ReportRun
         {run.status === "sent" && run.recipients.length > 0 && <p className="text-xs text-slate-500">Emailed to {run.recipients.join(", ")}{run.sent_at && ` on ${when(run.sent_at)}`}.</p>}
         <p className="text-xs text-slate-400">Compared with {periodLabel(s.previous.from, s.previous.to)}. Numbers are frozen as they were when this report was generated.</p>
         <div className="flex flex-wrap justify-between gap-2 print:hidden">
-          <div>{canDeleteRun && <button className="btn btn-light text-rose-600" onClick={() => setConfirm(true)}><Trash2 size={15} /> Delete from history</button>}</div>
-          <div className="flex gap-2"><button className="btn btn-light" onClick={() => window.print()}><Printer size={15} /> Print</button><button className="btn btn-light" onClick={exportPDF}><FileDown size={15} /> Download PDF</button><button className="btn btn-primary" onClick={onClose}>Close</button></div>
+          <div>{canDeleteRun && <button className="btn btn-danger-soft" onClick={() => setConfirm(true)}><Trash2 size={17} /> Delete from history</button>}</div>
+          <div className="flex flex-wrap gap-2"><button className="btn btn-light" onClick={() => window.print()}><Printer size={16} /> Print</button><button className="btn btn-light" onClick={exportPDF}><FileDown size={16} /> Download PDF</button><button className="btn btn-primary" onClick={onClose}>Close</button></div>
         </div>
       </div>
       {confirm && <ConfirmDialog title="Delete this report?" message="It will be removed from the history. Only owners and admins can do this." onCancel={() => setConfirm(false)} onConfirm={onDelete} />}

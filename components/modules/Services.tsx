@@ -10,7 +10,7 @@ import { hourlyPrice, isHourly } from "@/lib/unit-options";
 import type { CommissionRow } from "@/lib/commissions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Evaluations from "./Evaluations";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
 
 const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["evaluations", "Evaluations"], ["performance", "Staff performance"], ["commissions", "Commissions"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -21,8 +21,8 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appointments");
   return (
     <div className="space-y-6">
-      <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-        {TABS.filter(([k]) => k !== "commissions" || canSeePay).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>)}
+      <div role="tablist" aria-label="Services views" className="seg max-w-full overflow-x-auto">
+        {TABS.filter(([k]) => k !== "commissions" || canSeePay).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "appointments" && <AppointmentsTab />}
       {tab === "calendar" && <CalendarTab />}
@@ -64,37 +64,41 @@ function AppointmentsTab() {
   async function act(p: Promise<{ error: string | null }>, ok: string) { const r = await p; notify(r.error ?? ok); }
 
   return (
-    <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_190px_auto]">
+    <section>
+      <ListHeader summary={`${appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").length} upcoming`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> New appointment</button>} />
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_200px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search service, customer or staff" />
-        <select className="field" aria-label="Appointment filter" value={filter} onChange={(e) => setFilter(e.target.value)}>
+        <select className="field" aria-label="Which appointments" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="upcoming">Upcoming</option><option value="today">Today</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="all">All</option>
         </select>
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> New appointment</button>
       </div>
-      {appointments.loading ? <LoadingState /> : appointments.error ? <ErrorState message={appointments.error} onRetry={appointments.reload} /> : appointments.rows.length === 0 ? (
-        <EmptyState icon={CalendarClock} title="No appointments yet" text="Book a customer for a service. When the job is finished, mark it done and BizPilot records the sale for you."
-          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Book your first appointment</button>} />
-      ) : rows.length === 0 ? <EmptyState icon={Search} title="Nothing here" text="No appointment matches this filter." /> : (
-        <ul className="divide-y divide-slate-100">
-          {rows.map((a) => (
-            <li key={a.id} className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{a.service_name}</span><Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></div>
-                <div className="mt-1 text-xs text-slate-500">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min · {cust(a.customer_id)} · {who(a)} · {money(a.price)}</div>
-                {a.notes && <div className="mt-1 text-xs text-slate-400">{a.notes}</div>}
+      {appointments.loading ? <LoadingState /> : appointments.error ? <div className="card"><ErrorState message={appointments.error} onRetry={appointments.reload} /></div> : appointments.rows.length === 0 ? (
+        <div className="card"><EmptyState icon={CalendarClock} title="No appointments yet" text="Book a customer for a service. When the job is finished, mark it done and BizPilot records the sale for you."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Book your first appointment</button>} /></div>
+      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="Nothing here" text="No appointment matches this filter." /></div> : (
+        <div className="list">
+          {rows.map((a) => {
+            const open = a.status === "booked" || a.status === "in_progress";
+            return (
+              <div key={a.id} className="pb-3.5">
+                <div className="row pb-2">
+                  <span className="row-title">{a.service_name}</span>
+                  <span className="row-amount">{money(a.price)}</span>
+                  <span className="row-detail">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)}, {a.duration_minutes} min, {cust(a.customer_id)}, {who(a)}{a.notes ? `. ${a.notes}` : ""}</span>
+                  <span className="row-state"><Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 px-4">
+                  {open && <button className="btn btn-primary btn-sm" onClick={() => setFinishing(a)}><Check size={16} /> Mark done</button>}
+                  {a.status === "booked" && <button className="btn btn-light btn-sm" onClick={() => act(appointmentsApi.setStatus(a.id, "in_progress"), "Appointment started.")}><Play size={16} /> Start</button>}
+                  {open && <button className="btn btn-light btn-sm" onClick={() => setEditing(a)}><Pencil size={16} /> Edit</button>}
+                  {open && <button className="btn btn-light btn-sm" onClick={() => act(appointmentsApi.setStatus(a.id, "cancelled"), "Appointment cancelled.")}><X size={16} /> Cancel</button>}
+                  {a.status === "cancelled" && <button className="btn btn-light btn-sm" onClick={() => act(appointmentsApi.setStatus(a.id, "booked"), "Appointment re-opened.")}><RotateCcw size={16} /> Re-open</button>}
+                  {canDelete && (a.status === "booked" || a.status === "cancelled") && <button className="btn btn-danger-soft btn-sm" onClick={() => setDeleting(a)}><Trash2 size={16} /> Delete</button>}
+                </div>
               </div>
-              <div className="flex shrink-0 flex-wrap items-center gap-1">
-                {a.status === "booked" && <button className="btn btn-secondary" onClick={() => act(appointmentsApi.setStatus(a.id, "in_progress"), "Appointment started.")}><Play size={14} /> Start</button>}
-                {(a.status === "booked" || a.status === "in_progress") && <button className="btn btn-primary" onClick={() => setFinishing(a)}><Check size={14} /> Mark done</button>}
-                {(a.status === "booked" || a.status === "in_progress") && <button aria-label={`Edit ${a.service_name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(a)}><Pencil size={15} /></button>}
-                {(a.status === "booked" || a.status === "in_progress") && <button aria-label={`Cancel ${a.service_name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => act(appointmentsApi.setStatus(a.id, "cancelled"), "Appointment cancelled.")}><X size={15} /></button>}
-                {a.status === "cancelled" && <button className="btn btn-secondary" onClick={() => act(appointmentsApi.setStatus(a.id, "booked"), "Appointment re-opened.")}><RotateCcw size={14} /> Re-open</button>}
-                {canDelete && (a.status === "booked" || a.status === "cancelled") && <button aria-label={`Delete ${a.service_name}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(a)}><Trash2 size={15} /></button>}
-              </div>
-            </li>
-          ))}
-        </ul>
+            );
+          })}
+        </div>
       )}
       {editing && <AppointmentForm appt={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {finishing && <FinishForm appt={finishing} onClose={() => setFinishing(null)} onDone={(m) => { setFinishing(null); notify(m); }} />}
@@ -184,7 +188,7 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
               {staff.rows.filter((s) => s.active || staffIds.includes(s.id)).map((s) => {
                 const on = staffIds.includes(s.id);
                 return <label key={s.id} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${on ? "border-blue-500 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
-                  <input type="checkbox" className="accent-blue-600" checked={on} onChange={() => toggleStaff(s.id)} />{s.name}</label>;
+                  <input type="checkbox" checked={on} onChange={() => toggleStaff(s.id)} />{s.name}</label>;
               })}
             </div>
           )}
@@ -192,8 +196,8 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
           {staffIds.length > 1 && (
             <div className="mt-3 rounded-xl border border-slate-200 p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Share of the sale and commission</span>
-                <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => splitEqually(staffIds)}>Split equally</button>
+                <span className="text-sm font-semibold text-slate-600">Share of the sale and commission</span>
+                <button type="button" className="link text-sm" onClick={() => splitEqually(staffIds)}>Split equally</button>
               </div>
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 {staffIds.map((id) => (
@@ -207,7 +211,7 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
             </div>
           )}
         </fieldset>
-        {clash && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">An assigned employee already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
+        {clash && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">An assigned employee already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
         <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
       </Form>
     </Modal>
@@ -261,7 +265,7 @@ function PerformanceTab() {
       {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your people in the Employees tab, then assign them to sales and appointments to see how much each one brings in." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Staff</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Average / job</th><th className="px-5 py-3 text-right">Share</th></tr></thead>
+            <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-5 py-3">Staff</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Average / job</th><th className="px-5 py-3 text-right">Share</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.staff?.id ?? "none"}>
@@ -283,7 +287,7 @@ function PerformanceTab() {
 const ROW = 60; // px per hour
 const startOfWeek = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }; // Monday
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const BLOCK: Record<string, string> = { booked: "border-l-4 border-blue-600 bg-blue-100 text-blue-900 hover:bg-blue-200", in_progress: "border-l-4 border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200", done: "border-l-4 border-emerald-600 bg-emerald-100 text-emerald-900", cancelled: "" };
+const BLOCK: Record<string, string> = { booked: "border-l-4 border-slate-600 bg-slate-100 text-ink hover:bg-slate-200", in_progress: "border-l-4 border-amber-500 bg-amber-50 text-ink hover:bg-amber-100", done: "border-l-4 border-emerald-700 bg-emerald-50 text-ink", cancelled: "" };
 
 function CalendarTab() {
   const { appointments, appointmentStaff, staff, customers, notify } = useWorkspace();
@@ -333,35 +337,35 @@ function CalendarTab() {
           <select className="field" aria-label="Calendar employee filter" value={emp} onChange={(e) => setEmp(e.target.value)}>
             <option value="all">All employees</option><option value="none">Unassigned</option>{staff.rows.filter((s) => s.active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <button className="btn btn-primary" onClick={() => { setSlot(undefined); setEditing("new"); }}><Plus size={15} /> New</button>
+          <button className="btn btn-primary" onClick={() => { setSlot(undefined); setEditing("new"); }}><Plus size={17} /> New</button>
         </div>
       </div>
-      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click any empty time to book it, or click an appointment to edit it.</p>
+      <p className="border-b border-slate-100 px-4 py-2.5 text-sm text-slate-600">Tap any empty time to book it, or tap an appointment to edit it.</p>
       <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 px-4 py-2 text-xs text-slate-600">
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-blue-600 bg-blue-100" /> Booked</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-amber-500 bg-amber-100" /> In progress</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-emerald-600 bg-emerald-100" /> Done</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-slate-600 bg-slate-100" /> Booked</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-amber-500 bg-amber-50" /> In progress</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-emerald-700 bg-emerald-50" /> Done</span>
         <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-dashed border-slate-400 bg-white" /> Free time (click to book)</span>
       </div>
       <div className="overflow-x-auto">
         <div className="min-w-[760px]">
-          <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b-2 border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-600">
-            <div />{days.map((d, i) => <div key={i} className={`border-l border-slate-300 py-2.5 ${keys[i] === todayKey ? "bg-blue-50 text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
+          <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b-2 border-slate-300 bg-slate-50 text-center text-sm font-bold text-slate-600">
+            <div />{days.map((d, i) => <div key={i} className={`border-l border-slate-300 py-2.5 ${keys[i] === todayKey ? "text-ink" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-ink px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
           </div>
           <div className="grid grid-cols-[64px_repeat(7,1fr)]">
             <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="relative pr-2 text-right text-xs font-semibold text-slate-500"><span className="absolute -top-2 right-2 bg-white px-0.5">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</span></div>)}</div>
             {days.map((d, i) => {
               const list = inWeek.filter((a) => localDate(a.starts_at) === keys[i]); const { out, count } = lanes(list);
               return (
-                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-300 ${keys[i] === todayKey ? "bg-blue-50/50" : d.getDay() === 0 || d.getDay() === 6 ? "bg-slate-50" : "bg-white"}`} style={{ height: hours.length * ROW, backgroundImage: `linear-gradient(to bottom, #94a3b8 0, #94a3b8 1px, transparent 1px), repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2}px)`, backgroundSize: `100% ${ROW}px, 100% ${ROW}px` }} onClick={(e) => newAt(d, e)} onMouseMove={(e) => setHover({ day: i, mins: slotMins(e) })} onMouseLeave={() => setHover(null)}>
-                  {hover?.day === i && <div aria-hidden className="pointer-events-none absolute inset-x-0.5 z-0 flex items-center rounded border border-dashed border-blue-400 bg-blue-50/80 px-1.5 text-[11px] font-semibold text-blue-700" style={{ top: ((hover.mins - lo * 60) / 60) * ROW, height: ROW / 2 }}>+ {clock(hover.mins)}</div>}
+                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-300 ${keys[i] === todayKey ? "bg-emerald-50/40" : d.getDay() === 0 || d.getDay() === 6 ? "bg-slate-50" : "bg-white"}`} style={{ height: hours.length * ROW, backgroundImage: `linear-gradient(to bottom, rgb(var(--slate-300)) 0, rgb(var(--slate-300)) 1px, transparent 1px), repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW / 2 - 1}px, rgb(var(--slate-100)) ${ROW / 2 - 1}px, rgb(var(--slate-100)) ${ROW / 2}px)`, backgroundSize: `100% ${ROW}px, 100% ${ROW}px` }} onClick={(e) => newAt(d, e)} onMouseMove={(e) => setHover({ day: i, mins: slotMins(e) })} onMouseLeave={() => setHover(null)}>
+                  {hover?.day === i && <div aria-hidden className="pointer-events-none absolute inset-x-0.5 z-0 flex items-center rounded border border-dashed border-slate-500 bg-surface/90 px-1.5 text-xs font-semibold text-ink" style={{ top: ((hover.mins - lo * 60) / 60) * ROW, height: ROW / 2 }}>+ {clock(hover.mins)}</div>}
                   {list.map((a) => {
                     const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW + 1, height = Math.max(26, (a.duration_minutes / 60) * ROW - 3), lane = out.get(a.id) ?? 0;
                     const editable = a.status === "booked" || a.status === "in_progress";
                     return (
                       <button key={a.id} type="button" title={`${a.service_name} · ${nameOf(a.customer_id)} · ${staffOf(a)} · ${timeLabel(a.starts_at)} (${a.duration_minutes} min)`}
                         onClick={(e) => { e.stopPropagation(); if (editable) { setSlot(undefined); setEditing(a); } else notify("This appointment is done. Open Appointments → Done to review it."); }}
-                        className={`absolute z-10 overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight shadow ${BLOCK[a.status]}`}
+                        className={`absolute z-10 overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight ${BLOCK[a.status]}`}
                         style={{ top, height, left: `calc(${(lane / count) * 100}% + 2px)`, width: `calc(${100 / count}% - 4px)` }}>
                         <div className="truncate font-bold">{a.service_name}</div><div className="truncate">{timeLabel(a.starts_at)} · {nameOf(a.customer_id)}</div>{height > 48 && <div className="truncate opacity-75">{staffOf(a)}</div>}
                       </button>
@@ -421,13 +425,13 @@ function CommissionsTab() {
         {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : list.length === 0 ? <EmptyState icon={UserRound} title="No commissions yet" text="Set a commission % on each employee (Employees tab), then assign them to sales and appointments." /> : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Employee</th><th className="px-5 py-3 text-right">Rate</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Earned</th><th className="px-5 py-3 text-right">Pending</th><th className="px-5 py-3 text-right">Total</th></tr></thead>
+              <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-5 py-3">Employee</th><th className="px-5 py-3 text-right">Rate</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Earned</th><th className="px-5 py-3 text-right">Pending</th><th className="px-5 py-3 text-right">Total</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {list.map((r) => (
                   <tr key={r.staff_id}><td className="px-5 py-4 font-semibold">{nameOf(r.staff_id)}</td><td className="px-5 py-4 text-right text-slate-500">{rate(r.staff_id)}%</td><td className="px-5 py-4 text-right">{r.jobs}</td>
-                    <td className="px-5 py-4 text-right">{money(r.revenue)}</td><td className="px-5 py-4 text-right font-bold text-emerald-700">{money(r.earned)}</td><td className="px-5 py-4 text-right text-amber-700">{money(r.pending)}</td><td className="px-5 py-4 text-right font-semibold">{money(r.commission)}</td></tr>
+                    <td className="px-5 py-4 text-right">{money(r.revenue)}</td><td className="px-5 py-4 text-right font-bold">{money(r.earned)}</td><td className="px-5 py-4 text-right text-slate-600">{money(r.pending)}</td><td className="px-5 py-4 text-right font-semibold">{money(r.commission)}</td></tr>
                 ))}
-                <tr className="bg-slate-50 font-bold"><td className="px-5 py-3" colSpan={4}>Total</td><td className="px-5 py-3 text-right text-emerald-700">{money(tot.earned)}</td><td className="px-5 py-3 text-right text-amber-700">{money(tot.pending)}</td><td className="px-5 py-3 text-right">{money(tot.commission)}</td></tr>
+                <tr className="bg-slate-50 font-bold"><td className="px-5 py-3" colSpan={4}>Total</td><td className="px-5 py-3 text-right">{money(tot.earned)}</td><td className="px-5 py-3 text-right text-slate-600">{money(tot.pending)}</td><td className="px-5 py-3 text-right">{money(tot.commission)}</td></tr>
               </tbody>
             </table>
           </div>

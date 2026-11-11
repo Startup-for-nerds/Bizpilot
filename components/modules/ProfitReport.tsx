@@ -1,21 +1,22 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Coins, Download, FileDown, Printer } from "lucide-react";
+import { AlertTriangle, Coins, Download, FileDown, Printer, TrendingDown } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import { PRESET_LABEL, rangeFor, type NavFilter, type Preset } from "@/lib/dashboard";
 import type { ProfitReport } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
-import { Badge, EmptyState, ErrorState, LoadingState } from "../ui";
+import { Badge, EmptyState, ErrorState, LoadingState, State, StatList } from "../ui";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
 };
 const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
-const tone = (n: number) => (n < 0 ? "text-rose-600" : "text-emerald-700");
+const tone = (n: number) => (n < 0 ? "text-rose-600" : "");
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 /** Today, this week (Monday to today) and this month, so owners can see profit at a glance. */
@@ -30,6 +31,9 @@ function quickRanges() {
 }
 
 export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
+  const chart = useThemeColors();
+  const tip = tooltipStyle(chart);
+  const tick = { fill: chart.tick, fontSize: 13 };
   const { profitReport, business, sales, expenses, categories } = useWorkspace();
   const [preset, setPreset] = useState<Preset>(initial?.from && initial?.to ? "custom" : "month");
   const [customFrom, setCustomFrom] = useState(initial?.from ?? "");
@@ -104,46 +108,45 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div className="flex flex-wrap items-end gap-3">
           <label className="block text-xs font-semibold text-slate-500">Period
-            <select className="field mt-1 w-48 text-sm font-normal text-slate-900" value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
+            <select className="field mt-1 w-48 font-normal" value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
               {(Object.keys(PRESET_LABEL) as Preset[]).map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
             </select>
           </label>
           {preset === "custom" && (
             <>
-              <label className="block text-xs font-semibold text-slate-500">From<input className="field mt-1 text-sm font-normal text-slate-900" type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} /></label>
-              <label className="block text-xs font-semibold text-slate-500">To<input className="field mt-1 text-sm font-normal text-slate-900" type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} /></label>
+              <label className="block text-xs font-semibold text-slate-500">From<input className="field mt-1 font-normal" type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} /></label>
+              <label className="block text-xs font-semibold text-slate-500">To<input className="field mt-1 font-normal" type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} /></label>
             </>
           )}
         </div>
-        <div className="flex gap-2">
-          <button className="btn btn-light" onClick={() => window.print()} disabled={!report}><Printer size={15} /> Print</button>
-          <button className="btn btn-light" onClick={exportPDF} disabled={!report}><FileDown size={15} /> Download PDF</button>
-          <button className="btn btn-light" onClick={exportCSV} disabled={!report}><Download size={15} /> Export CSV</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-light" onClick={() => window.print()} disabled={!report}><Printer size={16} /> Print</button>
+          <button className="btn btn-light" onClick={exportPDF} disabled={!report}><FileDown size={16} /> Download PDF</button>
+          <button className="btn btn-light" onClick={exportCSV} disabled={!report}><Download size={16} /> Export CSV</button>
         </div>
       </div>
 
       {/* Today / week / month */}
-      <div className="grid gap-4 sm:grid-cols-3">
-        {([["today", "Today"], ["week", "This week (Mon–today)"], ["month", "This month"]] as const).map(([k, label]) => (
-          <div key={k} className="card p-5">
-            <div className="text-sm font-semibold text-slate-500">{label}</div>
-            <div className={`mt-3 text-2xl font-extrabold tracking-tight ${quick ? tone(quick[k].net_profit) : ""}`}>{quick ? money(quick[k].net_profit) : "—"}</div>
-            <div className="mt-1 text-xs text-slate-400">Net profit{quick && <> · Gross {money(quick[k].gross_profit)}</>}</div>
-          </div>
-        ))}
-      </div>
+      <section>
+        <h2 className="mb-3 text-lg font-semibold">Net profit at a glance</h2>
+        <StatList items={([["today", "Today"], ["week", "This week (Monday to today)"], ["month", "This month"]] as const).map(([k, label]) => ({
+          label, value: quick ? money(quick[k].net_profit) : "…",
+          note: quick ? `Gross profit ${money(quick[k].gross_profit)}` : "Loading",
+          state: quick && quick[k].net_profit < 0 ? <State tone="neg" icon={TrendingDown}>Loss</State> : undefined,
+        }))} />
+      </section>
 
       {!valid ? <div className="card"><EmptyState icon={Coins} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
         loading && !report ? <div className="card"><LoadingState /></div> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !report || !s ? null : (
         <>
-          <p className="text-xs text-slate-500">{dateLabel(range.from)} – {dateLabel(range.to)}</p>
+          <p className="text-sm text-slate-500">Report for {dateLabel(range.from)} to {dateLabel(range.to)}</p>
 
           {s.coverage_pct != null && (s.coverage_pct < 99.95 || s.missing_cost_items > 0) && (
-            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
+            <p className="flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" /><span>
               Only {s.coverage_pct}% of product sales in this period have a cost price ({s.missing_cost_items} item line{s.missing_cost_items === 1 ? "" : "s"} without one).
-              Profit is overstated until you add cost prices in Products &amp; Services.
+              Profit is overstated until you add cost prices in Products &amp; Services.</span>
             </p>
           )}
 
@@ -162,7 +165,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
             </table>
             {cats.length > 0 && (
               <div className="mt-5 border-t border-slate-100 pt-4">
-                <div className="mb-2 text-xs font-bold uppercase tracking-wide text-slate-400">Expenses by category</div>
+                <h3 className="mb-2 text-sm font-semibold text-slate-500">Expenses by category</h3>
                 <ul className="space-y-1.5 text-sm">{cats.map((c) => <li key={c.name} className="flex justify-between"><span className="text-slate-600">{c.name}</span><strong>{money(c.total)}</strong></li>)}</ul>
               </div>
             )}
@@ -177,23 +180,23 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
                 <ResponsiveContainer width="100%" height="100%">
                   {series.length <= 1 ? (
                     <BarChart data={series} margin={{ left: -10, right: 8, top: 10, bottom: 0 }} barCategoryGap="30%">
-                      <CartesianGrid stroke="#edf1f6" vertical={false} />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 11 }} tickFormatter={(k) => fmtDay(String(k), report.granularity)} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 10 }} tickFormatter={(v) => moneyShort(Number(v))} />
-                      <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), report.granularity)} />
-                      <Legend />
-                      <Bar dataKey="gross" name="Gross profit" fill="#315de8" radius={[6, 6, 0, 0]} maxBarSize={80} />
-                      <Bar dataKey="net" name="Net profit" fill="#059669" radius={[6, 6, 0, 0]} maxBarSize={80} />
+                      <CartesianGrid stroke={chart.grid} vertical={false} />
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} tick={tick} tickFormatter={(k) => fmtDay(String(k), report.granularity)} />
+                      <YAxis axisLine={false} tickLine={false} width={64} tick={tick} tickFormatter={(v) => moneyShort(Number(v))} />
+                      <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), report.granularity)} />
+                      <Legend wrapperStyle={{ fontSize: 15, color: chart.ink }} />
+                      <Bar dataKey="gross" name="Gross profit" fill={chart.profit} radius={[6, 6, 0, 0]} maxBarSize={80} />
+                      <Bar dataKey="net" name="Net profit" fill={chart.moneyIn} radius={[6, 6, 0, 0]} maxBarSize={80} />
                     </BarChart>
                   ) : (
                     <LineChart data={series} margin={{ left: -10, right: 8, top: 10, bottom: 0 }}>
-                      <CartesianGrid stroke="#edf1f6" vertical={false} />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={{ fill: "#9aa5b5", fontSize: 11 }} dy={10} tickFormatter={(k) => fmtDay(String(k), report.granularity)} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 10 }} tickFormatter={(v) => moneyShort(Number(v))} />
-                      <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), report.granularity)} />
-                      <Legend />
-                      <Line type="monotone" dataKey="gross" name="Gross profit" stroke="#315de8" strokeWidth={2.5} dot={false} />
-                      <Line type="monotone" dataKey="net" name="Net profit" stroke="#059669" strokeWidth={2.5} dot={false} />
+                      <CartesianGrid stroke={chart.grid} vertical={false} />
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={tick} dy={10} tickFormatter={(k) => fmtDay(String(k), report.granularity)} />
+                      <YAxis axisLine={false} tickLine={false} width={64} tick={tick} tickFormatter={(v) => moneyShort(Number(v))} />
+                      <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), report.granularity)} />
+                      <Legend wrapperStyle={{ fontSize: 15, color: chart.ink }} />
+                      <Line type="monotone" dataKey="gross" name="Gross profit" stroke={chart.profit} strokeWidth={2.5} dot={false} />
+                      <Line type="monotone" dataKey="net" name="Net profit" stroke={chart.moneyIn} strokeWidth={2.5} dot={false} />
                     </LineChart>
                   )}
                 </ResponsiveContainer>
@@ -208,7 +211,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
             {items.length === 0 ? <EmptyState icon={Coins} title="No itemised sales" text={business?.id === "demo" ? "Item-level data is not available in preview mode." : "Record sales with items in this period to see profit per product or service."} /> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
+                  <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr>
                     <th className="px-5 py-3">Item</th><th className="px-5 py-3 text-right">Qty</th><th className="px-5 py-3 text-right">Revenue</th>
                     <th className="px-5 py-3 text-right">Cost</th><th className="px-5 py-3 text-right">Profit</th><th className="px-5 py-3 text-right">Margin</th>
                   </tr></thead>
@@ -217,7 +220,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
                       <tr key={`${i.name}-${i.item_type}`}>
                         <td className="px-5 py-3"><span className="font-semibold">{i.name}</span>{" "}
                           <Badge tone={i.item_type === "product" ? "blue" : "amber"}>{i.item_type === "product" ? "Product" : i.item_type === "service" ? "Service" : "Custom"}</Badge>
-                          {i.missing_cost_lines > 0 && <span className="ml-2 text-xs text-amber-700">no cost price</span>}</td>
+                          {i.missing_cost_lines > 0 && <span className="ml-2 text-xs font-semibold text-amber-600">no cost price</span>}</td>
                         <td className="px-5 py-3 text-right text-slate-500">{Number(i.quantity)}</td>
                         <td className="px-5 py-3 text-right">{money(i.revenue)}</td>
                         <td className="px-5 py-3 text-right text-slate-500">{money(i.cogs)}</td>

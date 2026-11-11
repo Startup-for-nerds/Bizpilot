@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Info, Pencil, Plus, Repeat, Search, Trash2, Wallet } from "lucide-react";
+import { Info, Plus, Repeat, Search, Trash2, Wallet } from "lucide-react";
 import { amountMatches } from "@/lib/search";
 import { useWorkspace } from "@/lib/workspace";
 import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
@@ -9,7 +9,7 @@ import { EXPENSE_METHODS, RECURRENCE_LABEL, expenseCategory, nextDue } from "@/l
 import type { Expense } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 
 export default function Expenses({ initial }: { initial?: NavFilter }) {
   const { expenses, categories, receipts, canDelete, notify } = useWorkspace();
@@ -40,52 +40,36 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
   const error = expenses.error || categories.error;
 
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Expenses</h2><p className="mt-1 text-xs text-slate-400">{expenses.rows.length} recorded</p></div>
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add expense</button>
-      </div>
+    <section>
+      <ListHeader summary={`${expenses.rows.length} expense${expenses.rows.length === 1 ? "" : "s"} recorded`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add expense</button>} />
 
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-5">
-        <SearchBox className="sm:col-span-2 lg:col-span-1" value={q} onChange={setQ} placeholder="Search description, vendor or amount" />
-        <select aria-label="Category filter" className="field" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option><option value="none">Uncategorized</option>{expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
-        <select aria-label="Payment method filter" className="field" value={method} onChange={(e) => setMethod(e.target.value)}><option value="all">All payment methods</option>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
-        <DateRange className="sm:col-span-2 lg:col-span-1" from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_200px_auto]">
+        <SearchBox className="sm:col-span-2 xl:col-span-1" value={q} onChange={setQ} placeholder="Search description, vendor or amount" />
+        <select aria-label="Category" className="field" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option><option value="none">Uncategorized</option>{expenseCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
+        <select aria-label="Payment method" className="field" value={method} onChange={(e) => setMethod(e.target.value)}><option value="all">All payment methods</option>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
+        <DateRange className="sm:col-span-2 xl:col-span-1 xl:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
       {filtered && !loading && !error && expenses.rows.length > 0 && (
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-          <span>Showing {rows.length} of {expenses.rows.length}</span><span>Total of shown: <strong className="text-slate-800">{money(total)}</strong></span>
-        </div>
+        <FilterSummary shown={rows.length} total={expenses.rows.length} amount={money(total)} onClear={() => { setQ(""); setCat("all"); setMethod("all"); setFrom(""); setTo(""); }} />
       )}
 
-      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => { expenses.reload(); categories.reload(); }} /> :
+      {loading ? <LoadingState /> : error ? <div className="card"><ErrorState message={error} onRetry={() => { expenses.reload(); categories.reload(); }} /></div> :
         expenses.rows.length === 0 ? (
-          <EmptyState icon={Wallet} title="No expenses yet" text="Record rent, supplies, salaries and other costs, and attach the receipt photo."
-            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first expense</button>} />
-        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No expenses match your search or filters." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
-                <th className="px-5 py-3">Date</th><th className="px-5 py-3">Description</th><th className="px-5 py-3">Category</th><th className="px-5 py-3">Paid by</th><th className="px-5 py-3 text-right">Amount</th><th className="px-5 py-3" />
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((e) => (
-                  <tr key={e.id}>
-                    <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(e.expense_date)}</td>
-                    <td className="px-5 py-4"><div className="font-semibold">{e.description}<ReceiptBadge kind="expense" recordId={e.id} />
-                      {e.recurrence !== "none" && <span className="ml-2 align-middle"><Badge tone="blue"><Repeat size={10} className="mr-1 inline" />{RECURRENCE_LABEL[e.recurrence]}</Badge></span>}</div>
-                      {e.vendor && <div className="mt-0.5 text-xs text-slate-400">{e.vendor}</div>}</td>
-                    <td className="px-5 py-4 text-slate-500">{expenseCategory(e, categories.rows)}</td>
-                    <td className="px-5 py-4 text-slate-500">{e.payment_method}</td>
-                    <td className="px-5 py-4 text-right font-bold">{money(toNumber(e.amount))}</td>
-                    <td className="whitespace-nowrap px-5 py-4 text-right">
-                      <button aria-label={`Edit ${e.description}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(e)}><Pencil size={15} /></button>
-                      {canDelete && <button aria-label={`Delete ${e.description}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(e)}><Trash2 size={15} /></button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="card"><EmptyState icon={Wallet} title="No expenses yet" text="Record rent, supplies, salaries and other costs, and attach the receipt photo."
+            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first expense</button>} /></div>
+        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No expenses match your search or filters." /></div> : (
+          <div className="list">
+            {rows.map((e) => (
+              <div key={e.id} className="flex items-center pr-2">
+                <button type="button" className="row flex-1" onClick={() => setEditing(e)} aria-label={`Edit ${e.description}`}>
+                  <span className="row-title">{e.description}<ReceiptBadge kind="expense" recordId={e.id} /></span>
+                  <span className="row-amount">{money(toNumber(e.amount))}</span>
+                  <span className="row-detail">{[dateLabel(e.expense_date), expenseCategory(e, categories.rows), e.vendor, e.payment_method].filter(Boolean).join(", ")}</span>
+                  {e.recurrence !== "none" ? <State tone="info" icon={Repeat}>{RECURRENCE_LABEL[e.recurrence]}</State> : <span />}
+                </button>
+                {canDelete && <IconButton label={`Delete ${e.description}`} tone="danger" onClick={() => setDeleting(e)}><Trash2 size={18} /></IconButton>}
+              </div>
+            ))}
           </div>
         )}
 
@@ -183,7 +167,7 @@ function ExpenseForm({ expense, onClose }: { expense: Expense | null; onClose: (
           </select>
         </FormRow>
         {f.recurrence !== "none" && (
-          <p className="flex items-start gap-2 rounded-lg bg-blue-50 px-3 py-2 text-xs text-slate-600"><Info size={14} className="mt-0.5 shrink-0 text-blue-600" />
+          <p className="flex items-start gap-2 text-sm text-slate-600"><Info size={16} className="mt-0.5 shrink-0 text-blue-600" />
             Next due: {dateLabel(nextDue(f.date, f.recurrence) ?? f.date)}. This is saved for later. Automatic creation of recurring expenses is not active yet, so you still add each one yourself.</p>
         )}
         <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>

@@ -4,11 +4,12 @@ import { useEffect, useRef, useState } from "react";
 import { Download, FileDown, Printer, ShoppingBag } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import type { SalesReportData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState } from "../ui";
+import { EmptyState, ErrorState, LoadingState, StatList } from "../ui";
 import { StatusBadge } from "./Sales";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
@@ -18,6 +19,9 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function SalesReportView() {
+  const chart = useThemeColors();
+  const tip = tooltipStyle(chart);
+  const tick = { fill: chart.tick, fontSize: 13 };
   const { salesReport, business, customers, products } = useWorkspace();
   const period = usePeriod("month");
   const [customerId, setCustomerId] = useState("");
@@ -86,22 +90,22 @@ export default function SalesReportView() {
         <div className="flex flex-wrap items-end gap-3">
           <PeriodPicker p={period} />
           <label className="block text-xs font-semibold text-slate-500">Customer
-            <select className="field mt-1 w-48 text-sm font-normal text-slate-900" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
+            <select className="field mt-1 w-48 font-normal" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
               <option value="">All customers</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></label>
           <label className="block text-xs font-semibold text-slate-500">Product / service
-            <select className="field mt-1 w-48 text-sm font-normal text-slate-900" value={productId} disabled={isDemo} title={isDemo ? "Not available in preview mode" : undefined} onChange={(e) => setProductId(e.target.value)}>
+            <select className="field mt-1 w-48 font-normal" value={productId} disabled={isDemo} title={isDemo ? "Not available in preview mode" : undefined} onChange={(e) => setProductId(e.target.value)}>
               <option value="">All items</option>{products.rows.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
           <label className="block text-xs font-semibold text-slate-500">Payment
-            <select className="field mt-1 w-44 text-sm font-normal text-slate-900" value={status} onChange={(e) => setStatus(e.target.value)}>
+            <select className="field mt-1 w-44 font-normal" value={status} onChange={(e) => setStatus(e.target.value)}>
               <option value="">All</option><option value="paid">Paid</option><option value="owing">Has a balance</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid</option>
             </select></label>
         </div>
-        <div className="flex gap-2">
-          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={15} /> Print</button>
-          <button className="btn btn-light" onClick={exportPDF} disabled={!data || exporting}><FileDown size={15} /> Download PDF</button>
-          <button className="btn btn-light" onClick={exportCSV} disabled={!data || exporting}><Download size={15} /> {exporting ? "Preparing…" : "Export CSV"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={16} /> Print</button>
+          <button className="btn btn-light" onClick={exportPDF} disabled={!data || exporting}><FileDown size={16} /> Download PDF</button>
+          <button className="btn btn-light" onClick={exportCSV} disabled={!data || exporting}><Download size={16} /> {exporting ? "Preparing…" : "Export CSV"}</button>
         </div>
       </div>
 
@@ -110,13 +114,9 @@ export default function SalesReportView() {
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>
-          <p className="text-xs text-slate-500">{dateLabel(range.from)} – {dateLabel(range.to)}{productId && " · totals count each matching sale in full"}</p>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {[["Total sales", money(s.total), `${s.count} sale${s.count === 1 ? "" : "s"}`], ["Average sale", money(s.average), s.discounts > 0 ? `${money(s.discounts)} in discounts given` : "No discounts"],
-              ["Received", money(s.received), "Payments recorded on these sales"], ["Still owed", money(s.balance), "Balance on these sales"]].map(([l, v, n]) => (
-              <div key={l} className="card p-5"><div className="text-sm font-semibold text-slate-500">{l}</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{v}</div><div className="mt-1 text-xs text-slate-400">{n}</div></div>
-            ))}
-          </div>
+          <p className="text-sm text-slate-500">Report for {dateLabel(range.from)} to {dateLabel(range.to)}{productId && ". Totals count each matching sale in full"}</p>
+          <StatList items={[["Total sales", money(s.total), `${s.count} sale${s.count === 1 ? "" : "s"}`], ["Average sale", money(s.average), s.discounts > 0 ? `${money(s.discounts)} in discounts given` : "No discounts"],
+              ["Received", money(s.received), "Payments recorded on these sales"], ["Still owed", money(s.balance), "Balance on these sales"]].map(([l, v, n]) => ({ label: l, value: v, note: n }))} />
 
           {s.count === 0 ? <div className="card"><EmptyState icon={ShoppingBag} title="No sales match" text="Try a different period or clear a filter." /></div> : (
             <>
@@ -125,11 +125,11 @@ export default function SalesReportView() {
                 <div className="mt-4 h-[250px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data.series} margin={{ left: -10, right: 8, top: 10, bottom: 0 }}>
-                      <CartesianGrid stroke="#edf1f6" vertical={false} />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={{ fill: "#9aa5b5", fontSize: 11 }} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 10 }} tickFormatter={(v) => moneyShort(Number(v))} />
-                      <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <Bar dataKey="sales" name="Sales" fill="#315de8" radius={[6, 6, 0, 0]} maxBarSize={48} />
+                      <CartesianGrid stroke={chart.grid} vertical={false} />
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={tick} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <YAxis axisLine={false} tickLine={false} width={64} tick={tick} tickFormatter={(v) => moneyShort(Number(v))} />
+                      <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <Bar dataKey="sales" name="Sales" fill={chart.moneyIn} radius={[6, 6, 0, 0]} maxBarSize={48} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -146,7 +146,7 @@ export default function SalesReportView() {
                   {s.count > data.rows.length && <p className="mt-1 text-xs text-slate-400">Showing the latest {data.rows.length} of {s.count}. Export CSV includes all of them.</p>}</div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
+                    <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr>
                       <th className="px-5 py-3">Date</th><th className="px-5 py-3">Customer</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Status</th>
                       <th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">
