@@ -1,9 +1,9 @@
+import { round2 as r2 } from "./format";
 import type { Customer, Expense, Project, ProjectStatus, Sale } from "./types";
 
 export const PROJECT_STATUS: Record<ProjectStatus, string> = { planned: "Planned", active: "Active", on_hold: "On hold", completed: "Completed", cancelled: "Cancelled" };
 export const PROJECT_TONE: Record<ProjectStatus, "blue" | "green" | "amber" | "slate" | "rose"> = { planned: "slate", active: "blue", on_hold: "amber", completed: "green", cancelled: "rose" };
 
-const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 export type ProjectStats = { billed: number; collected: number; outstanding: number; expenses: number; profit: number; margin: number | null; budgetUsed: number | null; salesCount: number };
 

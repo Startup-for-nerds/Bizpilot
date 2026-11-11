@@ -1,9 +1,9 @@
+import { round2 as r2 } from "./format";
 import type { Sale, SaleItem } from "./types";
 
 /** Per employee, for a date range. Mirrors the database function staff_commissions() (used in demo mode). */
 export type CommissionRow = { staff_id: string; jobs: number; revenue: number; collected: number; commission: number; earned: number; pending: number };
 
-const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /**
  * Commission on the sale amount after discounts. Each sale line uses the service's own rate if it has one, otherwise the employee's
