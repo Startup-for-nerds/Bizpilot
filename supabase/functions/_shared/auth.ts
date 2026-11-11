@@ -38,8 +38,9 @@ export async function requireMember(db: SupabaseClient, userId: string, business
 }
 
 /** Service-role client for webhooks and scheduled jobs ONLY. Always filter by business_id yourself. */
-export function serviceClient(): SupabaseClient {
+export function serviceClient(headers: Record<string, string> = {}): SupabaseClient {
   return createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, {
+    global: { headers },
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }

@@ -30,7 +30,7 @@ Why: database functions already give one-transaction safety and are built and te
 | Styling / UI | Tailwind CSS → shadcn/ui, lucide-react, Recharts, Sonner | 🟡 | See `Design_System.md` |
 | Sessions | `@supabase/ssr` + Next.js middleware | ✅ | Cookie sessions + CSP nonce (security foundation part 1) |
 | Auth | Supabase Auth (email + password) | ✅ | Google OAuth 📋, MFA/TOTP 📋 (dashboard settings + DB checks) |
-| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–022 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit) |
+| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–023 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit; 023 = evaluation files via Edge Function) |
 | Business logic | Postgres functions (RPC) | ✅ | Money, stock, reports |
 | Server-side jobs and integrations | Supabase Edge Functions (Deno, TypeScript) | 🟡 | 1 built (report email, paused); others planned |
 | Scheduler | Supabase Cron (`pg_cron`) calling Edge Functions or DB functions | ⏸ | Report schedules |

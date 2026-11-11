@@ -238,3 +238,11 @@ Set up: you need the owner login plus two more logins that are **members** of th
 - [ ] The list shows "Ana 60%, Ben 40%". Mark it done for ₱1,000 with ₱500 received. Services → Commissions: Ana's revenue +₱600 and Ben's +₱400; each commission uses their own rate and half is earned (₱500 of ₱1,000 paid).
 - [ ] Staff performance and the Overview "Top staff" use the shares too. Older sales still count 100% for their one employee.
 - [ ] In Sales, picking one employee on a split sale gives that person 100% again.
+
+## 21. Evaluation files through the Edge Function — deploy `open-shared-evaluation`, then run migration 023 (after 022)
+- [ ] Make a new client link for an evaluation that has a file. Open it in a private/incognito window, enter the PIN: the evaluation shows and **Open <file>** downloads the file.
+- [ ] Wait 3 minutes and click the file button again: it no longer works (the address lasts 2 minutes). Reload, enter the PIN again: it works again.
+- [ ] Wrong PINs still count down and lock after 5, and the access log still shows "Opened by link", "Wrong PIN" and "Link locked".
+- [ ] Right after the client has opened the link, sign in as a staff member who is not assigned to that evaluation: it is still not listed for them and they cannot open its file.
+- [ ] In the SQL Editor: `select has_function_privilege('anon', 'public.unlock_shared_evaluation(text,text)', 'execute');` returns **false**.
+- [ ] Supabase → Edge Functions → **open-shared-evaluation** → Logs: no errors after opening a link.

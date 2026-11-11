@@ -86,6 +86,7 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 20. `supabase/migrations/020_projects.sql` (Projects module: projects, client billing, project expenses, profit per project and client; Phase 0.5 step 5). Needs 018.
 21. `supabase/migrations/021_multi_employee_evaluations.sql` (several employees per appointment, employee-to-login link, confidential evaluations with a private storage bucket and expiring share links; Phase 0.5 build C). Needs 020. It replaces the `save_appointment` function, so run it before using this version of the app.
 22. `supabase/migrations/022_pins_access_log_invites_split.sql` (Build D1: 6-digit PIN on evaluation links, evaluation access log, member invite links and team list, revenue/commission split between employees). Needs 021. Client links made before this migration are switched off; make new ones.
+23. `supabase/migrations/023_evaluation_files_via_edge_function.sql` (client links open evaluation files only through the `open-shared-evaluation` Edge Function; the storage bucket is staff-only). Needs 022. **Deploy the Edge Function first** (see `docs/PROGRESS_REPORT.md`, "Your next steps").
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 

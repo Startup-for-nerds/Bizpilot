@@ -4,7 +4,7 @@ import { useEffect, useState, type FormEvent } from "react";
 import { FileText, Lock } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 
-type Shared = { title: string; evaluation_date: string; summary: string | null; business_name: string; client_name: string; file_name: string | null; file_path: string | null; mime_type: string | null; expires_at: string };
+type Shared = { title: string; evaluation_date: string; summary: string | null; business_name: string; client_name: string; file_name: string | null; file_url: string | null; mime_type: string | null; expires_at: string };
 type Step = "loading" | "invalid" | "locked" | "pin" | "ok";
 
 /**
@@ -45,18 +45,15 @@ export default function SharedEvaluation() {
     if (!supabase) return;
     if (!/^\d{6}$/.test(pin)) return setMsg("Enter the 6-digit PIN.");
     setBusy(true); setMsg("");
-    const { data, error } = await supabase.rpc("unlock_shared_evaluation", { p_token: token, p_pin: pin });
+    // The PIN is checked by the open-shared-evaluation Edge Function, which also returns a short-lived file address.
+    const { data, error } = await supabase.functions.invoke("open-shared-evaluation", { body: { token, pin } });
     setBusy(false); setPin("");
-    const d = data as ({ status: string; attempts_left?: number } & Partial<Shared>) | null;
+    const d = (data as { data?: ({ status: string; attempts_left?: number } & Partial<Shared>) | null } | null)?.data;
     if (error || !d) return setStep("invalid");
     if (d.status === "locked") return setStep("locked");
     if (d.status === "wrong_pin") { setLeft(d.attempts_left ?? 0); return setMsg(`That PIN is not right. ${d.attempts_left} ${d.attempts_left === 1 ? "try" : "tries"} left before the link locks.`); }
     const s = d as Shared;
-    setEv(s); setStep("ok");
-    if (s.file_path) {
-      const { data: u } = await supabase.storage.from("evaluations").createSignedUrl(s.file_path, 120);
-      setFileUrl(u?.signedUrl ?? null);
-    }
+    setEv(s); setFileUrl(s.file_url); setStep("ok");
   }
 
   return (

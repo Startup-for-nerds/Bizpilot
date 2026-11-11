@@ -29,7 +29,7 @@ If these files conflict, the order of authority is: **Security.md → owner's la
 6. **Business rules are fixed** unless the owner changes them: Net profit = Sales − COGS − Expenses; supplier purchases are not expenses; past sales keep their snapshotted prices.
 
 ## 3. Database and migrations
-- New migration file: next number (**023** next), `supabase/migrations/NNN_short_description.sql`.
+- New migration file: next number (**024** next), `supabase/migrations/NNN_short_description.sql`.
 - Every migration is **idempotent / safe to re-run** (`IF NOT EXISTS`, `CREATE OR REPLACE`, guarded `DO $$` blocks, backfills that can run twice).
 - Never edit an applied migration; write a new one.
 - Every table: `business_id` (immutable), RLS enabled, policies for select/insert/update (with `WITH CHECK`)/delete, indexes on `business_id` and common filters.

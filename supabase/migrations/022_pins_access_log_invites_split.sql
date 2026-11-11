@@ -197,6 +197,10 @@ begin
   return jsonb_build_object('status', 'ok', 'title', e.title, 'evaluation_date', e.evaluation_date, 'summary', e.summary, 'business_name', b_name,
     'client_name', c_name, 'file_name', e.file_name, 'file_path', e.file_path, 'mime_type', e.mime_type, 'expires_at', sh.expires_at);
 end $$;
+-- Guard: migration 023 makes the PIN check callable only by the open-shared-evaluation Edge Function and files staff-only.
+-- Re-running 022 after 023 must not undo that, so these two steps only run while anon may still call the PIN check.
+do $guard$ begin
+if has_function_privilege('anon', 'public.unlock_shared_evaluation(text, text)', 'execute') then
 revoke all on function public.unlock_shared_evaluation(text, text) from public;
 grant execute on function public.unlock_shared_evaluation(text, text) to anon, authenticated;
 
@@ -209,6 +213,8 @@ returns boolean language sql stable security definer set search_path = public as
       or exists (select 1 from public.evaluation_shares s where s.evaluation_id = e.id and s.revoked_at is null and s.locked_at is null
                    and s.expires_at > now() and s.unlocked_until > now())));
 $$;
+end if;
+end $guard$;
 
 -- Staff open an evaluation's file through this, so the open is logged. People without access get nothing, and the attempt is logged.
 create or replace function public.open_evaluation(p_evaluation_id uuid)

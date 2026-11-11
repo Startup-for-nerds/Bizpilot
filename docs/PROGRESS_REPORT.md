@@ -48,7 +48,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-001 to 019 are applied to your live Singapore project (019 = audit log). New on this branch: **020** projects, **021** several employees per appointment and confidential evaluations, **022** PINs on client links, access log, invites and split credit. 020 was first run on the live project under its old name `019_projects.sql`; run `020_projects.sql` once more (it is safe to re-run and changes no data) so deleting a project is also recorded in the audit log. Run 021 and 022 if they are not applied yet, in order. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
+001 to 019 are applied to your live Singapore project (019 = audit log). New on this branch: **020** projects, **021** several employees per appointment and confidential evaluations, **022** PINs on client links, access log, invites and split credit. 020 was first run on the live project under its old name `019_projects.sql`; run `020_projects.sql` once more (it is safe to re-run and changes no data) so deleting a project is also recorded in the audit log. 021 and 022 are applied on the live project. **023** (new) closes a gap from 022: a correct PIN made the evaluation file readable in storage for 10 minutes by anyone who listed the bucket; files now go to the client only through the `open-shared-evaluation` Edge Function. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
 ## Not done yet
 | Item | Status |
@@ -63,7 +63,6 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Scalability work (business switcher, load tests) | Deferred by you |
 
 ## Known limitations
-- **Open security issue (fix before real client evaluations are shared):** after a client enters the correct PIN, the evaluation's file can be read for 10 minutes by anyone who lists the private `evaluations` storage bucket (any signed-in user, or anyone with the public app key), not only by that client. The note and title are not affected; only the file is. Proper fix: hand out the file through an Edge Function that checks the link and returns a short-lived download address, and remove the 10-minute rule from the storage policy.
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
 - "Overdue" counts from the sale date because payment terms do not exist yet.
 - Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.
@@ -78,7 +77,13 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - Supabase-first backend; new Supabase project in Singapore; security and speed foundation before more features (agreed 10–11 Nov 2026).
 
 ## Your next steps
-1. In GitHub Desktop, fetch and switch to the `merge-projects` branch (it is `working` plus everything new on `kirk-test`), run `npm install`, then `npm run dev`.
-2. In the Supabase SQL Editor run, in order: `020_projects.sql` (again, even though it was applied as `019_projects.sql`), then `021_multi_employee_evaluations.sql` and `022_pins_access_log_invites_split.sql` if they are not applied yet.
-3. Work through `docs/TEST_CHECKLIST.md` sections **18–20** (Projects, evaluations, PINs/invites/split) and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors.
-4. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+1. In GitHub Desktop, fetch and switch to the `merge-projects` branch, run `npm install`, then `npm run dev`.
+2. In the Supabase SQL Editor run `020_projects.sql` again (safe; it adds the audit trigger for deleted projects). 021 and 022 are already applied.
+3. Deploy the Edge Function (first time only, from the project folder in a terminal):
+   - `npx supabase login`
+   - `npx supabase link --project-ref YOUR_PROJECT_REF` (Supabase → Project Settings → General → Project ID)
+   - `npx supabase secrets set APP_URL=http://localhost:3000` (change it to your real address when you go live)
+   - `npx supabase functions deploy open-shared-evaluation --no-verify-jwt` (if it says Docker is not running, add `--use-api`)
+4. Then run `023_evaluation_files_via_edge_function.sql` in the SQL Editor. (Deploy first: after 023, client links can only open files through the function.)
+5. Work through `docs/TEST_CHECKLIST.md` sections **18–21** and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors.
+6. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
