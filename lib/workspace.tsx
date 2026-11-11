@@ -7,6 +7,7 @@ import { hourlyPrice, isHourly } from "./unit-options";
 import { creditsOf, equalShares } from "./services";
 import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
+import { explain } from "./errors";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
 import { DEMO_APPOINTMENT_STAFF,
@@ -215,7 +216,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     const { data, error: err } = first;
     if (err) {
       loadedFor.current = null;
-      setError(err.message);
+      setError(explain(err));
       setStatus("error");
       return;
     }
@@ -336,15 +337,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p_payment_method: input.payment_method, p_amount_paid: input.amount_paid, p_discount: input.discount, p_notes: input.notes,
         p_items: lines.map((l) => ({ product_id: l.product_id, name: l.name, quantity: l.quantity, unit_price: l.unit_price, discount: l.discount })),
       });
-      if (err) return { error: err.code === "PGRST202" ? missingMigration : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingMigration : explain(err) };
       const newId = (data as unknown as Sale | null)?.id;
       if (input.staff_id && newId) { // the sale is saved; naming the staff member is a second small step
         const st = await supabase.rpc("set_sale_staff", { p_sale_id: newId, p_staff_id: input.staff_id });
-        if (st.error) { await sales.reload(); return { error: `The sale was saved, but the staff member could not be added: ${st.error.code === "PGRST202" ? missingServices : st.error.message}`, id: newId }; }
+        if (st.error) { await sales.reload(); return { error: `The sale was saved, but the staff member could not be added: ${st.error.code === "PGRST202" ? missingServices : explain(st.error)}`, id: newId }; }
       }
       if (input.project_id && newId) {
         const pr = await supabase.rpc("set_sale_project", { p_sale_id: newId, p_project_id: input.project_id });
-        if (pr.error) { await sales.reload(); return { error: `The sale was saved, but it could not be linked to the project: ${pr.error.code === "PGRST202" ? missingProjects : pr.error.message}`, id: newId }; }
+        if (pr.error) { await sales.reload(); return { error: `The sale was saved, but it could not be linked to the project: ${pr.error.code === "PGRST202" ? missingProjects : explain(pr.error)}`, id: newId }; }
       }
       await sales.reload();
       if (business.modules?.inventory) await products.reload(); // stock was deducted in the database
@@ -365,7 +366,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("add_sale_payment", { p_sale_id: saleId, p_amount: amount, p_method: method, p_paid_at: paidAt });
-      if (err) return { error: err.code === "PGRST202" ? missingMigration : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingMigration : explain(err) };
       await sales.reload();
       return { error: null };
     },
@@ -381,7 +382,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         supabase.from("sale_items").select("*").eq("sale_id", saleId).order("created_at", { ascending: true }),
         supabase.from("sale_payments").select("*").eq("sale_id", saleId).order("paid_at", { ascending: true }),
       ]);
-      if (i.error || p.error) return { error: (i.error ?? p.error)!.message };
+      if (i.error || p.error) return { error: explain((i.error ?? p.error)!) };
       return { error: null, data: { items: (i.data ?? []) as SaleItem[], payments: (p.data ?? []) as SalePayment[] } };
     },
   };
@@ -391,7 +392,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) return { error: null, data: demoSummary(sales.rows, expenses.rows, categories.rows, from, to) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("dashboard_summary", { p_business_id: business.id, p_from: from, p_to: to });
-    if (err) return { error: err.code === "PGRST202" ? "The dashboard function is missing. Run supabase/migrations/005_dashboard_summary.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The dashboard function is missing. Run supabase/migrations/005_dashboard_summary.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as DashboardSummary };
   };
 
@@ -400,7 +401,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) return { error: null, data: demoProfit(sales.rows, expenses.rows, categories.rows, from, to, detail) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("profit_report", { p_business_id: business.id, p_from: from, p_to: to, p_detail: detail });
-    if (err) return { error: err.code === "PGRST202" ? "The profit report function is missing. Run supabase/migrations/006_profit_report.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The profit report function is missing. Run supabase/migrations/006_profit_report.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as ProfitReport };
   };
 
@@ -415,7 +416,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("create_report_run", { p_business_id: business.id, p_frequency: frequency, p_from: from, p_to: to, p_sections: sections });
-    if (err) return { error: err.code === "PGRST202" ? "The report function is missing. Run supabase/migrations/010_report_schedules.sql in Supabase (see README)." : err.code === "42501" || /row-level security/i.test(err.message) ? "Only owners, admins and managers can generate reports." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The report function is missing. Run supabase/migrations/010_report_schedules.sql in Supabase (see README)." : err.code === "42501" || /row-level security/i.test(err.message) ? "Only owners, admins and managers can generate reports." : explain(err) };
     await reportRuns.reload();
     return { error: null, id: data as string };
   };
@@ -432,21 +433,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("cash_flow", { p_business_id: business.id, p_from: from, p_to: to });
-    if (err) return { error: err.code === "PGRST202" ? "The cash flow function is missing. Run supabase/migrations/009_cash_flow.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The cash flow function is missing. Run supabase/migrations/009_cash_flow.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as CashFlowData };
   };
   const salesReport: Workspace["salesReport"] = async (from, to, f = {}) => {
     if (isDemo) return { error: null, data: demoSalesReport(sales.rows, customers.rows, from, to, f) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("sales_report", { p_business_id: business.id, p_from: from, p_to: to, p_customer_id: f.customerId || null, p_product_id: f.productId || null, p_status: f.status || null, p_row_limit: f.limit ?? 500 });
-    if (err) return { error: err.code === "PGRST202" ? "The sales report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The sales report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as SalesReportData };
   };
   const expenseReport: Workspace["expenseReport"] = async (from, to, f = {}) => {
     if (isDemo) return { error: null, data: demoExpenseReport(expenses.rows, categories.rows, from, to, f) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("expense_report", { p_business_id: business.id, p_from: from, p_to: to, p_category: f.category || null, p_method: f.method || null, p_row_limit: f.limit ?? 500 });
-    if (err) return { error: err.code === "PGRST202" ? "The expense report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The expense report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as ExpenseReportData };
   };
 
@@ -456,7 +457,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) return { error: null, data: demoReceivables(sales.rows, customers.rows, today) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("receivables_aging", { p_business_id: business.id, p_as_of: today });
-    if (err) return { error: err.code === "PGRST202" ? "The receivables function is missing. Run supabase/migrations/007_receivables_aging.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "The receivables function is missing. Run supabase/migrations/007_receivables_aging.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: data as unknown as Receivables };
   };
 
@@ -482,7 +483,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const up = await supabase.storage.from("receipts").upload(path, f, { contentType: f.type, upsert: false });
       if (up.error) {
         if (/bucket not found/i.test(up.error.message)) return { error: "Receipt storage is not set up. Run migration 004 in Supabase (see README)." };
-        return { error: up.error.message };
+        return { error: explain(up.error) };
       }
       const row = await attachments.create({ [rowKey(kind)]: recordId, file_path: path, file_name: f.name, mime_type: f.type, size_bytes: f.size });
       if (row.error) {
@@ -522,7 +523,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.storage.from("receipts").remove(list.map((a) => a.file_path));
-      return { error: err ? `Could not remove receipt files: ${err.message}` : null };
+      return { error: err ? `Could not remove receipt files: ${explain(err)}` : null };
     },
 
     async url(att) {
@@ -541,7 +542,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (!isDemo) {
       if (!supabase) return { error: "Supabase is not configured." };
       const { data, error: err } = await supabase.from("businesses").update({ modules }).eq("id", business.id).select("id");
-      if (err) return { error: /modules/i.test(err.message) ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message };
+      if (err) return { error: /modules/i.test(err.message) ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : explain(err) };
       if (!data || data.length === 0) return { error: "Only the owner or an admin can change modules." };
     }
     setBusiness({ ...business, modules });
@@ -563,7 +564,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("bill_project", { p_project_id: projectId, p_description: i.description, p_amount: i.amount, p_sale_date: i.sale_date, p_amount_paid: i.amount_paid, p_method: i.payment_method });
-      if (err) return { error: err.code === "PGRST202" ? missingProjects : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingProjects : explain(err) };
       await sales.reload();
       return { error: null };
     },
@@ -571,7 +572,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (isDemo) return sales.update(saleId, { project_id: projectId });
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("set_sale_project", { p_sale_id: saleId, p_project_id: projectId });
-      if (err) return { error: err.code === "PGRST202" ? missingProjects : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingProjects : explain(err) };
       await sales.reload();
       return { error: null };
     },
@@ -584,14 +585,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     }
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("staff_commissions", { p_business_id: business.id, p_from: from || null, p_to: to || null });
-    if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/018_commissions.sql in Supabase (see README)." : err.message };
+    if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/018_commissions.sql in Supabase (see README)." : explain(err) };
     return { error: null, data: ((data as unknown as CommissionRow[]) ?? []).map((r) => ({ ...r, jobs: Number(r.jobs), revenue: Number(r.revenue), collected: Number(r.collected), commission: Number(r.commission), earned: Number(r.earned), pending: Number(r.pending) })) };
   };
   const setSaleStaff: Workspace["setSaleStaff"] = async (saleId, staffId) => {
     if (isDemo) { for (const r of saleStaff.rows.filter((x) => x.sale_id === saleId)) await saleStaff.remove(r.id); return sales.update(saleId, { staff_id: staffId }); }
     if (!supabase) return { error: "Supabase is not configured." };
     const { error: err } = await supabase.rpc("set_sale_staff", { p_sale_id: saleId, p_staff_id: staffId });
-    if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+    if (err) return { error: err.code === "PGRST202" ? missingServices : explain(err) };
     await Promise.all([sales.reload(), saleStaff.reload()]);
     return { error: null };
   };
@@ -629,7 +630,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p_service_name: name, p_price: i.price, p_starts_at: i.starts_at, p_duration: i.duration_minutes, p_notes: i.notes,
         p_shares: i.shares && i.shares.length === ids.length && ids.length > 1 ? i.shares : null,
       });
-      if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingD1 : explain(err) };
       await Promise.all([appointments.reload(), appointmentStaff.reload()]);
       return { error: null };
     },
@@ -643,7 +644,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("set_appointment_status", { p_appointment_id: id, p_status: status });
-      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingServices : explain(err) };
       await appointments.reload();
       return { error: null };
     },
@@ -663,7 +664,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("complete_appointment", { p_appointment_id: id, p_amount_paid: i.amount_paid, p_payment_method: i.payment_method, p_sale_date: i.sale_date, p_price: i.price });
-      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingServices : explain(err) };
       await Promise.all([appointments.reload(), sales.reload(), saleStaff.reload()]);
       return { error: null };
     },
@@ -677,7 +678,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("delete_appointment", { p_appointment_id: id });
-      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingServices : explain(err) };
       await Promise.all([appointments.reload(), appointmentStaff.reload(), evaluations.reload()]);
       return { error: null };
     },
@@ -712,13 +713,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (file) {
         path = `${business.id}/${id}/${crypto.randomUUID()}.${EVAL_TYPES[file.type]}`;
         const up = await supabase.storage.from("evaluations").upload(path, file, { contentType: file.type, upsert: false });
-        if (up.error) return { error: /bucket not found/i.test(up.error.message) ? missingEvaluations : `Could not upload the file: ${up.error.message}` };
+        if (up.error) return { error: /bucket not found/i.test(up.error.message) ? missingEvaluations : `Could not upload the file: ${explain(up.error)}` };
       }
       const { error: err } = await supabase.from("evaluations").insert({ id, business_id: business.id, ...base, author_id: user.id,
         file_path: path, file_name: file?.name ?? null, mime_type: file?.type ?? null, size_bytes: file?.size ?? null });
       if (err) {
         if (path) await supabase.storage.from("evaluations").remove([path]); // never leave an unreferenced file behind
-        return { error: err.code === "42P01" ? missingEvaluations : /row-level security/i.test(err.message) ? "You can only add an evaluation for an appointment you are assigned to." : err.message };
+        return { error: err.code === "42P01" ? missingEvaluations : /row-level security/i.test(err.message) ? "You can only add an evaluation for an appointment you are assigned to." : explain(err) };
       }
       await evaluations.reload();
       return { error: null };
@@ -754,7 +755,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { data, error: err } = await supabase.rpc("create_evaluation_share", { p_evaluation_id: evaluationId, p_label: label, p_days: days });
-      if (err) return { error: err.code === "PGRST202" ? missingEvaluations : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingEvaluations : explain(err) };
       const d = data as { token: string; pin?: string; expires_at: string };
       if (!d.pin) return { error: missingD1 };
       await evaluationShares.reload();
@@ -764,7 +765,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (isDemo) { demoLogAdd(evaluationShares.rows.find((s) => s.id === shareId)?.evaluation_id ?? null, "link_switched_off"); return evaluationShares.update(shareId, { revoked_at: new Date().toISOString() }); }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("revoke_evaluation_share", { p_share_id: shareId });
-      if (err) return { error: err.message };
+      if (err) return { error: explain(err) };
       await evaluationShares.reload();
       return { error: null };
     },
@@ -775,7 +776,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) return { error: null, data: [...demoLog.current] };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.from("evaluation_access_log").select("*").eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
-    if (err) return { error: err.code === "42P01" ? missingD1 : err.message };
+    if (err) return { error: err.code === "42P01" ? missingD1 : explain(err) };
     return { error: null, data: ((data ?? []) as unknown as AccessLogEntry[]).map((r) => ({ ...r, id: String(r.id) })) };
   };
 
@@ -811,7 +812,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase || !business) return { error: "No active business workspace." };
       const { data, error: err } = await supabase.rpc("create_business_invite", { p_business_id: business.id, p_role: input.role, p_staff_id: input.staff_id, p_email: input.email, p_label: input.label, p_days: input.days });
-      if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+      if (err) return { error: err.code === "PGRST202" ? missingD1 : explain(err) };
       const d = data as { token: string; expires_at: string };
       await reloadTeam();
       return { error: null, url: `${window.location.origin}/join#${d.token}`, expires_at: d.expires_at };
@@ -820,21 +821,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (isDemo) { setInvites((l) => l.map((x) => (x.id === id ? { ...x, revoked_at: new Date().toISOString() } : x))); return { error: null }; }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("revoke_business_invite", { p_invite_id: id });
-      if (err) return { error: err.message };
+      if (err) return { error: explain(err) };
       await reloadTeam(); return { error: null };
     },
     async removeMember(userId) {
       if (isDemo) return { error: "In demo mode there are no other members to remove." };
       if (!supabase || !business) return { error: "No active business workspace." };
       const { error: err } = await supabase.rpc("remove_business_member", { p_business_id: business.id, p_user_id: userId });
-      if (err) return { error: err.message };
+      if (err) return { error: explain(err) };
       await Promise.all([reloadTeam(), staff.reload()]); return { error: null };
     },
   };
   async function acceptInvite(token: string): Promise<Result> {
     if (!supabase) return { error: "Supabase is not configured." };
     const { error: err } = await supabase.rpc("accept_business_invite", { p_token: token });
-    if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+    if (err) return { error: err.code === "PGRST202" ? missingD1 : explain(err) };
     return { error: null };
   }
 
@@ -850,7 +851,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) { setEmployeeLogins((m) => { const n = { ...m }; if (email.trim()) n[staffId] = email.trim(); else delete n[staffId]; return n; }); return { error: null }; }
     if (!supabase) return { error: "Supabase is not configured." };
     const { error: err } = await supabase.rpc("link_employee_login", { p_staff_id: staffId, p_email: email });
-    if (err) return { error: err.code === "PGRST202" ? missingEvaluations : err.message };
+    if (err) return { error: err.code === "PGRST202" ? missingEvaluations : explain(err) };
     await Promise.all([staff.reload(), loadLogins()]);
     return { error: null };
   }
@@ -881,7 +882,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p_business_id: business.id, p_supplier_id: i.supplier_id, p_purchase_date: i.purchase_date, p_reference: i.reference, p_amount_paid: i.amount_paid,
         p_payment_method: i.payment_method, p_notes: i.notes, p_items: i.lines.map((l) => ({ product_id: l.product_id, quantity: l.quantity, unit_cost: l.unit_cost })),
       });
-      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/013_purchases.sql in Supabase (see README)." : err.message };
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/013_purchases.sql in Supabase (see README)." : explain(err) };
       await Promise.all([purchases.reload(), products.reload()]);
       return { error: null, id: (data as unknown as Purchase | null)?.id };
     },
@@ -899,7 +900,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("add_purchase_payment", { p_purchase_id: id, p_amount: amount, p_method: method, p_paid_at: paidAt });
-      if (err) return { error: err.message };
+      if (err) return { error: explain(err) };
       await purchases.reload();
       return { error: null };
     },
@@ -910,7 +911,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         supabase.from("purchase_items").select("*").eq("purchase_id", id).order("created_at", { ascending: true }),
         supabase.from("purchase_payments").select("*").eq("purchase_id", id).order("paid_at", { ascending: true }),
       ]);
-      if (i.error || p.error) return { error: (i.error ?? p.error)!.message };
+      if (i.error || p.error) return { error: explain((i.error ?? p.error)!) };
       return { error: null, data: { items: (i.data ?? []) as PurchaseItem[], payments: (p.data ?? []) as PurchasePayment[] } };
     },
     async remove(id) {
@@ -942,7 +943,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase || !business) return { error: "No active business workspace." };
       const { error: err } = await supabase.rpc("set_recipe", { p_business_id: business.id, p_product_id: productId, p_yield: servings, p_lines: lines });
-      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : err.message };
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : explain(err) };
       await Promise.all([products.reload(), recipeLines.reload()]);
       return { error: null };
     },
@@ -957,7 +958,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase || !business) return { error: "No active business workspace." };
       const { error: err } = await supabase.rpc("set_unit_conversions", { p_business_id: business.id, p_product_id: productId, p_items: items });
-      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : err.message };
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : explain(err) };
       await Promise.all([unitConversions.reload(), recipeLines.reload(), products.reload()]);
       return { error: null };
     },
@@ -970,7 +971,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       let q = supabase.from("stock_movements").select("*").eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
       if (productId) q = q.eq("product_id", productId);
       const { data, error: err } = await q;
-      return err ? { error: err.code === "42P01" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message } : { error: null, data: (data ?? []) as StockMovement[] };
+      return err ? { error: err.code === "42P01" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : explain(err) } : { error: null, data: (data ?? []) as StockMovement[] };
     },
     async record(i) {
       if (isDemo) {
@@ -989,7 +990,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         p_business_id: business.id, p_product_id: i.product_id, p_type: i.type, p_quantity: i.quantity,
         p_unit_cost: i.unit_cost ?? null, p_supplier_id: i.supplier_id ?? null, p_note: i.note ?? null, p_date: i.date ?? null,
       });
-      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : err.message };
+      if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : explain(err) };
       await products.reload(); // stock_qty changed in the database
       return { error: null };
     },
@@ -1019,7 +1020,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (err) {
       if (err.code === "PGRST202")
         return "The create_business function is missing. Run supabase/migrations/002_core_catalog_customers.sql (see README).";
-      return err.message;
+      return explain(err);
     }
     loadedFor.current = null;
     await loadBusiness(user);

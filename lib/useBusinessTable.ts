@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
+import { explain } from "./errors";
 
 export type TableState<T> = {
   rows: T[];
@@ -27,14 +28,6 @@ type Opts<T> = {
   /** Columns to load (default all). Needed for tables where some columns are not readable, e.g. secrets. */
   columns?: string;
 };
-
-function explain(error: { message: string; code?: string }): string {
-  if (error.code === "23505") return "That value already exists (for example a duplicate name or SKU).";
-  if (error.code === "42501" || /row-level security/i.test(error.message))
-    return "You do not have permission to do that.";
-  if (error.code === "42P01") return "A database table is missing. Run the latest SQL migration (see README).";
-  return error.message;
-}
 
 /**
  * Loads and mutates one business-owned table.
