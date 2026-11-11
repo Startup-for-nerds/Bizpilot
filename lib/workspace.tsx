@@ -190,7 +190,10 @@ export function useWorkspace() {
 
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
-  const [status, setStatus] = useState<Status>(isDemo ? "ready" : "loading");
+  // Demo mode becomes "ready" after the first render, so the server and browser render the same thing first
+  // (the dev-only QA data switch in lib/qa-data.tsx reads the address, which only the browser knows).
+  const [status, setStatus] = useState<Status>("loading");
+  useEffect(() => { if (isDemo) setStatus("ready"); }, [isDemo]);
   const [user, setUser] = useState<User | null>(null);
   const [business, setBusiness] = useState<Business | null>(isDemo ? DEMO_BUSINESS : null);
   const [role, setRole] = useState<Role | null>(isDemo ? "owner" : null);

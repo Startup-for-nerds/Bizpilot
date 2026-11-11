@@ -4,10 +4,11 @@ import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
 import AppShell from "@/components/AppShell";
 import { useEffect, useState } from "react";
 import { AuthScreen, BusinessSetup, FullScreenError, FullScreenLoading } from "@/components/AuthScreens";
+import { QaDataSwitch } from "@/lib/qa-data";
 import JoinInvite, { readPendingInvite } from "@/components/JoinInvite";
 
 function Router() {
-  const { status, error, retry, signOut } = useWorkspace();
+  const { status, error, retry, signOut, isDemo } = useWorkspace();
   const [pending, setPending] = useState("");
   useEffect(() => { setPending(readPendingInvite()); }, [status]);
   if (status === "loading") return <FullScreenLoading />;
@@ -16,7 +17,7 @@ function Router() {
   if (status === "needs_business" && pending) return <JoinInvite token={pending} onCancel={() => setPending("")} />;
   if (status === "needs_business") return <BusinessSetup />;
   if (status === "error") return <FullScreenError message={error} onRetry={retry} onSignOut={signOut} />;
-  return <AppShell />;
+  return <><AppShell />{isDemo && <QaDataSwitch />}</>;
 }
 
 export default function Home() {
