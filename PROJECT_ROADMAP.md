@@ -17,11 +17,12 @@ Legend: ✅ done and tested · 🟡 partial · ⬜ not started
 - ✅ RLS: WITH CHECK on updates, business_id immutable, deletes limited to owner/admin/manager (verified on scratch Postgres)
 - 🟡 **Security and speed foundation** (branch `security-foundation`):
   - ✅ Part 1: sessions in cookies with `@supabase/ssr` + `middleware.ts` session refresh; security headers (HSTS, nosniff, frame DENY, referrer, permissions) and a per-request nonce Content-Security-Policy; `X-Powered-By` removed; production build fails without Supabase settings (no accidental demo mode); audit log (migration 020: deletes, team/role changes, module changes, stock adjustments, export events; owners/admins read, append-only); shared Edge Function helpers (`supabase/functions/_shared`: auth, CORS allowlist, validation, safe errors, redacted logs); hardened `.gitignore`. Verified: type-check, production build, headers and nonce on every script, headless-Chrome walk through every tab + PDF download with zero CSP violations (demo mode), SQL tests for the audit log (now 019) on scratch Postgres (all roles, re-run safe, business delete not blocked), 7 Deno tests for the helpers. NOT yet verified live: real sign-in with cookie sessions, CSP against the live Supabase project, 019 on the live project (checklist section 17).
+  - 🟡 Optimization pass (branch `optimization`, 12 Nov 2026, no database changes): screens and report tabs load on demand (first load 387 → 203 kB); tables of switched-off modules no longer load (22 → 10 requests at sign-in for a retail business); lists update in place after simple saves; one plain-language error helper (no raw database text on screen); save/delete buttons recover after failures; screen rounding now matches the database. Verified: type-check, build, `npm test`, every screen and report tab in demo mode. Not yet tested on the live project.
   - ⬜ Part 2: server-side pagination and filtering for long lists (replaces the 5,000-row loads)
   - ⬜ Next: rate limiting with Upstash Redis in Edge Functions; Vercel private preview
 - ⬜ shadcn/ui adoption (currently hand-written Tailwind classes)
 - ⬜ Business switching (only the first business is loaded)
-- ⬜ Automated tests
+- 🟡 Automated tests: money maths (`npm test`, 7 tests) and Edge Function tests; screens and database still tested by hand
 
 ## Phase 0.2 — Core business management: ✅
 - ✅ Step 1: schema (categories, products, customers) + migration 002

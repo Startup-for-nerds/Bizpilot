@@ -246,3 +246,20 @@ Set up: you need the owner login plus two more logins that are **members** of th
 - [ ] Right after the client has opened the link, sign in as a staff member who is not assigned to that evaluation: it is still not listed for them and they cannot open its file.
 - [ ] In the SQL Editor: `select has_function_privilege('anon', 'public.unlock_shared_evaluation(text,text)', 'execute');` returns **false**.
 - [ ] Supabase → Edge Functions → **open-shared-evaluation** → Logs: no errors after opening a link.
+
+## 22. Optimization pass (branch `optimization`) — no migrations
+Speed
+- [ ] Open the app, sign in: Overview appears. Click every tab once: each opens after a short "Loading…" the first time, instantly after that.
+- [ ] Browser developer tools (F12) → Network → reload on Overview: far fewer requests to `/rest/v1/` than before; tables of modules you switched off (for example `appointments` for a retail shop) are not requested.
+- [ ] Reports → Automated reports: your schedules are listed (they load when Reports is first opened).
+Lists update after saving (no reload needed)
+- [ ] Add, edit and delete a customer, an expense, a category and an employee: each list updates at once and stays correct after a page reload.
+- [ ] Change the cost of an ingredient that is used in a dish (Menu module): the dish's cost updates too.
+- [ ] Projects: add, edit and delete a project; a deleted project still shows `projects_deleted` in the audit log.
+Errors
+- [ ] Try to delete an employee who has sales: the message says they are still used (no database text).
+- [ ] Add a category with the same name twice: "That value already exists…".
+- [ ] Turn off Wi-Fi and save something: a plain message appears and the button comes back (not stuck on "Saving…"). Turn Wi-Fi back on.
+Money
+- [ ] New sale with quantity 0.036 and price 136.25: the line shows ₱4.91, and after saving the sale shows ₱4.91 too.
+- [ ] In a terminal: `npm test` → 7 tests pass.

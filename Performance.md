@@ -259,7 +259,7 @@ Open issues:
 |---|---|---|---|
 | 1 | Supabase project in Singapore (later Upstash and Vercel too) | ✅ Supabase (new project, 10 Nov 2026); Upstash/Vercel when set up | Free, biggest effect on every request |
 | 2 | Server-side pagination and filtering for long lists (§2.4) | ⬜ | 5,000-row loads are the main bottleneck on phones |
-| 3 | Lazy-load jsPDF and Recharts (§3.2) | ⬜ verify | Cuts initial JS on Overview and Reports |
+| 3 | Lazy-load jsPDF and Recharts (§3.2) | ✅ every screen, report tab and jsPDF load on demand; first load 387 → 203 kB (12 Nov 2026). The remaining ~3 kB over budget is React/Next.js itself plus the Supabase client | Cuts initial JS on Overview and Reports |
 | 4 | RLS policies use `(select auth.uid())`; index audit (§2.1–2.2) | 🟡 | Keeps the migration-005 speed as data grows |
 | 5 | Server Components + streaming with `@supabase/ssr` (§3.1, §4.2) | ⬜ | Same work as the security priority; do together |
 | 6 | Vercel Speed Insights + first performance report (§9) | ⬜ | Gives real numbers before adding Redis |
