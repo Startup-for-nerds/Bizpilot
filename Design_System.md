@@ -98,7 +98,7 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 ### 4.1 App frame (`components/AppShell.tsx`)
 - **Desktop (≥ 1024 px):** fixed left sidebar 256 px on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). The active item has a Deep Pine fill (`emerald-50`), `ink` text, a gold icon and a gold marker on its right edge.
 - **Phone and tablet:** a header with the business name, and a horizontal tab strip of the same menu under it. There is no bottom navigation bar and no floating add button.
-- Content max width 1280 px. The page title (`text-3xl`) is the only title; screens do not repeat it inside a box.
+- Content fills the width beside the sidebar (16 px gutter on phones, 32 px on desktop, 40 px from 1536 px). Only running paragraphs keep a reading width. The page title (`text-3xl`) is the only title; screens do not repeat it inside a box.
 
 ### 4.2 List screen anatomy
 1. `ListHeader`: record count on the left, the main action on the right (full width on phones).

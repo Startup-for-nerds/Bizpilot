@@ -67,7 +67,7 @@ export default function AppShell() {
           {NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} className={`nav-item !w-auto shrink-0 whitespace-nowrap ${section === n.name ? "active" : ""}`}><n.icon size={17} strokeWidth={1.75} />{n.name}</button>)}
         </nav>
 
-        <div className="mx-auto max-w-[1280px] px-4 pb-16 pt-6 md:px-8 md:pt-8">
+        <div className="px-4 pb-16 pt-6 md:px-8 md:pt-8 2xl:px-10">
           {isDemo && <div role="note" className="mb-6 flex items-start gap-3 rounded-xl border border-amber-600 bg-amber-50 px-4 py-3 text-sm text-ink"><AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" /><span><strong className="font-semibold">Preview mode.</strong> This is sample data and nothing is saved. Connect Supabase to sign in and keep your records.</span></div>}
           <div className="mb-6">
             <h1 className="text-3xl font-bold text-ink">{section === "Overview" ? greeting : section}</h1>

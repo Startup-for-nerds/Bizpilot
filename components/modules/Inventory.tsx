@@ -219,7 +219,7 @@ function SuppliersTab() {
   return (
     <section>
       <ListHeader summary={`${suppliers.rows.length} supplier${suppliers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add supplier</button>} />
-      <SearchBox className="mb-4 max-w-xl" value={q} onChange={setQ} placeholder="Search suppliers" />
+      <SearchBox className="mb-4" value={q} onChange={setQ} placeholder="Search suppliers" />
       {suppliers.loading ? <LoadingState /> : suppliers.error ? <div className="card"><ErrorState message={suppliers.error} onRetry={suppliers.reload} /></div> : suppliers.rows.length === 0 ? (
         <div className="card"><EmptyState icon={Truck} title="No suppliers yet" text="Keep the people and companies you buy from, then pick them when you record stock coming in."
           action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first supplier</button>} /></div>

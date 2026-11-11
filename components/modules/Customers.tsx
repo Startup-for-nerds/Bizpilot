@@ -45,7 +45,7 @@ export default function Customers() {
   return (
     <section>
       <ListHeader summary={`${customers.rows.length} customer${customers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
-      <SearchBox className="mb-4 max-w-xl" value={q} onChange={setQ} placeholder="Search name, phone, email or notes" />
+      <SearchBox className="mb-4" value={q} onChange={setQ} placeholder="Search name, phone, email or notes" />
 
       {customers.loading ? <LoadingState /> : customers.error ? <div className="card"><ErrorState message={customers.error} onRetry={customers.reload} /></div> :
         customers.rows.length === 0 ? (
