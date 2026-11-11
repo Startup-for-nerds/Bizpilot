@@ -118,7 +118,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                 <h2 id="ov-sales" className="text-base text-slate-500">Sales in this period</h2>
                 <div className="mt-1 text-4xl font-bold tabular group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{money(cur.sales.total)}</div>
               </button>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 [&>span:empty]:hidden">
                 <Change value={pctChange(cur.sales.total, pv.sales.total)} />
                 <span className="text-sm text-slate-500">{cur.sales.count} sale{cur.sales.count === 1 ? "" : "s"}</span>
               </div>
@@ -290,7 +290,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                     <button key={c.name} type="button" className="row" onClick={() => goTo("Expenses", { ...range, cat: catId(c.name) })}>
                       <span className="row-title truncate">{c.name}</span><span className="row-amount">{money(c.total)}</span>
                       <span className="col-span-2 mt-1.5 flex items-center gap-3">
-                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-amber-500" style={{ width: `${share}%` }} /></span>
+                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-500" style={{ width: `${share}%` }} /></span>
                         <span className="w-10 text-right text-sm text-slate-500 tabular">{share}%</span>
                       </span>
                     </button>

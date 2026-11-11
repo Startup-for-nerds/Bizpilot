@@ -8,10 +8,10 @@ export type ThemeColors = { moneyIn: string; moneyOut: string; profit: string; g
 const read = (): ThemeColors => {
   const css = getComputedStyle(document.documentElement);
   const c = (v: string) => `rgb(${css.getPropertyValue(v).trim().replace(/\s+/g, ", ")})`;
-  return { moneyIn: c("--emerald-700"), moneyOut: c("--amber-500"), profit: c("--blue-600"), grid: c("--slate-100"), tick: c("--slate-500"), ink: c("--ink"), surface: c("--surface"), border: c("--slate-200") };
+  return { moneyIn: c("--emerald-600"), moneyOut: c("--blue-500"), profit: c("--slate-500"), grid: c("--slate-100"), tick: c("--slate-500"), ink: c("--ink"), surface: c("--surface"), border: c("--slate-200") };
 };
 
-const FALLBACK: ThemeColors = { moneyIn: "#00674f", moneyOut: "#c48416", profit: "#6d3ba3", grid: "#e4e8e4", tick: "#414a45", ink: "#111413", surface: "#ffffff", border: "#cfd5d0" };
+const FALLBACK: ThemeColors = { moneyIn: "#157a55", moneyOut: "#b8952a", profit: "#3a4d4a", grid: "#e3eae8", tick: "#3a4d4a", ink: "#0e1a19", surface: "#ffffff", border: "#cdd9d6" };
 
 export function useThemeColors(): ThemeColors {
   const [colors, setColors] = useState<ThemeColors>(FALLBACK);

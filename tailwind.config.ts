@@ -1,10 +1,10 @@
 import type { Config } from "tailwindcss";
 
 // Every colour comes from the CSS variables in app/globals.css, so each class works in light and dark.
-// The palette names are kept so existing classes keep working; their meaning is fixed by the design system:
-//   slate = neutrals, emerald = Deep Emerald (brand, money in, success), blue = Lilac Mist ink (text actions,
-//   info, selection), amber = warning, rose = negative and danger. Volt Yellow and Lilac Mist fills are
-//   brand marks only (volt, lilac).
+// The palette names are kept so existing classes keep working; their meaning is fixed by the design system
+// (Midnight Emerald): slate = neutrals with a pine tint, emerald = Deep Pine to Emerald Mint (brand, links,
+// money in, success), blue = Elegant Gold (highlights, selection, info, money out in charts),
+// amber = warning orange, rose = negative and danger.
 const SHADES = [50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 950];
 const scale = (name: string) => Object.fromEntries(SHADES.map((s) => [s, `rgb(var(--${name}-${s}) / <alpha-value>)`]));
 const v = (name: string) => `rgb(var(--${name}) / <alpha-value>)`;
@@ -20,7 +20,7 @@ const config: Config = {
       page: v("page"), surface: v("surface"), ink: v("ink"),
       brand: v("brand"), "brand-edge": v("brand-edge"), "on-brand": v("on-brand"),
       danger: v("danger"), "on-danger": v("on-danger"),
-      volt: v("volt"), lilac: v("lilac"), focus: v("focus"), toast: v("toast"), "on-toast": v("on-toast"),
+      mint: v("mint"), pine: v("pine"), gold: v("gold"), focus: v("focus"), toast: v("toast"), "on-toast": v("on-toast"),
     },
     fontSize: {
       // Nothing smaller than 13px. Large sizes are tracked tighter, small sizes slightly wider.

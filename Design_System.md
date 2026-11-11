@@ -1,6 +1,6 @@
 # BizPilot — Design System
 
-_Version 2.0 · 12 Nov 2026 · Built with Tailwind CSS on CSS-variable tokens (`app/globals.css`, `tailwind.config.ts`). The reference with live previews is the **BizPilot** design system artifact in Claude (Deep Emerald, Lilac Mist, Volt Yellow)._
+_Version 2.1 · 12 Nov 2026 · Built with Tailwind CSS on CSS-variable tokens (`app/globals.css`, `tailwind.config.ts`). Palette: **Midnight Emerald** (Deep Pine, Emerald Mint, Elegant Gold on near-black pine), with a matching light theme._
 
 **Rule for every screen:** use the tokens, classes and components in this file. No raw hex colours, no font sizes below 13 px, no new component when a listed one fits. If something is missing, add it here first.
 
@@ -23,44 +23,46 @@ All colours are CSS variables stored as `r g b` channels, so Tailwind opacity mo
 ### 2.1 Brand colours (one job each)
 | Colour | Value | Token / class | Job |
 |---|---|---|---|
-| Deep Emerald | `#00674F` | `brand`, `emerald-*` | Primary button, brand mark, money coming in, success, the selected nav icon |
-| Lilac Mist | `#B57EDC` | `lilac` (fill), `blue-*` (ink) | Text actions (View, Retry, Clear filters), focused input, picked chips, info notes. Never a button or a background |
-| Volt Yellow | `#CEFF00` | `volt` | Keyboard focus ring in dark only. Not on buttons, chips or tags |
+| Midnight Emerald | `#0C1514` page, `#122120` surface | `page`, `surface` | Dark backgrounds: near-black with a pine tint |
+| Deep Pine | `#123D3D` | `pine`, `emerald-50` (dark), `emerald-900` (light) | Light-theme primary button and logo; dark-theme active menu item and success grounds |
+| Emerald Mint | `#3CD98E` | `mint`, `emerald-600` (dark) | Dark-theme primary button and logo; links, money in, success, the money-in chart |
+| Elegant Gold | `#D4AF37` | `gold`, `blue-*` | Highlights: the active menu marker and icon, picked chips, info, the money-out chart, the dark focus ring |
 
 ### 2.2 Palette mapping
 Tailwind's palette names are kept so classes stay familiar, but each now means one thing and is defined for both themes:
 
 | Palette | Means | Typical classes |
 |---|---|---|
-| `slate` | Neutrals | `text-slate-500` secondary text, `text-slate-400` captions, `border-slate-200` hairlines, `bg-slate-50/100` fills |
-| `emerald` | Brand, money in, success | `text-emerald-700`, `bg-emerald-50` |
-| `blue` | Lilac Mist ink | `text-blue-600` links, `bg-blue-50` info |
-| `amber` | Warning, low stock, part paid, money out in charts | `text-amber-600`, `bg-amber-50` |
+| `slate` | Neutrals with a pine tint | `text-slate-500` secondary text, `text-slate-400` captions, `border-slate-200` hairlines, `bg-slate-50/100` fills |
+| `emerald` | Deep Pine to Emerald Mint: brand, links, money in, success | `text-emerald-700`, `bg-emerald-50` |
+| `blue` | **Elegant Gold** (the name is historical) | `text-blue-600` gold ink, `bg-blue-50` gold tint, `bg-blue-500` gold bars |
+| `amber` | Warning orange: low stock, part paid, preview mode | `text-amber-600`, `bg-amber-50` |
 | `rose` | Negative, unpaid, errors, delete | `text-rose-600`, `bg-rose-50` |
-| `white` | **The surface colour** (white in light, `#181C1A` in dark) | `bg-white` = `bg-surface` |
+| `white` | **The surface colour** (white in light, `#122120` in dark) | `bg-white` = `bg-surface` |
 
-Semantic tokens: `page` (screen background), `surface`, `ink` (main text), `brand`, `brand-edge`, `on-brand`, `danger`, `on-danger`, `focus`. There are no `gray`, `red`, `green`, `violet`, `indigo` or `orange` classes; Tailwind will not generate them.
+Semantic tokens: `page`, `surface`, `ink` (main text), `brand`, `brand-edge`, `on-brand`, `danger`, `on-danger`, `focus`, `mint`, `pine`, `gold`. There are no `gray`, `red`, `green`, `violet`, `indigo` or `orange` classes; Tailwind will not generate them.
 
 ### 2.3 Key values
 | Token | Light | Dark |
 |---|---|---|
-| `page` | `#F4F5F3` | `#101312` |
-| `surface` | `#FFFFFF` | `#181C1A` |
-| `ink` | `#111413` | `#E5E5E5` |
-| `slate-500` (secondary) | `#414A45` | `#B4BBB7` |
-| `slate-400` (captions) | `#5B655F` | `#969E99` |
-| `slate-300` (control outlines) | `#858E88` | `#6B7470` |
-| `slate-200` (hairlines) | `#CFD5D0` | `#363D3A` |
-| `emerald-700` | `#00674F` | `#5FD9B0` |
-| `blue-600` (lilac ink) | `#6D3BA3` | `#C9A0E8` |
-| `amber-600` | `#8A5200` | `#FFB547` |
+| `page` | `#F3F6F5` | `#0C1514` |
+| `surface` | `#FFFFFF` | `#122120` |
+| `ink` | `#0E1A19` | `#E8EEEC` |
+| `slate-500` (secondary) | `#3A4D4A` | `#AEBFBB` |
+| `slate-400` (captions) | `#536663` | `#8FA39F` |
+| `slate-300` (control outlines) | `#7F918E` | `#557070` |
+| `slate-200` (hairlines) | `#CDD9D6` | `#253A38` |
+| `brand` (primary button) | `#123D3D` Deep Pine, text `#F2FBF7` | `#3CD98E` Emerald Mint, text `#0B1413` |
+| `emerald-700` (links, money in) | `#126B4B` | `#5FE3A5` |
+| `blue-600` (gold ink) | `#86690F` | `#D4AF37` |
+| `amber-600` (warning) | `#A04D0C` | `#FF9F5A` |
 | `rose-600` | `#B8321F` | `#FF7A6B` |
-| `focus` | `#00674F` | `#CEFF00` |
+| `focus` | `#123D3D` | `#D4AF37` |
 
-Measured contrast (both themes): main text ≥ 13:1, secondary ≥ 8:1, captions ≥ 5.4:1, links ≥ 6.8:1, state colours ≥ 5:1 on their grounds, control outlines ≥ 3:1.
+Measured contrast (both themes): main text ≥ 14:1, secondary ≥ 8.7:1, captions ≥ 5.4:1, links ≥ 5.7:1, gold ink ≥ 4.8:1, state colours ≥ 5:1 on their grounds, control outlines ≥ 3:1, button text ≥ 10:1.
 
 ### 2.4 Charts
-Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs plain colour strings, and the hook re-reads them when the theme changes. Money in = `moneyIn` (emerald), money out = `moneyOut` (amber), profit and running lines = `profit` (lilac ink). Use `tooltipStyle(colors)` for tooltips and 13 px ticks.
+Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs plain colour strings, and the hook re-reads them when the theme changes. Money in = `moneyIn` (Emerald Mint), money out = `moneyOut` (Elegant Gold), profit and running lines = `profit` (neutral slate). Use `tooltipStyle(colors)` for tooltips and 13 px ticks.
 
 ### 2.5 Typography
 - **Font:** the system font (SF Pro on Apple devices, Segoe UI or Roboto elsewhere). No web font download.
@@ -94,7 +96,7 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 ## 4. Layout
 
 ### 4.1 App frame (`components/AppShell.tsx`)
-- **Desktop (≥ 1024 px):** fixed left sidebar 256 px on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). The active item has a `slate-100` fill, `ink` text and an emerald icon.
+- **Desktop (≥ 1024 px):** fixed left sidebar 256 px on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). The active item has a Deep Pine fill (`emerald-50`), `ink` text, a gold icon and a gold marker on its right edge.
 - **Phone and tablet:** a header with the business name, and a horizontal tab strip of the same menu under it. There is no bottom navigation bar and no floating add button.
 - Content max width 1280 px. The page title (`text-3xl`) is the only title; screens do not repeat it inside a box.
 
@@ -121,9 +123,9 @@ Labels above inputs, help text under them in `text-slate-500`, errors in an aler
 ### 5.1 CSS classes (`app/globals.css`)
 | Class | Use |
 |---|---|
-| `.btn` + `.btn-primary` / `.btn-light` (`.btn-secondary`) / `.btn-outline` / `.btn-danger` / `.btn-danger-soft`, size `.btn-sm` | Buttons: 52 px on phones, 44 px on larger screens, 36 px for `.btn-sm` |
+| `.btn` + `.btn-primary` (Deep Pine in light, Emerald Mint in dark) / `.btn-light` (`.btn-secondary`) / `.btn-outline` / `.btn-danger` / `.btn-danger-soft`, size `.btn-sm` | Buttons: 52 px on phones, 44 px on larger screens, 36 px for `.btn-sm` |
 | `.field` | Text inputs, selects, textareas, date inputs |
-| `.link` | Text actions |
+| `.link` | Text actions, in `emerald-700` |
 | `.card` | A flat container with a hairline outline |
 | `.list`, `.row`, `.row-title`, `.row-amount`, `.row-detail`, `.row-state` | Grouped list rows (title and amount on line one, detail and state on line two) |
 | `.seg` | Segmented control |
