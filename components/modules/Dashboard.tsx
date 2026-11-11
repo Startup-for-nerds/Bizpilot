@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, Boxes, CalendarClock, ChefHat, UserRound, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, Coins, CreditCard, Package, ShoppingBag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
+import { Activity, Boxes, CalendarClock, ChefHat, FolderKanban, UserRound, AlertTriangle, ArrowDownRight, ArrowUpRight, Bell, Coins, CreditCard, Package, ShoppingBag, TrendingUp, Wallet, type LucideIcon } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { hasModule } from "@/lib/modules";
@@ -12,6 +12,7 @@ import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, LoadingState, Modal } from "../ui";
 import { StatusBadge } from "./Sales";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
+import { projectStats, PROJECT_STATUS } from "@/lib/projects";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
@@ -19,14 +20,19 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 
 export default function Dashboard({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
-  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff } = useWorkspace();
+  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff } = useWorkspace();
+  const projectsOn = hasModule(business, "projects");
+  const prj = useMemo(() => {
+    const open = projects.rows.filter((p) => p.status === "active" || p.status === "planned" || p.status === "on_hold").map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
+    return { open, owed: open.reduce((t, x) => t + x.s.outstanding, 0), top: [...open].sort((a, b) => b.s.profit - a.s.profit).slice(0, 4) };
+  }, [projects.rows, sales.rows, expenses.rows]);
   const servicesOn = hasModule(business, "services");
   const svc = useMemo(() => {
     const now = new Date(), key = localDate(now);
     const open = appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key).filter((r) => r.staff && r.jobs > 0);
+    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key, saleStaff.rows).filter((r) => r.staff && r.jobs > 0);
     return { today: open.filter((a) => localDate(a.starts_at) === key).length, next: open.filter((a) => new Date(a.starts_at).getTime() >= now.getTime() - 3600000).slice(0, 4), top: month[0] ?? null };
-  }, [appointments.rows, sales.rows, staff.rows]);
+  }, [appointments.rows, sales.rows, staff.rows, saleStaff.rows]);
   const dishes = useMemo(() => products.rows.filter((p) => p.is_dish && p.is_active).map((p) => ({ p, c: dishCost(p, recipeLines.rows, products.rows) })), [products.rows, recipeLines.rows]);
   const menuOn = hasModule(business, "menu") && dishes.length > 0;
   const withPct = dishes.filter((d) => d.c.foodCostPct != null);
@@ -112,6 +118,21 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               change={pctChange(cur.net_profit, pv.net_profit)}
               note="Gross profit minus expenses" />
           </div>
+
+          {projectsOn && (
+            <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">
+              <Kpi label="Open projects" onOpen={() => goTo("Projects")} openLabel="Open projects" value={String(prj.open.length)} icon={FolderKanban} tone="blue" note="Planned, active or on hold" />
+              <Kpi label="Owed on projects" onOpen={() => goTo("Projects")} openLabel="Open projects" value={money(prj.owed)} icon={Coins} tone={prj.owed > 0 ? "amber" : "emerald"} note="Billed to clients but not yet paid" />
+              <section className="card p-5">
+                <div className="flex items-center justify-between"><h2 className="text-sm font-bold">Open projects by profit</h2><button className="text-xs font-bold text-blue-600" onClick={() => goTo("Projects")}>View all</button></div>
+                {prj.top.length === 0 ? <p className="mt-3 text-sm text-slate-400">No open projects. Create one in Projects.</p> : (
+                  <ul className="mt-3 space-y-2 text-sm">{prj.top.map(({ p, s }) => (
+                    <li key={p.id} className="flex justify-between gap-3"><span className="truncate">{p.name} <span className="text-xs text-slate-400">{PROJECT_STATUS[p.status]}</span></span><span className={`shrink-0 font-bold ${s.profit < 0 ? "text-rose-600" : "text-emerald-700"}`}>{money(s.profit)}</span></li>
+                  ))}</ul>
+                )}
+              </section>
+            </div>
+          )}
 
           {servicesOn && (
             <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">

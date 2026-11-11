@@ -4,14 +4,15 @@ import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, Play, Plus, RotateCcw, Search, Trash2, UserRound, X, Check } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { money } from "@/lib/format";
-import { dayLabel, findClash, fromLocalInput, localDate, STATUS_LABEL, STATUS_TONE, staffPerformance, timeLabel, toLocalInput } from "@/lib/services";
+import { dayLabel, equalShares, findClash, staffIdsOf, fromLocalInput, localDate, STATUS_LABEL, STATUS_TONE, staffPerformance, timeLabel, toLocalInput } from "@/lib/services";
 import type { Appointment } from "@/lib/types";
 import { hourlyPrice, isHourly } from "@/lib/unit-options";
 import type { CommissionRow } from "@/lib/commissions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
+import Evaluations from "./Evaluations";
 import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
 
-const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["performance", "Staff performance"], ["commissions", "Commissions"]] as const;
+const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["evaluations", "Evaluations"], ["performance", "Staff performance"], ["commissions", "Commissions"]] as const;
 type Tab = (typeof TABS)[number][0];
 
 export default function Services({ initialTab }: { initialTab?: Tab }) {
@@ -25,6 +26,7 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
       </div>
       {tab === "appointments" && <AppointmentsTab />}
       {tab === "calendar" && <CalendarTab />}
+      {tab === "evaluations" && <Evaluations />}
       {tab === "performance" && <PerformanceTab />}
       {tab === "commissions" && canSeePay && <CommissionsTab />}
     </div>
@@ -33,14 +35,18 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
 
 /* ---------------------------------------------------------------- Appointments */
 function AppointmentsTab() {
-  const { appointments, appointmentsApi, customers, staff, notify, canDelete } = useWorkspace();
+  const { appointments, appointmentsApi, appointmentStaff, customers, staff, notify, canDelete } = useWorkspace();
   const [filter, setFilter] = useState("upcoming");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Appointment | "new" | null>(null);
   const [finishing, setFinishing] = useState<Appointment | null>(null);
   const [deleting, setDeleting] = useState<Appointment | null>(null);
   const cust = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "Walk-in";
-  const who = (id: string | null) => staff.rows.find((s) => s.id === id)?.name ?? "Unassigned";
+  const who = (a: Appointment) => {
+    const ids = staffIdsOf(a, appointmentStaff.rows);
+    const label = (id: string) => { const n = staff.rows.find((s) => s.id === id)?.name ?? "Former employee"; const sh = appointmentStaff.rows.find((l) => l.appointment_id === a.id && l.staff_id === id)?.share_percent; return ids.length > 1 && sh != null ? `${n} ${Number(sh)}%` : n; };
+    return ids.length ? ids.map(label).join(", ") : "Unassigned";
+  };
   const todayKey = localDate(new Date());
 
   const rows = useMemo(() => {
@@ -50,10 +56,10 @@ function AppointmentsTab() {
       if (filter === "today" && !(localDate(a.starts_at) === todayKey && a.status !== "cancelled")) return false;
       if (filter === "done" && a.status !== "done") return false;
       if (filter === "cancelled" && a.status !== "cancelled") return false;
-      return !term || [a.service_name, cust(a.customer_id), who(a.staff_id)].some((v) => v.toLowerCase().includes(term));
+      return !term || [a.service_name, cust(a.customer_id), who(a)].some((v) => v.toLowerCase().includes(term));
     }).sort((x, y) => (filter === "done" || filter === "cancelled" ? y.starts_at.localeCompare(x.starts_at) : x.starts_at.localeCompare(y.starts_at)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointments.rows, customers.rows, staff.rows, filter, q, todayKey]);
+  }, [appointments.rows, appointmentStaff.rows, customers.rows, staff.rows, filter, q, todayKey]);
 
   async function act(p: Promise<{ error: string | null }>, ok: string) { const r = await p; notify(r.error ?? ok); }
 
@@ -75,7 +81,7 @@ function AppointmentsTab() {
             <li key={a.id} className="flex flex-col gap-3 p-5 md:flex-row md:items-center md:justify-between">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{a.service_name}</span><Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></div>
-                <div className="mt-1 text-xs text-slate-500">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min · {cust(a.customer_id)} · {who(a.staff_id)} · {money(a.price)}</div>
+                <div className="mt-1 text-xs text-slate-500">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min · {cust(a.customer_id)} · {who(a)} · {money(a.price)}</div>
                 {a.notes && <div className="mt-1 text-xs text-slate-400">{a.notes}</div>}
               </div>
               <div className="flex shrink-0 flex-wrap items-center gap-1">
@@ -99,15 +105,23 @@ function AppointmentsTab() {
 }
 
 function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appointment | null; defaultStart?: string; onClose: () => void; onSaved: (m: string) => void }) {
-  const { appointments, appointmentsApi, customers, staff, products } = useWorkspace();
+  const { appointments, appointmentsApi, appointmentStaff, customers, staff, products } = useWorkspace();
   const services = products.rows.filter((p) => p.is_active && !p.is_dish && p.item_type === "service");
   const start = new Date(Date.now() + 3600000); start.setMinutes(0, 0, 0);
   const initMin = appt?.duration_minutes ?? 60;
   const [f, setF] = useState({
-    customer_id: appt?.customer_id ?? "", staff_id: appt?.staff_id ?? "", product_id: appt?.product_id ?? "", service_name: appt?.service_name ?? "",
+    customer_id: appt?.customer_id ?? "", product_id: appt?.product_id ?? "", service_name: appt?.service_name ?? "",
     price: appt ? String(appt.price) : "", starts: toLocalInput(appt?.starts_at ?? defaultStart ?? start.toISOString()), notes: appt?.notes ?? "",
     duration: initMin % 60 === 0 ? String(initMin / 60) : String(initMin), durUnit: (initMin % 60 === 0 ? "hr" : "min") as "min" | "hr",
   });
+  const [staffIds, setStaffIds] = useState<string[]>(appt ? staffIdsOf(appt, appointmentStaff.rows) : []);
+  const [shares, setShares] = useState<Record<string, string>>(() => {
+    const ids = appt ? staffIdsOf(appt, appointmentStaff.rows) : [];
+    return Object.fromEntries(ids.map((id) => [id, String(Number(appointmentStaff.rows.find((l) => l.appointment_id === appt?.id && l.staff_id === id)?.share_percent ?? 0))]));
+  });
+  const splitEqually = (ids: string[]) => { const eq = equalShares(ids.length); setShares(Object.fromEntries(ids.map((id, k) => [id, String(eq[k])]))); };
+  const toggleStaff = (id: string) => setStaffIds((l) => { const next = l.includes(id) ? l.filter((x) => x !== id) : [...l, id]; splitEqually(next); return next; });
+  const shareTotal = Math.round(staffIds.reduce((t, id) => t + (Number(shares[id]) || 0), 0) * 100) / 100;
   const [priceTouched, setPriceTouched] = useState(!!appt);
   const [error, setError] = useState("");
   const set = (k: keyof typeof f, v: string) => setF((s) => ({ ...s, [k]: v }));
@@ -133,14 +147,18 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
   const mins = minutesOf(f.duration, f.durUnit);
   const hourlySvc = f.product_id && isHourly(rate(f.product_id)?.unit) ? rate(f.product_id) : null;
   const iso = f.starts ? fromLocalInput(f.starts) : "";
-  const clash = iso && mins > 0 ? findClash(appointments.rows, f.staff_id || null, iso, mins, appt?.id) : null;
+  const clash = iso && mins > 0 ? findClash(appointments.rows, appointmentStaff.rows, staffIds, iso, mins, appt?.id) : null;
   async function save() {
     if (!f.service_name.trim() && !f.product_id) return setError("Choose or type the service.");
     if (!f.starts) return setError("Choose a date and time.");
     if (!(mins > 0) || mins > 1440) return setError("Duration must be between 1 minute and 24 hours.");
     const price = f.price.trim() === "" ? null : Number(f.price);
     if (price != null && (!Number.isFinite(price) || price < 0)) return setError("Price cannot be negative.");
-    const r = await appointmentsApi.save({ id: appt?.id, customer_id: f.customer_id || null, staff_id: f.staff_id || null, product_id: f.product_id || null, service_name: f.service_name, price, starts_at: iso, duration_minutes: Math.round(mins), notes: f.notes });
+    if (staffIds.length > 1) {
+      if (staffIds.some((id) => !(Number(shares[id]) > 0))) return setError("Each employee's share must be more than 0%.");
+      if (shareTotal !== 100) return setError(`The shares add up to ${shareTotal}%. They must add up to exactly 100%.`);
+    }
+    const r = await appointmentsApi.save({ id: appt?.id, customer_id: f.customer_id || null, staff_ids: staffIds, shares: staffIds.length > 1 ? staffIds.map((id) => Math.round(Number(shares[id]) * 100) / 100) : undefined, product_id: f.product_id || null, service_name: f.service_name, price, starts_at: iso, duration_minutes: Math.round(mins), notes: f.notes });
     if (r.error) return setError(r.error);
     onSaved(appt ? "Appointment updated." : "Appointment booked.");
   }
@@ -151,7 +169,6 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
         <FormRow label="Service *"><input className="field" value={f.service_name} onChange={(e) => set("service_name", e.target.value)} placeholder="e.g. Consultation" /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Customer"><select className="field" value={f.customer_id} onChange={(e) => set("customer_id", e.target.value)}><option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
-          <FormRow label="Employee"><select className="field" value={f.staff_id} onChange={(e) => set("staff_id", e.target.value)}><option value="">Unassigned</option>{staff.rows.filter((s) => s.active || s.id === f.staff_id).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
           <FormRow label="Date and time *"><input className="field" type="datetime-local" value={f.starts} onChange={(e) => set("starts", e.target.value)} /></FormRow>
           <FormRow label="Duration">
             <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Duration" value={f.duration} onChange={(e) => changeDuration(e.target.value, f.durUnit)} />
@@ -160,7 +177,37 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
           <FormRow label="Price (PHP)" hint={hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). You can still change it.` : "Leave empty to use the catalog price."}>
             <input className="field" inputMode="decimal" value={f.price} onChange={(e) => { setPriceTouched(true); set("price", e.target.value); }} /></FormRow>
         </div>
-        {clash && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">This staff member already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
+        <fieldset>
+          <legend className="text-sm font-semibold">Employees</legend>
+          {staff.rows.filter((s) => s.active || staffIds.includes(s.id)).length === 0 ? <p className="mt-2 text-xs text-slate-400">Add your people in the Employees tab first.</p> : (
+            <div className="mt-2 flex flex-wrap gap-2">
+              {staff.rows.filter((s) => s.active || staffIds.includes(s.id)).map((s) => {
+                const on = staffIds.includes(s.id);
+                return <label key={s.id} className={`flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${on ? "border-blue-500 bg-blue-50 font-semibold text-blue-700" : "border-slate-200 text-slate-600 hover:bg-slate-50"}`}>
+                  <input type="checkbox" className="accent-blue-600" checked={on} onChange={() => toggleStaff(s.id)} />{s.name}</label>;
+              })}
+            </div>
+          )}
+          <p className="mt-1 text-xs text-slate-400">Tick everyone who works on this. Assigned employees can write evaluations for this appointment.</p>
+          {staffIds.length > 1 && (
+            <div className="mt-3 rounded-xl border border-slate-200 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-bold uppercase tracking-wide text-slate-500">Share of the sale and commission</span>
+                <button type="button" className="text-xs font-semibold text-blue-700 hover:underline" onClick={() => splitEqually(staffIds)}>Split equally</button>
+              </div>
+              <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                {staffIds.map((id) => (
+                  <label key={id} className="flex items-center gap-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate">{staff.rows.find((s) => s.id === id)?.name}</span>
+                    <input className="field w-24 py-2 text-right" inputMode="decimal" aria-label={`Share for ${staff.rows.find((s) => s.id === id)?.name}`} value={shares[id] ?? ""} onChange={(e) => setShares((m) => ({ ...m, [id]: e.target.value }))} /><span className="text-slate-500">%</span>
+                  </label>
+                ))}
+              </div>
+              <p className={`mt-2 text-xs font-semibold ${shareTotal === 100 ? "text-emerald-700" : "text-rose-600"}`}>Total {shareTotal}%{shareTotal === 100 ? "" : " (must be 100%)"}</p>
+            </div>
+          )}
+        </fieldset>
+        {clash && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">An assigned employee already has &ldquo;{clash.service_name}&rdquo; at {timeLabel(clash.starts_at)}. You can still save.</p>}
         <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
       </Form>
     </Modal>
@@ -199,11 +246,11 @@ function FinishForm({ appt, onClose, onDone }: { appt: Appointment; onClose: () 
 
 /* ---------------------------------------------------------------- Staff performance */
 function PerformanceTab() {
-  const { sales, staff } = useWorkspace();
+  const { sales, staff, saleStaff } = useWorkspace();
   const now = new Date();
   const [from, setFrom] = useState(localDate(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [to, setTo] = useState(localDate(now));
-  const rows = useMemo(() => staffPerformance(sales.rows, staff.rows, from, to), [sales.rows, staff.rows, from, to]);
+  const rows = useMemo(() => staffPerformance(sales.rows, staff.rows, from, to, saleStaff.rows), [sales.rows, staff.rows, from, to, saleStaff.rows]);
   const total = rows.reduce((t, r) => t + r.revenue, 0);
   return (
     <section className="card overflow-hidden">
@@ -233,29 +280,30 @@ function PerformanceTab() {
 }
 
 /* ---------------------------------------------------------------- Calendar (week view) */
-const ROW = 48; // px per hour
+const ROW = 60; // px per hour
 const startOfWeek = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }; // Monday
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const BLOCK: Record<string, string> = { booked: "border-blue-300 bg-blue-50 text-blue-800", in_progress: "border-amber-300 bg-amber-50 text-amber-800", done: "border-emerald-300 bg-emerald-50 text-emerald-800", cancelled: "" };
+const BLOCK: Record<string, string> = { booked: "border-l-4 border-blue-600 bg-blue-100 text-blue-900 hover:bg-blue-200", in_progress: "border-l-4 border-amber-500 bg-amber-100 text-amber-900 hover:bg-amber-200", done: "border-l-4 border-emerald-600 bg-emerald-100 text-emerald-900", cancelled: "" };
 
 function CalendarTab() {
-  const { appointments, staff, customers, notify } = useWorkspace();
+  const { appointments, appointmentStaff, staff, customers, notify } = useWorkspace();
   const [week, setWeek] = useState(startOfWeek(new Date()));
   const [emp, setEmp] = useState("all");
   const [editing, setEditing] = useState<Appointment | "new" | null>(null);
   const [slot, setSlot] = useState<string | undefined>();
+  const [hover, setHover] = useState<{ day: number; mins: number } | null>(null);
   const days = Array.from({ length: 7 }, (_, i) => addDays(week, i));
   const keys = days.map((d) => localDate(d));
   const todayKey = localDate(new Date());
-  const inWeek = useMemo(() => appointments.rows.filter((a) => a.status !== "cancelled" && keys.includes(localDate(a.starts_at)) && (emp === "all" || (emp === "none" ? !a.staff_id : a.staff_id === emp))),
+  const inWeek = useMemo(() => appointments.rows.filter((a) => a.status !== "cancelled" && keys.includes(localDate(a.starts_at)) && (emp === "all" || (emp === "none" ? staffIdsOf(a, appointmentStaff.rows).length === 0 : staffIdsOf(a, appointmentStaff.rows).includes(emp)))),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appointments.rows, week, emp]);
+    [appointments.rows, appointmentStaff.rows, week, emp]);
   const minuteOf = (iso: string) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
   const lo = Math.max(0, Math.min(8, ...inWeek.map((a) => Math.floor(minuteOf(a.starts_at) / 60))));
   const hi = Math.min(24, Math.max(18, ...inWeek.map((a) => Math.ceil((minuteOf(a.starts_at) + a.duration_minutes) / 60))));
   const hours = Array.from({ length: hi - lo }, (_, i) => lo + i);
   const nameOf = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "Walk-in";
-  const staffOf = (id: string | null) => staff.rows.find((s) => s.id === id)?.name ?? "Unassigned";
+  const staffOf = (a: Appointment) => { const n = staffIdsOf(a, appointmentStaff.rows).map((id) => staff.rows.find((s) => s.id === id)?.name).filter(Boolean); return n.length ? n.join(", ") : "Unassigned"; };
   const label = `${week.toLocaleDateString("en-PH", { month: "short", day: "numeric" })} – ${addDays(week, 6).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" })}`;
 
   /** Side-by-side lanes for overlapping appointments within a day. */
@@ -264,8 +312,10 @@ function CalendarTab() {
     for (const a of sorted) { const st = minuteOf(a.starts_at); let i = ends.findIndex((e) => e <= st); if (i < 0) { i = ends.length; ends.push(0); } ends[i] = st + a.duration_minutes; out.set(a.id, i); }
     return { out, count: Math.max(1, ends.length) };
   }
+  const slotMins = (e: React.MouseEvent<HTMLDivElement>) => lo * 60 + Math.floor(((e.clientY - e.currentTarget.getBoundingClientRect().top) / ROW) * 2) * 30;
+  const clock = (mins: number) => new Date(2000, 0, 1, Math.floor(mins / 60), mins % 60).toLocaleTimeString("en-PH", { hour: "numeric", minute: "2-digit" });
   function newAt(day: Date, e: React.MouseEvent<HTMLDivElement>) {
-    const y = e.clientY - e.currentTarget.getBoundingClientRect().top, mins = lo * 60 + Math.floor((y / ROW) * 2) * 30;
+    const mins = slotMins(e);
     const d = new Date(day.getFullYear(), day.getMonth(), day.getDate(), Math.floor(mins / 60), mins % 60);
     setSlot(d.toISOString()); setEditing("new");
   }
@@ -286,27 +336,34 @@ function CalendarTab() {
           <button className="btn btn-primary" onClick={() => { setSlot(undefined); setEditing("new"); }}><Plus size={15} /> New</button>
         </div>
       </div>
-      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click an empty time to book it. Click an appointment to edit it. Blue = booked, amber = in progress, green = done.</p>
+      <p className="border-b border-slate-100 bg-slate-50 px-4 py-2 text-xs text-slate-500">Click any empty time to book it, or click an appointment to edit it.</p>
+      <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 px-4 py-2 text-xs text-slate-600">
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-blue-600 bg-blue-100" /> Booked</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-amber-500 bg-amber-100" /> In progress</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-emerald-600 bg-emerald-100" /> Done</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-dashed border-slate-400 bg-white" /> Free time (click to book)</span>
+      </div>
       <div className="overflow-x-auto">
         <div className="min-w-[760px]">
-          <div className="grid grid-cols-[56px_repeat(7,1fr)] border-b border-slate-100 text-center text-xs font-bold text-slate-500">
-            <div />{days.map((d, i) => <div key={i} className={`py-2 ${keys[i] === todayKey ? "text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
+          <div className="grid grid-cols-[64px_repeat(7,1fr)] border-b-2 border-slate-300 bg-slate-50 text-center text-xs font-bold text-slate-600">
+            <div />{days.map((d, i) => <div key={i} className={`border-l border-slate-300 py-2.5 ${keys[i] === todayKey ? "bg-blue-50 text-blue-700" : ""}`}>{d.toLocaleDateString("en-PH", { weekday: "short" })} <span className={keys[i] === todayKey ? "rounded-full bg-blue-600 px-1.5 py-0.5 text-white" : ""}>{d.getDate()}</span></div>)}
           </div>
-          <div className="grid grid-cols-[56px_repeat(7,1fr)]">
-            <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="pr-2 pt-0.5 text-right text-[11px] text-slate-400">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</div>)}</div>
+          <div className="grid grid-cols-[64px_repeat(7,1fr)]">
+            <div>{hours.map((h) => <div key={h} style={{ height: ROW }} className="relative pr-2 text-right text-xs font-semibold text-slate-500"><span className="absolute -top-2 right-2 bg-white px-0.5">{new Date(2000, 0, 1, h).toLocaleTimeString("en-PH", { hour: "numeric" })}</span></div>)}</div>
             {days.map((d, i) => {
               const list = inWeek.filter((a) => localDate(a.starts_at) === keys[i]); const { out, count } = lanes(list);
               return (
-                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-100 ${keys[i] === todayKey ? "bg-blue-50/30" : ""}`} style={{ height: hours.length * ROW, backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW - 1}px, #e2e8f0 ${ROW - 1}px, #e2e8f0 ${ROW}px)` }} onClick={(e) => newAt(d, e)}>
+                <div key={i} role="gridcell" aria-label={`Free time on ${d.toDateString()}`} className={`relative cursor-pointer border-l border-slate-300 ${keys[i] === todayKey ? "bg-blue-50/50" : d.getDay() === 0 || d.getDay() === 6 ? "bg-slate-50" : "bg-white"}`} style={{ height: hours.length * ROW, backgroundImage: `linear-gradient(to bottom, #94a3b8 0, #94a3b8 1px, transparent 1px), repeating-linear-gradient(to bottom, transparent 0, transparent ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2 - 1}px, #e2e8f0 ${ROW / 2}px)`, backgroundSize: `100% ${ROW}px, 100% ${ROW}px` }} onClick={(e) => newAt(d, e)} onMouseMove={(e) => setHover({ day: i, mins: slotMins(e) })} onMouseLeave={() => setHover(null)}>
+                  {hover?.day === i && <div aria-hidden className="pointer-events-none absolute inset-x-0.5 z-0 flex items-center rounded border border-dashed border-blue-400 bg-blue-50/80 px-1.5 text-[11px] font-semibold text-blue-700" style={{ top: ((hover.mins - lo * 60) / 60) * ROW, height: ROW / 2 }}>+ {clock(hover.mins)}</div>}
                   {list.map((a) => {
-                    const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW, height = Math.max(24, (a.duration_minutes / 60) * ROW - 2), lane = out.get(a.id) ?? 0;
+                    const top = ((minuteOf(a.starts_at) - lo * 60) / 60) * ROW + 1, height = Math.max(26, (a.duration_minutes / 60) * ROW - 3), lane = out.get(a.id) ?? 0;
                     const editable = a.status === "booked" || a.status === "in_progress";
                     return (
-                      <button key={a.id} type="button" title={`${a.service_name} · ${nameOf(a.customer_id)} · ${staffOf(a.staff_id)} · ${timeLabel(a.starts_at)} (${a.duration_minutes} min)`}
+                      <button key={a.id} type="button" title={`${a.service_name} · ${nameOf(a.customer_id)} · ${staffOf(a)} · ${timeLabel(a.starts_at)} (${a.duration_minutes} min)`}
                         onClick={(e) => { e.stopPropagation(); if (editable) { setSlot(undefined); setEditing(a); } else notify("This appointment is done. Open Appointments → Done to review it."); }}
-                        className={`absolute overflow-hidden rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight shadow-sm ${BLOCK[a.status]}`}
+                        className={`absolute z-10 overflow-hidden rounded-md px-2 py-1 text-left text-xs leading-tight shadow ${BLOCK[a.status]}`}
                         style={{ top, height, left: `calc(${(lane / count) * 100}% + 2px)`, width: `calc(${100 / count}% - 4px)` }}>
-                        <div className="truncate font-bold">{a.service_name}</div><div className="truncate">{timeLabel(a.starts_at)} · {nameOf(a.customer_id)}</div>{height > 48 && <div className="truncate opacity-75">{staffOf(a.staff_id)}</div>}
+                        <div className="truncate font-bold">{a.service_name}</div><div className="truncate">{timeLabel(a.starts_at)} · {nameOf(a.customer_id)}</div>{height > 48 && <div className="truncate opacity-75">{staffOf(a)}</div>}
                       </button>
                     );
                   })}

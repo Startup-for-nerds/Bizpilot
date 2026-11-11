@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { LoadingState } from "./ui";
@@ -36,7 +36,7 @@ export function FullScreenError({ message, onRetry, onSignOut }: { message: stri
   );
 }
 
-export function AuthScreen() {
+export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
   const { signIn, signUp } = useWorkspace();
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [email, setEmail] = useState("");
@@ -58,6 +58,7 @@ export function AuthScreen() {
     <main className="flex min-h-screen items-center justify-center p-5">
       <form onSubmit={submit} className="card w-full max-w-md p-8">
         <Logo title="BizPilot" subtitle="Business clarity starts here." />
+        {notice}
         <h2 className="text-xl font-bold">{mode === "login" ? "Welcome back" : "Create your account"}</h2>
         <p className="mb-5 mt-1 text-sm text-slate-500">Sign in to access your business workspace.</p>
         <div className="space-y-3">
@@ -108,6 +109,7 @@ export function BusinessSetup() {
           </label>
           <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? "Creating..." : "Create workspace"}</button>
           {message && <p className="text-sm text-rose-600">{message}</p>}
+          <p className="text-center text-xs text-slate-400">Joining someone else&rsquo;s business? Open the invite link they sent you instead of creating a workspace.</p>
           <button type="button" className="w-full text-center text-xs text-slate-400 hover:text-slate-600" onClick={signOut}>Sign out</button>
         </div>
       </form>

@@ -1,6 +1,6 @@
 # BizPilot — Progress Report
 
-_As of 11 Nov 2026 (updated after Build B and security foundation part 1). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
+_As of 11 Nov 2026 (updated after security foundation part 1, Phase 0.5 step 5 (Projects), Build C (evaluations) and Build D1 (PINs, invites, split credit)). Detailed status of every item lives in `PROJECT_ROADMAP.md`._
 
 ## Summary
 BizPilot is a multi-tenant web app for small businesses in Davao City (Next.js, TypeScript, Tailwind, Supabase with row-level security). Phases 0 to 0.4 are built, and Phase 0.5 (industry modules) has Retail inventory, Supplier purchases, Restaurant menu/recipes with ingredient stock, and Service providers done. **Migrations 001–016 run on your live Supabase project in Singapore and the test checklist passed** (11 Nov 2026).
@@ -39,13 +39,16 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 1, Retail inventory (migration 012):** track stock per product, stock in, damaged/lost and stock-count adjustments, automatic deduction when you sell, low and out-of-stock warnings, stock value, stock history, suppliers
 - **Step 2, Supplier purchases (migration 013):** record stock bought from suppliers, pay now or later, "You owe suppliers", average cost updates, supplier payments appear as money out in Cash flow (purchases are not expenses)
 - **Step 3a, Restaurants: menu and recipes (migration 014):** dishes built from ingredients, cost per serving that follows ingredient costs, food cost % rating, Overview tiles
+- **Step 5, Agencies & professional services (migration 020):** optional Projects module: projects with client, status, dates and budget; bill the client (records a linked sale); project expenses; profit per project and per client; Overview tiles. Calendar cells made clearer
+- **Build D1 (migration 022):** 6-digit PIN on evaluation links (5 wrong tries lock it); evaluation access log for owner/admin that nobody can alter; Team & invites in Settings (invite links with role, optional employee link and email lock; remove members); revenue and commission split between employees (equal by default, editable); Settings in collapsible sections
+- **Build C (migration 021):** several employees per appointment (first is the lead who gets the sale credit and commission); confidential evaluations (short note plus a PDF/Word/photo) that only the author, the employees assigned to that appointment (linked to their own login) and the owner/admins can open; the client or guardian receives a private link that expires and can be switched off
 - **Build B (migration 018):** calendar week view for appointments, staff commissions (employee rate with optional per-service rates; earned follows payments received), and a full customer history page
 - **Build A (migration 017):** Employees tab for every industry (status Active/On leave/Resigned/Terminated, private details for managers only), unit dropdowns with "Other…", hourly-priced services (rate × duration) with minutes/hours duration, clearer "Date from / Date to" filters
 - **Step 4, Service providers (migration 016):** optional Services module with a staff list, appointments/jobs (book, start, mark done to record the sale, cancel), staff chosen on sales, and a Staff performance report. Overview shows appointments today, top staff and next appointments
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-001 to 016 are applied to your live Singapore project. 017 and 018 (Employees, commissions) come with Build A/B. **New: 019** (audit log) — run it after 018 when testing the security branch. All are in `supabase/migrations/`, run in the Supabase SQL Editor, and safe to re-run.
+001 to 019 are applied to your live Singapore project (019 = audit log). New on this branch: **020** projects, **021** several employees per appointment and confidential evaluations, **022** PINs on client links, access log, invites and split credit. 020 was first run on the live project under its old name `019_projects.sql`; run `020_projects.sql` once more (it is safe to re-run and changes no data) so deleting a project is also recorded in the audit log. Run 021 and 022 if they are not applied yet, in order. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
 ## Not done yet
 | Item | Status |
@@ -53,13 +56,14 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Security foundation part 2: pagination for long lists | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
-| Phase 0.5 step 5: Agencies and professional services (projects, client billing, profitability) | Next on the roadmap |
+| Reminders and online booking (need email/SMS and a public booking page) | Last in your agreed order |
 | Historical data import (Excel/CSV), planned after Phase 0.5 | Documented only (`docs/HISTORICAL_DATA_MIGRATION.md`) |
 | Scheduled email delivery set-up (Resend) | Built, paused by you |
 | Phases 0.6 to 1.1 | Not started |
 | Scalability work (business switcher, load tests) | Deferred by you |
 
 ## Known limitations
+- **Open security issue (fix before real client evaluations are shared):** after a client enters the correct PIN, the evaluation's file can be read for 10 minutes by anyone who lists the private `evaluations` storage bucket (any signed-in user, or anyone with the public app key), not only by that client. The note and title are not affected; only the file is. Proper fix: hand out the file through an Edge Function that checks the link and returns a short-lived download address, and remove the 10-minute rule from the storage policy.
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
 - "Overdue" counts from the sale date because payment terms do not exist yet.
 - Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.
@@ -74,7 +78,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - Supabase-first backend; new Supabase project in Singapore; security and speed foundation before more features (agreed 10–11 Nov 2026).
 
 ## Your next steps
-1. In GitHub Desktop, fetch and switch to the `security-foundation` branch (it now includes Build A and Build B from `kirk-test`), run `npm install`, then `npm run dev`.
-2. Run any migrations you have not yet applied, in order (017, 018, then 019).
-3. Work through `docs/TEST_CHECKLIST.md` sections 15–16 (Build A/B) and **17** (security; you will be signed out once, sign in again).
-4. Tell me the result. If it passes, merge the branch. Next: security foundation part 2 (pagination), then step 5 (agencies), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+1. In GitHub Desktop, fetch and switch to the `merge-projects` branch (it is `working` plus everything new on `kirk-test`), run `npm install`, then `npm run dev`.
+2. In the Supabase SQL Editor run, in order: `020_projects.sql` (again, even though it was applied as `019_projects.sql`), then `021_multi_employee_evaluations.sql` and `022_pins_access_log_invites_split.sql` if they are not applied yet.
+3. Work through `docs/TEST_CHECKLIST.md` sections **18–20** (Projects, evaluations, PINs/invites/split) and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors.
+4. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.

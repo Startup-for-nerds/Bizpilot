@@ -4,12 +4,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { calcSale, statusFor, type DraftLine } from "./sales-calc";
 import { normUnit, unitFactor } from "./units";
 import { hourlyPrice, isHourly } from "./unit-options";
+import { creditsOf, equalShares } from "./services";
 import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
-import {
-  DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_RECIPE_LINES, DEMO_SALES, DEMO_SUPPLIERS, DEMO_STAFF, DEMO_APPOINTMENTS, DEMO_EMPLOYEE_DETAILS,
+import { DEMO_APPOINTMENT_STAFF,
+  DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_RECIPE_LINES, DEMO_SALES, DEMO_SUPPLIERS, DEMO_STAFF, DEMO_APPOINTMENTS, DEMO_EMPLOYEE_DETAILS, DEMO_PROJECTS,
 } from "./demo-data";
 import { extFor, prepareForUpload } from "./receipts";
 import { demoSummary, type DashboardSummary } from "./dashboard";
@@ -18,16 +19,16 @@ import { demoReceivables, type Receivables } from "./receivables";
 import { dayKey } from "./format";
 import { demoReportSummary, type Frequency, type NotificationPrefs, type ReportRun, type ReportSchedule, type Section } from "./schedules";
 import { demoCashFlow, type CashFlowData, demoExpenseReport, demoSalesReport, type ExpenseReportData, type ExpenseReportFilter, type SalesReportData, type SalesReportFilter } from "./reports";
-import type { ServiceCommission, EmployeeDetail, Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
+import type { AccessLogEntry, BusinessInvite, SaleStaff, TeamMember, AppointmentStaff, Evaluation, EvaluationShare, Project, ServiceCommission, EmployeeDetail, Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
 
 type Status = "loading" | "signed_out" | "needs_business" | "ready" | "error";
 
 export type NewSaleInput = {
   customer_id: string | null; sale_date: string; payment_method: string; amount_paid: number;
-  discount: number; notes: string; lines: DraftLine[]; staff_id?: string | null;
+  discount: number; notes: string; lines: DraftLine[]; staff_id?: string | null; project_id?: string | null;
 };
 export type AppointmentInput = {
-  id?: string; customer_id: string | null; staff_id: string | null; product_id: string | null; service_name: string; price: number | null;
+  id?: string; customer_id: string | null; staff_ids: string[]; shares?: number[]; product_id: string | null; service_name: string; price: number | null;
   starts_at: string; duration_minutes: number; notes: string;
 };
 export type StockInput = { product_id: string; type: "stock_in" | "damaged" | "adjustment"; quantity: number; unit_cost?: number | null; supplier_id?: string | null; note?: string; date?: string };
@@ -117,10 +118,45 @@ type Workspace = {
   staff: TableState<StaffMember>;
   /** Private employee details; empty for people who are not owner/admin/manager. */
   employeeDetails: TableState<EmployeeDetail>;
+  /** Phase 0.5 step 5: projects. Billing a project records a sale linked to it. */
+  projects: TableState<Project>;
+  projectsApi: {
+    bill: (projectId: string, input: { description: string; amount: number; sale_date: string; amount_paid: number; payment_method: string }) => Promise<Result>;
+    setSaleProject: (saleId: string, projectId: string | null) => Promise<Result>;
+  };
   /** Per-service commission rates (managers only) and the commission report for a date range (managers only). */
   serviceCommissions: TableState<ServiceCommission>;
   commissions: (from: string, to: string) => Promise<{ error: string | null; data?: CommissionRow[] }>;
   appointments: TableState<Appointment>;
+  /** Who is on each appointment (several employees can share one). The first one is the lead whose sale credit/commission applies. */
+  appointmentStaff: TableState<AppointmentStaff>;
+  /** Confidential evaluations. The database returns only the ones the signed-in person may open. */
+  evaluations: TableState<Evaluation>;
+  evaluationShares: TableState<EvaluationShare>;
+  evaluationsApi: {
+    create: (input: { customer_id: string; appointment_id: string | null; title: string; evaluation_date: string; summary: string }, file: File | null) => Promise<Result>;
+    update: (id: string, input: { title: string; evaluation_date: string; summary: string }) => Promise<Result>;
+    remove: (ev: Evaluation) => Promise<Result>;
+    fileUrl: (ev: Evaluation) => Promise<string | null>;
+    share: (evaluationId: string, label: string, days: number) => Promise<Result & { url?: string; pin?: string; expires_at?: string }>;
+    revoke: (shareId: string) => Promise<Result>;
+  };
+  /** Build D1: how each sale's credit is shared between employees. */
+  saleStaff: TableState<SaleStaff>;
+  /** Owner/admin: the evaluation access log (newest first). */
+  loadAccessLog: (limit?: number) => Promise<Result & { data?: AccessLogEntry[] }>;
+  /** Owner/admin: people who can log in, and invites. */
+  team: {
+    members: TeamMember[]; invites: BusinessInvite[]; loading: boolean; reload: () => Promise<void>;
+    invite: (input: { role: "admin" | "manager" | "staff"; staff_id: string | null; email: string; label: string; days: number }) => Promise<Result & { url?: string; expires_at?: string }>;
+    revokeInvite: (id: string) => Promise<Result>;
+    removeMember: (userId: string) => Promise<Result>;
+  };
+  /** Join a business with an invite link (the person must be signed in). */
+  acceptInvite: (token: string) => Promise<Result>;
+  /** Which employee record is linked to which BizPilot login (owner/admin only). */
+  employeeLogins: Record<string, string>;
+  linkEmployeeLogin: (staffId: string, email: string) => Promise<Result>;
   appointmentsApi: {
     save: (input: AppointmentInput) => Promise<Result>;
     setStatus: (id: string, status: Exclude<AppointmentStatus, "done">) => Promise<Result>;
@@ -230,8 +266,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
   const staff = useBusinessTable<StaffMember>("staff_members", { ...scope, seed: DEMO_STAFF, orderBy: "name", ascending: true });
   const employeeDetails = useBusinessTable<EmployeeDetail>("employee_details", { ...scope, seed: DEMO_EMPLOYEE_DETAILS });
+  const projects = useBusinessTable<Project>("projects", { ...scope, seed: DEMO_PROJECTS, orderBy: "created_at" });
   const serviceCommissions = useBusinessTable<ServiceCommission>("service_commissions", { ...scope, seed: [] });
   const appointments = useBusinessTable<Appointment>("appointments", { ...scope, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
+  const appointmentStaff = useBusinessTable<AppointmentStaff>("appointment_staff", { ...scope, seed: DEMO_APPOINTMENT_STAFF });
+  const saleStaff = useBusinessTable<SaleStaff>("sale_staff", { ...scope, seed: [] });
+  const evaluations = useBusinessTable<Evaluation>("evaluations", { ...scope, seed: [], orderBy: "evaluation_date" });
+  const evaluationShares = useBusinessTable<EvaluationShare>("evaluation_shares", { ...scope, seed: [], columns: "id,business_id,evaluation_id,label,expires_at,revoked_at,locked_at,failed_attempts,opened_count,last_opened_at,created_by,created_at" });
   const purchases = useBusinessTable<Purchase>("purchases", { ...scope, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
 
@@ -239,6 +280,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const demoDetails = useRef(new Map<string, SaleDetail>());
   const missingMigration = "Run supabase/migrations/003_sales_line_items.sql in Supabase (see README).";
   const missingServices = "Run supabase/migrations/016_services_staff_appointments.sql in Supabase (see README).";
+  const missingD1 = "Run supabase/migrations/022_pins_access_log_invites_split.sql in Supabase (see README).";
+  const missingEvaluations = "Run supabase/migrations/021_multi_employee_evaluations.sql in Supabase (see README).";
+  const missingProjects = "Run supabase/migrations/020_projects.sql in Supabase (see README).";
 
   const salesApi: Workspace["salesApi"] = {
     async create(input) {
@@ -275,7 +319,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const created = await sales.create({
           id, description, amount: t.total, subtotal: t.subtotal, discount_amount: input.discount, amount_paid: input.amount_paid,
           payment_status: statusFor(t.total, input.amount_paid), customer_id: input.customer_id, sale_date: input.sale_date,
-          payment_method: input.payment_method, notes: input.notes || null, staff_id: input.staff_id ?? null,
+          payment_method: input.payment_method, notes: input.notes || null, staff_id: input.staff_id ?? null, project_id: input.project_id ?? null,
         });
         return { error: created.error, id };
       }
@@ -290,6 +334,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       if (input.staff_id && newId) { // the sale is saved; naming the staff member is a second small step
         const st = await supabase.rpc("set_sale_staff", { p_sale_id: newId, p_staff_id: input.staff_id });
         if (st.error) { await sales.reload(); return { error: `The sale was saved, but the staff member could not be added: ${st.error.code === "PGRST202" ? missingServices : st.error.message}`, id: newId }; }
+      }
+      if (input.project_id && newId) {
+        const pr = await supabase.rpc("set_sale_project", { p_sale_id: newId, p_project_id: input.project_id });
+        if (pr.error) { await sales.reload(); return { error: `The sale was saved, but it could not be linked to the project: ${pr.error.code === "PGRST202" ? missingProjects : pr.error.message}`, id: newId }; }
       }
       await sales.reload();
       if (business.modules?.inventory) await products.reload(); // stock was deducted in the database
@@ -493,11 +541,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null };
   };
 
+  const projectsApi: Workspace["projectsApi"] = {
+    async bill(projectId, i) {
+      const pr = projects.rows.find((x) => x.id === projectId);
+      if (!pr) return { error: "Project not found." };
+      if (pr.status === "cancelled") return { error: "This project is cancelled. Re-open it before billing." };
+      if (!(i.amount > 0)) return { error: "Enter the amount to bill (greater than zero)." };
+      if (i.amount_paid < 0 || i.amount_paid > i.amount) return { error: "Amount received must be between 0 and the amount billed." };
+      const desc = (i.description.trim() || "Project billing") + ` (${pr.name})`;
+      if (isDemo) {
+        const r = await salesApi.create({ customer_id: pr.customer_id, sale_date: i.sale_date, payment_method: i.payment_method, amount_paid: i.amount_paid, discount: 0, notes: "Project: " + pr.name, project_id: pr.id,
+          lines: [{ product_id: null, name: desc, quantity: 1, unit_price: i.amount, discount: 0 }] });
+        return { error: r.error };
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("bill_project", { p_project_id: projectId, p_description: i.description, p_amount: i.amount, p_sale_date: i.sale_date, p_amount_paid: i.amount_paid, p_method: i.payment_method });
+      if (err) return { error: err.code === "PGRST202" ? missingProjects : err.message };
+      await sales.reload();
+      return { error: null };
+    },
+    async setSaleProject(saleId, projectId) {
+      if (isDemo) return sales.update(saleId, { project_id: projectId });
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("set_sale_project", { p_sale_id: saleId, p_project_id: projectId });
+      if (err) return { error: err.code === "PGRST202" ? missingProjects : err.message };
+      await sales.reload();
+      return { error: null };
+    },
+  };
   const commissions: Workspace["commissions"] = async (from, to) => {
     if (isDemo) {
       const rate = (id: string) => Number(employeeDetails.rows.find((d) => d.staff_id === id)?.commission_rate ?? 0);
       const over = (pid: string) => { const c = serviceCommissions.rows.find((x) => x.product_id === pid); return c ? Number(c.commission_rate) : null; };
-      return { error: null, data: computeCommissions(sales.rows, (id) => demoDetails.current.get(id)?.items ?? [], rate, over, from, to) };
+      return { error: null, data: computeCommissions(sales.rows, (id) => demoDetails.current.get(id)?.items ?? [], rate, over, from, to, (s) => creditsOf(s, saleStaff.rows)) };
     }
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("staff_commissions", { p_business_id: business.id, p_from: from || null, p_to: to || null });
@@ -505,11 +581,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null, data: ((data as unknown as CommissionRow[]) ?? []).map((r) => ({ ...r, jobs: Number(r.jobs), revenue: Number(r.revenue), collected: Number(r.collected), commission: Number(r.commission), earned: Number(r.earned), pending: Number(r.pending) })) };
   };
   const setSaleStaff: Workspace["setSaleStaff"] = async (saleId, staffId) => {
-    if (isDemo) return sales.update(saleId, { staff_id: staffId });
+    if (isDemo) { for (const r of saleStaff.rows.filter((x) => x.sale_id === saleId)) await saleStaff.remove(r.id); return sales.update(saleId, { staff_id: staffId }); }
     if (!supabase) return { error: "Supabase is not configured." };
     const { error: err } = await supabase.rpc("set_sale_staff", { p_sale_id: saleId, p_staff_id: staffId });
     if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
-    await sales.reload();
+    await Promise.all([sales.reload(), saleStaff.reload()]);
     return { error: null };
   };
   const appointmentsApi: Workspace["appointmentsApi"] = {
@@ -517,19 +593,37 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const prod = i.product_id ? products.rows.find((p) => p.id === i.product_id) : null;
       const name = i.service_name.trim() || prod?.name || "";
       if (!name) return { error: "Enter the service." };
+      const ids = [...new Set(i.staff_ids)];
       if (isDemo) {
         const price = i.price ?? (prod ? (isHourly(prod.unit) ? hourlyPrice(Number(prod.selling_price), i.duration_minutes) : Number(prod.selling_price)) : 0);
-        const body = { customer_id: i.customer_id, staff_id: i.staff_id, product_id: i.product_id, service_name: name, price, starts_at: i.starts_at, duration_minutes: i.duration_minutes, notes: i.notes.trim() || null };
-        if (i.id) { const cur = appointments.rows.find((a) => a.id === i.id); if (cur && (cur.status === "done" || cur.status === "cancelled")) return { error: "A completed or cancelled appointment cannot be edited." }; return appointments.update(i.id, body); }
-        return appointments.create({ ...body, status: "booked", sale_id: null });
+        const body = { customer_id: i.customer_id, staff_id: ids[0] ?? null, product_id: i.product_id, service_name: name, price, starts_at: i.starts_at, duration_minutes: i.duration_minutes, notes: i.notes.trim() || null };
+        let apptId = i.id ?? "";
+        if (i.id) {
+          const cur = appointments.rows.find((a) => a.id === i.id);
+          if (cur && (cur.status === "done" || cur.status === "cancelled")) return { error: "A completed or cancelled appointment cannot be edited." };
+          const r = await appointments.update(i.id, body); if (r.error) return r;
+        } else {
+          const r = await appointments.create({ ...body, status: "booked", sale_id: null }); if (r.error || !r.row) return { error: r.error ?? "Could not save." };
+          apptId = r.row.id;
+        }
+        const shares = i.shares && i.shares.length === ids.length ? i.shares : equalShares(ids.length);
+        if (ids.length && Math.round(shares.reduce((t, x) => t + x, 0) * 100) !== 10000) return { error: "The shares must add up to exactly 100%." };
+        if (shares.some((x) => !(x > 0))) return { error: "Each share must be more than 0%." };
+        for (const l of appointmentStaff.rows.filter((x) => x.appointment_id === apptId && !ids.includes(x.staff_id))) await appointmentStaff.remove(l.id);
+        for (const [k, sid] of ids.entries()) {
+          const cur = appointmentStaff.rows.find((x) => x.appointment_id === apptId && x.staff_id === sid);
+          if (cur) await appointmentStaff.update(cur.id, { share_percent: shares[k] }); else await appointmentStaff.create({ appointment_id: apptId, staff_id: sid, share_percent: shares[k] });
+        }
+        return { error: null };
       }
       if (!supabase || !business) return { error: "No active business workspace." };
       const { error: err } = await supabase.rpc("save_appointment", {
-        p_business_id: business.id, p_id: i.id ?? null, p_customer_id: i.customer_id, p_staff_id: i.staff_id, p_product_id: i.product_id,
+        p_business_id: business.id, p_id: i.id ?? null, p_customer_id: i.customer_id, p_staff_ids: ids, p_product_id: i.product_id,
         p_service_name: name, p_price: i.price, p_starts_at: i.starts_at, p_duration: i.duration_minutes, p_notes: i.notes,
+        p_shares: i.shares && i.shares.length === ids.length && ids.length > 1 ? i.shares : null,
       });
-      if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
-      await appointments.reload();
+      if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+      await Promise.all([appointments.reload(), appointmentStaff.reload()]);
       return { error: null };
     },
     async setStatus(id, status) {
@@ -557,27 +651,202 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const r = await salesApi.create({ customer_id: a.customer_id, sale_date: i.sale_date, payment_method: i.payment_method, amount_paid: i.amount_paid, discount: 0, notes: "Appointment: " + a.service_name, staff_id: a.staff_id,
           lines: [{ product_id: a.product_id, name: a.service_name, quantity: 1, unit_price: i.price, discount: 0 }] });
         if (r.error) return { error: r.error };
+        for (const l of appointmentStaff.rows.filter((x) => x.appointment_id === id)) if (r.id) await saleStaff.create({ sale_id: r.id, staff_id: l.staff_id, share_percent: l.share_percent });
         return appointments.update(id, { status: "done", price: i.price, sale_id: r.id ?? null });
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("complete_appointment", { p_appointment_id: id, p_amount_paid: i.amount_paid, p_payment_method: i.payment_method, p_sale_date: i.sale_date, p_price: i.price });
       if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
-      await Promise.all([appointments.reload(), sales.reload()]);
+      await Promise.all([appointments.reload(), sales.reload(), saleStaff.reload()]);
       return { error: null };
     },
     async remove(id) {
       if (isDemo) {
         const a = appointments.rows.find((x) => x.id === id);
         if (a && (a.status === "done" || a.status === "in_progress")) return { error: "Only booked or cancelled appointments can be deleted. Cancel it first." };
+        for (const l of appointmentStaff.rows.filter((x) => x.appointment_id === id)) await appointmentStaff.remove(l.id);
+        for (const e of evaluations.rows.filter((x) => x.appointment_id === id)) await evaluations.update(e.id, { appointment_id: null });
         return appointments.remove(id);
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const { error: err } = await supabase.rpc("delete_appointment", { p_appointment_id: id });
       if (err) return { error: err.code === "PGRST202" ? missingServices : err.message };
-      await appointments.reload();
+      await Promise.all([appointments.reload(), appointmentStaff.reload(), evaluations.reload()]);
       return { error: null };
     },
   };
+
+  // ---- Evaluations (confidential). Files go to the private "evaluations" bucket; the client gets an expiring link.
+  const EVAL_TYPES: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/heic": "heic", "image/heif": "heif", "application/pdf": "pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx" };
+  const demoEvalFiles = useRef(new Map<string, string>());
+  const demoLog = useRef<AccessLogEntry[]>([]);
+  const demoLogAdd = (evaluationId: string | null, action: string, detail: string | null = null, actor = "you (demo)") => {
+    const ev = evaluations.rows.find((e) => e.id === evaluationId);
+    demoLog.current.unshift({ id: crypto.randomUUID(), evaluation_id: evaluationId, evaluation_title: ev?.title ?? null, customer_id: ev?.customer_id ?? null, share_id: null, actor_label: actor, action, detail, ip: null, created_at: new Date().toISOString() });
+  };
+  const evaluationsApi: Workspace["evaluationsApi"] = {
+    async create(input, file) {
+      if (!input.title.trim()) return { error: "Enter a title for the evaluation." };
+      if (!file && !input.summary.trim()) return { error: "Add a short note, a file, or both." };
+      if (file) {
+        if (!EVAL_TYPES[file.type]) return { error: `"${file.name}" is not supported. Use a PDF, a Word (.docx) file or a photo.` };
+        if (file.size > 10 * 1024 * 1024) return { error: `"${file.name}" is larger than 10 MB.` };
+      }
+      const id = crypto.randomUUID();
+      const base = { customer_id: input.customer_id, appointment_id: input.appointment_id, title: input.title.trim(), evaluation_date: input.evaluation_date, summary: input.summary.trim() || null };
+      if (isDemo) {
+        if (file) demoEvalFiles.current.set(id, URL.createObjectURL(file));
+        const r = await evaluations.create({ id, ...base, file_path: file ? `demo/${id}` : null, file_name: file?.name ?? null, mime_type: file?.type ?? null, size_bytes: file?.size ?? null, author_id: "demo" });
+        demoLog.current.unshift({ id: crypto.randomUUID(), evaluation_id: id, evaluation_title: base.title, customer_id: base.customer_id, share_id: null, actor_label: "you (demo)", action: "created", detail: file ? `File: ${file.name}` : null, ip: null, created_at: new Date().toISOString() });
+        return { error: r.error };
+      }
+      if (!supabase || !business || !user) return { error: "No active business workspace." };
+      let path: string | null = null;
+      if (file) {
+        path = `${business.id}/${id}/${crypto.randomUUID()}.${EVAL_TYPES[file.type]}`;
+        const up = await supabase.storage.from("evaluations").upload(path, file, { contentType: file.type, upsert: false });
+        if (up.error) return { error: /bucket not found/i.test(up.error.message) ? missingEvaluations : `Could not upload the file: ${up.error.message}` };
+      }
+      const { error: err } = await supabase.from("evaluations").insert({ id, business_id: business.id, ...base, author_id: user.id,
+        file_path: path, file_name: file?.name ?? null, mime_type: file?.type ?? null, size_bytes: file?.size ?? null });
+      if (err) {
+        if (path) await supabase.storage.from("evaluations").remove([path]); // never leave an unreferenced file behind
+        return { error: err.code === "42P01" ? missingEvaluations : /row-level security/i.test(err.message) ? "You can only add an evaluation for an appointment you are assigned to." : err.message };
+      }
+      await evaluations.reload();
+      return { error: null };
+    },
+    async update(id, input) {
+      if (!input.title.trim()) return { error: "Enter a title for the evaluation." };
+      return evaluations.update(id, { title: input.title.trim(), evaluation_date: input.evaluation_date, summary: input.summary.trim() || null });
+    },
+    async remove(ev) {
+      const r = await evaluations.remove(ev.id);
+      if (r.error) return r;
+      if (isDemo) { demoLogAdd(ev.id, "deleted"); const u = demoEvalFiles.current.get(ev.id); if (u) URL.revokeObjectURL(u); demoEvalFiles.current.delete(ev.id); }
+      else if (supabase && ev.file_path) await supabase.storage.from("evaluations").remove([ev.file_path]);
+      return { error: null };
+    },
+    async fileUrl(ev) {
+      if (isDemo) { demoLogAdd(ev.id, "opened", ev.file_name ? `File: ${ev.file_name}` : null); return demoEvalFiles.current.get(ev.id) ?? null; }
+      if (!supabase || !ev.file_path) return null;
+      // Opening goes through the database so it is written to the access log
+      const { data: o, error: oe } = await supabase.rpc("open_evaluation", { p_evaluation_id: ev.id });
+      const path = (o as { file_path?: string } | null)?.file_path;
+      if (oe || !path) return null;
+      const { data } = await supabase.storage.from("evaluations").createSignedUrl(path, 120);
+      return data?.signedUrl ?? null;
+    },
+    async share(evaluationId, label, days) {
+      const exp = new Date(Date.now() + days * 86400000).toISOString();
+      if (isDemo) {
+        const token = crypto.randomUUID().replace(/-/g, "");
+        await evaluationShares.create({ evaluation_id: evaluationId, label: label.trim() || null, expires_at: exp, revoked_at: null, opened_count: 0, last_opened_at: null });
+        demoLogAdd(evaluationId, "link_created", label.trim() || "Link");
+        return { error: null, url: `${window.location.origin}/share#${token}`, pin: String(Math.floor(Math.random() * 1000000)).padStart(6, "0"), expires_at: exp };
+      }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { data, error: err } = await supabase.rpc("create_evaluation_share", { p_evaluation_id: evaluationId, p_label: label, p_days: days });
+      if (err) return { error: err.code === "PGRST202" ? missingEvaluations : err.message };
+      const d = data as { token: string; pin?: string; expires_at: string };
+      if (!d.pin) return { error: missingD1 };
+      await evaluationShares.reload();
+      return { error: null, url: `${window.location.origin}/share#${d.token}`, pin: d.pin, expires_at: d.expires_at };
+    },
+    async revoke(shareId) {
+      if (isDemo) { demoLogAdd(evaluationShares.rows.find((s) => s.id === shareId)?.evaluation_id ?? null, "link_switched_off"); return evaluationShares.update(shareId, { revoked_at: new Date().toISOString() }); }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("revoke_evaluation_share", { p_share_id: shareId });
+      if (err) return { error: err.message };
+      await evaluationShares.reload();
+      return { error: null };
+    },
+  };
+
+  // ---- Access log (owner/admin read it; nobody can change it)
+  const loadAccessLog: Workspace["loadAccessLog"] = async (limit = 300) => {
+    if (isDemo) return { error: null, data: [...demoLog.current] };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.from("evaluation_access_log").select("*").eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
+    if (err) return { error: err.code === "42P01" ? missingD1 : err.message };
+    return { error: null, data: ((data ?? []) as unknown as AccessLogEntry[]).map((r) => ({ ...r, id: String(r.id) })) };
+  };
+
+  // ---- Team: members and invites (owner/admin)
+  const [members, setMembers] = useState<TeamMember[]>([]);
+  const [invites, setInvites] = useState<BusinessInvite[]>([]);
+  const [teamLoading, setTeamLoading] = useState(false);
+  const isAdminRole = role === "owner" || role === "admin";
+  const reloadTeam = useCallback(async () => {
+    if (isDemo) {
+      setMembers((m) => (m.length ? m : [{ user_id: "demo-owner", email: "owner@demo.ph", role: "owner", joined_at: new Date().toISOString(), staff_id: null, staff_name: null }]));
+      return;
+    }
+    if (!supabase || !business || !isAdminRole) { setMembers([]); setInvites([]); return; }
+    setTeamLoading(true);
+    const [m, i] = await Promise.all([
+      supabase.rpc("business_team", { p_business_id: business.id }),
+      supabase.from("business_invites").select("id, role, staff_id, email, label, expires_at, revoked_at, accepted_at, created_at").eq("business_id", business.id).order("created_at", { ascending: false }).limit(200),
+    ]);
+    setMembers(((m.data ?? []) as TeamMember[]));
+    setInvites(((i.data ?? []) as BusinessInvite[]));
+    setTeamLoading(false);
+  }, [isDemo, business, isAdminRole]);
+  useEffect(() => { reloadTeam(); }, [reloadTeam]);
+  const team: Workspace["team"] = {
+    members, invites, loading: teamLoading, reload: reloadTeam,
+    async invite(input) {
+      if (isDemo) {
+        const inv: BusinessInvite = { id: crypto.randomUUID(), role: input.role, staff_id: input.staff_id, email: input.email.trim().toLowerCase() || null, label: input.label.trim() || null,
+          expires_at: new Date(Date.now() + input.days * 86400000).toISOString(), revoked_at: null, accepted_at: null, created_at: new Date().toISOString() };
+        setInvites((l) => [inv, ...l]);
+        return { error: null, url: `${window.location.origin}/join#${crypto.randomUUID().replace(/-/g, "")}`, expires_at: inv.expires_at };
+      }
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { data, error: err } = await supabase.rpc("create_business_invite", { p_business_id: business.id, p_role: input.role, p_staff_id: input.staff_id, p_email: input.email, p_label: input.label, p_days: input.days });
+      if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+      const d = data as { token: string; expires_at: string };
+      await reloadTeam();
+      return { error: null, url: `${window.location.origin}/join#${d.token}`, expires_at: d.expires_at };
+    },
+    async revokeInvite(id) {
+      if (isDemo) { setInvites((l) => l.map((x) => (x.id === id ? { ...x, revoked_at: new Date().toISOString() } : x))); return { error: null }; }
+      if (!supabase) return { error: "Supabase is not configured." };
+      const { error: err } = await supabase.rpc("revoke_business_invite", { p_invite_id: id });
+      if (err) return { error: err.message };
+      await reloadTeam(); return { error: null };
+    },
+    async removeMember(userId) {
+      if (isDemo) return { error: "In demo mode there are no other members to remove." };
+      if (!supabase || !business) return { error: "No active business workspace." };
+      const { error: err } = await supabase.rpc("remove_business_member", { p_business_id: business.id, p_user_id: userId });
+      if (err) return { error: err.message };
+      await Promise.all([reloadTeam(), staff.reload()]); return { error: null };
+    },
+  };
+  async function acceptInvite(token: string): Promise<Result> {
+    if (!supabase) return { error: "Supabase is not configured." };
+    const { error: err } = await supabase.rpc("accept_business_invite", { p_token: token });
+    if (err) return { error: err.code === "PGRST202" ? missingD1 : err.message };
+    return { error: null };
+  }
+
+  // ---- Which employee record belongs to which login (owner/admin only; others get an empty list)
+  const [employeeLogins, setEmployeeLogins] = useState<Record<string, string>>({});
+  const loadLogins = useCallback(async () => {
+    if (isDemo || !supabase || !business || !(role === "owner" || role === "admin")) { setEmployeeLogins({}); return; }
+    const { data } = await supabase.rpc("employee_logins", { p_business_id: business.id });
+    setEmployeeLogins(Object.fromEntries(((data ?? []) as { staff_id: string; email: string }[]).map((r) => [r.staff_id, r.email])));
+  }, [isDemo, business, role]);
+  useEffect(() => { loadLogins(); }, [loadLogins]);
+  async function linkEmployeeLogin(staffId: string, email: string): Promise<Result> {
+    if (isDemo) { setEmployeeLogins((m) => { const n = { ...m }; if (email.trim()) n[staffId] = email.trim(); else delete n[staffId]; return n; }); return { error: null }; }
+    if (!supabase) return { error: "Supabase is not configured." };
+    const { error: err } = await supabase.rpc("link_employee_login", { p_staff_id: staffId, p_email: email });
+    if (err) return { error: err.code === "PGRST202" ? missingEvaluations : err.message };
+    await Promise.all([staff.reload(), loadLogins()]);
+    return { error: null };
+  }
   const demoPurchases = useRef(new Map<string, PurchaseDetail>());
   const purchasesApi: Workspace["purchasesApi"] = {
     async create(i) {
@@ -760,7 +1029,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff,
+    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

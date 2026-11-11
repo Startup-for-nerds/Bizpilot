@@ -103,12 +103,13 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
 }
 
 function ExpenseForm({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
-  const { expenses, categories, receipts, notify } = useWorkspace();
+  const { expenses, categories, receipts, notify, projects, business } = useWorkspace();
+  const projectsOn = !!business?.modules?.projects;
   const expenseCats = categories.rows.filter((c) => c.kind === "expense");
   const [f, setF] = useState({
     date: expense?.expense_date ?? dayKey(new Date()), description: expense?.description ?? "", amount: expense ? String(expense.amount) : "",
     categoryId: expense?.category_id ?? "", newCategory: "", method: expense?.payment_method ?? "Cash", vendor: expense?.vendor ?? "",
-    notes: expense?.notes ?? "", recurrence: (expense?.recurrence ?? "none") as Expense["recurrence"],
+    notes: expense?.notes ?? "", recurrence: (expense?.recurrence ?? "none") as Expense["recurrence"], projectId: expense?.project_id ?? "",
   });
   const [files, setFiles] = useState<File[]>([]);
   const [error, setError] = useState("");
@@ -136,6 +137,7 @@ function ExpenseForm({ expense, onClose }: { expense: Expense | null; onClose: (
     const values = {
       expense_date: f.date, description: f.description.trim(), amount: value, category_id: categoryId, payment_method: f.method,
       vendor: f.vendor.trim() || null, notes: f.notes.trim() || null, recurrence: f.recurrence, next_due_date: nextDue(f.date, f.recurrence),
+      ...(projectsOn ? { project_id: f.projectId || null } : {}),
     };
     let newId: string | undefined;
     if (expense) {
@@ -174,6 +176,7 @@ function ExpenseForm({ expense, onClose }: { expense: Expense | null; onClose: (
           <FormRow label="Payment method"><select className="field" value={f.method} onChange={(e) => set("method", e.target.value)}>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select></FormRow>
           <FormRow label="Vendor / paid to"><input className="field" value={f.vendor} onChange={(e) => set("vendor", e.target.value)} /></FormRow>
         </div>
+        {projectsOn && <FormRow label="Project (optional)" hint="Counts this expense against the project's profit."><select className="field" value={f.projectId} onChange={(e) => set("projectId", e.target.value)}><option value="">Not on a project</option>{projects.rows.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></FormRow>}
         <FormRow label="Repeats">
           <select className="field" value={f.recurrence} onChange={(e) => set("recurrence", e.target.value as Expense["recurrence"])}>
             {Object.entries(RECURRENCE_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}

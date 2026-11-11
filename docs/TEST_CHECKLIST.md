@@ -181,3 +181,60 @@ Sessions, headers and the audit log. Nothing on screen changes; these checks con
       You see `sales_deleted`, `expenses_deleted`, `modules_changed` (twice), `stock_damaged`, `commission_rate_changed` and `employee_status_changed`, with your user id as `actor_id`.
 - [ ] Ordinary actions (new sale, stock in, editing a product) do **not** create audit entries.
 - [ ] Database → Advisors → **Security Advisor**: still no errors.
+
+## 18. Projects, client billing and project profit (Phase 0.5 step 5) — run migration 020 first (after 019)
+- [ ] Create a NEW business with industry **Professional Services**: **Projects** and **Services** are in the menu. For an existing business, turn on **Projects & client billing** in Settings.
+- [ ] Customers: add a client. Projects → New project: name, client, budget 50,000, dates. It opens the project page.
+- [ ] **Bill client**: description "50% deposit", amount 25,000, received 10,000. A sale appears in Sales for that client ("50% deposit (project name)"), partially paid, and on the project page. Billed 25,000, Collected 10,000, Still owed 15,000, "50% of the budget".
+- [ ] **Add expense** on the project (8,000): it also appears in Expenses. Profit = billed − expenses = 17,000.
+- [ ] Sales → New sale: **Project (optional)** picker; Expenses → Add expense: **Project (optional)** picker. A completed or cancelled project is not offered for new sales.
+- [ ] On a project page, **Link an existing sale** to the project; **Unlink** removes it. Profit updates.
+- [ ] Change the status (Planned, Active, On hold, Completed, Cancelled). Billing a cancelled project is refused.
+- [ ] Projects → **Profit by client**: totals per client across their projects (billed, collected, still owed, expenses, profit).
+- [ ] Delete a project: its sales and expenses remain, just not on a project. Deleting a client keeps their projects ("No client").
+- [ ] After deleting a project, run in the SQL Editor: `select action, target_table from audit_log order by occurred_at desc limit 5;` — you see `projects_deleted`.
+- [ ] Overview: **Open projects**, **Owed on projects** and **Open projects by profit**.
+- [ ] Customer history page and the Receivables report include the project billings like any other sale.
+- [ ] Services → Calendar (Build B follow-up): clearer grid with hour and half-hour lines, a legend, weekend shading and a hover "+ time" highlight on free slots.
+
+## 19. Several employees per appointment and confidential evaluations (Build C) — run migration 021 first (after 020)
+Set up: you need the owner login plus two more logins that are **members** of the business (since migration 022 you can invite them from Settings → Team & invites; or add them with `insert into business_members` as before): call them Therapist 1 and Therapist 2, and an optional Manager login. A client "Kid A" and three employees in Employees.
+- [ ] Employees → edit an employee → **BizPilot login (owner and admins only)**: enter Therapist 1's email and save; the same for Therapist 2 (another employee). An email that is not a member of this business shows a clear message. The same login cannot be linked to two employees. A manager does not see this field.
+- [ ] Services → New appointment: tick **two or three employees**. The first ticked is labelled **Lead**. The appointment list and the Calendar show all names. The Calendar employee filter finds the appointment under any of them.
+- [ ] Book another appointment for one of the same employees at an overlapping time: the amber clash warning appears (it is a warning, not a block).
+- [ ] Mark the multi-employee appointment done: one sale is recorded, credited to the **lead** (Staff performance and Commissions use the lead only).
+- [ ] Log in as **Therapist 1**: Services → **Evaluations** → New evaluation for Kid A, choose the appointment Therapist 1 is assigned to, add a title, a short note and a PDF. It saves and the file opens.
+- [ ] As Therapist 1, an appointment they are NOT assigned to cannot be used for a new evaluation (a clear message appears if you try).
+- [ ] Log in as **Therapist 2** (also assigned to that appointment): the evaluation is listed ("Written by a colleague") and the file opens. Therapist 2 can add their own for the same appointment.
+- [ ] Remove Therapist 2 from the appointment (Edit appointment): the evaluation disappears from Therapist 2's list.
+- [ ] Log in as a **staff or manager** who is neither the author nor assigned: the Evaluations tab shows nothing from that appointment.
+- [ ] Log in as the **owner**: all evaluations are listed.
+- [ ] Evaluation → **Share with client**: type a label ("Mother of Kid A"), choose how long it works, **Create link**. Copy the link, open it in a private/incognito window (not signed in): the title, date, note and a button for the file appear, and the file opens.
+- [ ] The link list shows opened count and last opened. **Switch off** the link: reloading the incognito page shows "This link does not work". A link older than its expiry also stops working.
+- [ ] A made-up or shortened link shows the same "This link does not work" message.
+- [ ] Delete an evaluation: any link sent for it stops working, and its file is gone.
+- [ ] A client who has evaluations cannot be deleted (a clear message appears); delete the evaluations first.
+- [ ] Deleting the appointment keeps the evaluation, but only its author and the owner/admins can then see it.
+- [ ] In Supabase → Storage the bucket **evaluations** exists and is **private** (not public).
+
+## 20. PIN on links, access log, invites and split credit (Build D1) — run migration 022 first (after 021)
+**Invites (Settings → Team & invites, owner or admin)**
+- [ ] Sections in Settings open and close (Business, Modules, Team & invites, Evaluation access log). Modules show one line each; the arrow shows the description.
+- [ ] Create an invite: role Staff, pick an employee record, type the person's email. Copy the link. Open it in a private/incognito window: it says "You are invited to join … as a staff member". Create an account with THAT email (confirm the email if Supabase asks), and you land on "Join …". Join: you are in the business as Staff and the employee is linked to the login (Employees → edit shows the login email).
+- [ ] The same link a second time says "This invite does not work". An invite with an email cannot be used by a different email. A switched-off or expired invite does not work.
+- [ ] An admin cannot invite an admin (only the owner sees that role). A manager or staff member does not see the team list.
+- [ ] Remove a member: they lose access at once (reload as them: they are asked to create a workspace), and their employee is unlinked. The owner cannot be removed; an admin cannot remove another admin.
+
+**PIN and access log**
+- [ ] Evaluations → Share with client → Create link: the link AND a 6-digit PIN appear once. Open the link in incognito: it asks only for the PIN (no title shown yet). The right PIN shows the evaluation and the file button.
+- [ ] Wrong PINs show the tries left; after 5 wrong PINs the link says "This link is locked" even with the right PIN. The link list shows "Locked".
+- [ ] Links made before migration 022 no longer open (they had no PIN).
+- [ ] Settings → Evaluation access log (owner/admin only): shows Created, Opened (staff opening the file), Link created, Opened by link, Wrong PIN, Link locked, Blocked link used, Link switched off, Deleted, with who and when. "Only warnings" filters the problems.
+- [ ] As a manager who is not assigned, nothing is visible. (Blocked attempts appear in the log when someone uses a direct evaluation reference through the app.)
+- [ ] The log cannot be edited or deleted: in the Supabase SQL Editor `update evaluation_access_log set detail = 'x'` fails.
+
+**Split credit**
+- [ ] New appointment with two employees: a "Share of the sale and commission" box appears with 50 / 50 and "Split equally". Change to 60 / 40. A total other than 100% is refused with a clear message.
+- [ ] The list shows "Ana 60%, Ben 40%". Mark it done for ₱1,000 with ₱500 received. Services → Commissions: Ana's revenue +₱600 and Ben's +₱400; each commission uses their own rate and half is earned (₱500 of ₱1,000 paid).
+- [ ] Staff performance and the Overview "Top staff" use the shares too. Older sales still count 100% for their one employee.
+- [ ] In Sales, picking one employee on a split sale gives that person 100% again.

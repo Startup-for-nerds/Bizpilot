@@ -1,9 +1,9 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
-import type { EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
+import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
-export const DEMO_BUSINESS: Business = { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true, menu: true, services: true } };
+export const DEMO_BUSINESS: Business = { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true, menu: true, services: true, projects: true } };
 
 const dateOnly = (n: number) => {
   const d = new Date(Date.now() - n * 86400000);
@@ -16,10 +16,10 @@ const demoSale = (id: string, description: string, amount: number, paid: number,
 });
 
 export const DEMO_SALES: Sale[] = [
-  demoSale("s1", "Website order #1048", 12800, 12800, 0, "GCash", "u1"),
+  { ...demoSale("s1", "Website order #1048", 12800, 12800, 0, "GCash", "u1"), project_id: "pj1" },
   { ...demoSale("s2", "Walk-in purchase", 6450, 6450, 1, "Cash"), staff_id: "st2" },
   { ...demoSale("s3", "Service package", 9200, 4000, 2, "Bank transfer", "u2"), staff_id: "st1" },
-  demoSale("s4", "Product order #1045", 3850, 0, 3, "Cash", "u1"),
+  { ...demoSale("s4", "Product order #1045", 3850, 0, 3, "Cash", "u1"), project_id: "pj1" },
 ];
 
 const demoExpense = (id: string, description: string, amount: number, n: number, category_id: string, payment_method: string, vendor: string | null = null): Expense => ({
@@ -30,7 +30,7 @@ const demoExpense = (id: string, description: string, amount: number, n: number,
 export const DEMO_EXPENSES: Expense[] = [
   demoExpense("e1", "Office supplies", 1850, 0, "xc1", "Cash", "National Bookstore"),
   demoExpense("e2", "Internet and utilities", 3200, 1, "xc2", "Bank transfer", "Converge"),
-  demoExpense("e3", "Marketing campaign", 4500, 2, "xc3", "GCash"),
+  { ...demoExpense("e3", "Marketing campaign", 4500, 2, "xc3", "GCash"), project_id: "pj1" },
 ];
 
 export const DEMO_CATEGORIES: Category[] = [
@@ -82,4 +82,15 @@ const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
 export const DEMO_APPOINTMENTS: Appointment[] = [
   { id: "ap1", customer_id: "u1", staff_id: "st1", product_id: null, service_name: "Initial consultation", price: 1500, starts_at: inHours(2), duration_minutes: 60, status: "booked", notes: null, sale_id: null, created_at: daysAgo(1) },
   { id: "ap2", customer_id: "u2", staff_id: "st2", product_id: null, service_name: "Site visit", price: 2500, starts_at: inHours(26), duration_minutes: 90, status: "booked", notes: "Bring the measuring tools", sale_id: null, created_at: daysAgo(1) },
+];
+
+export const DEMO_APPOINTMENT_STAFF: AppointmentStaff[] = [
+  { id: "as1", appointment_id: "ap1", staff_id: "st1", share_percent: 50 },
+  { id: "as2", appointment_id: "ap1", staff_id: "st2", share_percent: 50 },
+  { id: "as3", appointment_id: "ap2", staff_id: "st2", share_percent: 100 },
+];
+
+export const DEMO_PROJECTS: Project[] = [
+  { id: "pj1", customer_id: "u1", name: "Website redesign", description: "New company website and brand refresh", status: "active", start_date: dateOnly(20), due_date: dateOnly(-25), budget: 60000, notes: null, created_at: daysAgo(20) },
+  { id: "pj2", customer_id: "u2", name: "Monthly social media", description: null, status: "planned", start_date: null, due_date: null, budget: 15000, notes: null, created_at: daysAgo(5) },
 ];
