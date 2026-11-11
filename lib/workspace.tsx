@@ -69,6 +69,8 @@ type Workspace = {
   profitReport: (from: string, to: string, detail?: boolean) => Promise<{ error: string | null; data?: ProfitReport }>;
   /** Sales report and expense report for a date range with optional filters (computed by the database). */
   /** Phase 0.4: report schedules, report history and the current user's notification preferences. */
+  /** The report schedule tables load the first time the Reports screen is opened. */
+  loadReportTables: () => void;
   reportSchedules: TableState<ReportSchedule>;
   reportRuns: TableState<ReportRun>;
   notificationPrefs: TableState<NotificationPrefs>;
@@ -253,27 +255,32 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [loadBusiness]);
 
   const scope = { businessId: business?.id ?? null, userId: user?.id ?? null, demo: isDemo };
+  // Load a table only when something can show it: its module is switched on, or its screen has been opened.
+  const on = { inventory: !!business?.modules?.inventory, menu: !!business?.modules?.menu, services: !!business?.modules?.services, projects: !!business?.modules?.projects };
+  const [reportTablesOn, setReportTablesOn] = useState(false);
+  const loadReportTables = useCallback(() => setReportTablesOn(true), []);
   const sales = useBusinessTable<Sale>("sales", { ...scope, seed: DEMO_SALES, orderBy: "sale_date" });
   const expenses = useBusinessTable<Expense>("expenses", { ...scope, seed: DEMO_EXPENSES });
   const attachments = useBusinessTable<Attachment>("attachments", { ...scope, seed: [] });
   const categories = useBusinessTable<Category>("categories", { ...scope, seed: DEMO_CATEGORIES, orderBy: "name", ascending: true });
-  const products = useBusinessTable<Product>("products", { ...scope, seed: DEMO_PRODUCTS, orderBy: "name", ascending: true });
-  const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, seed: [], orderBy: "created_at" });
-  const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, seed: [], orderBy: "created_at" });
-  const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, seed: [], orderBy: "created_at" });
-  const recipeLines = useBusinessTable<RecipeLine>("recipe_lines", { ...scope, seed: DEMO_RECIPE_LINES });
-  const unitConversions = useBusinessTable<UnitConversion>("unit_conversions", { ...scope, seed: [] });
-  const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
+  // refetch: changing an ingredient's cost updates the cost of its dishes (database trigger), so products re-downloads.
+  const products = useBusinessTable<Product>("products", { ...scope, refetch: true, seed: DEMO_PRODUCTS, orderBy: "name", ascending: true });
+  const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
+  const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
+  const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
+  const recipeLines = useBusinessTable<RecipeLine>("recipe_lines", { ...scope, enabled: on.menu, seed: DEMO_RECIPE_LINES });
+  const unitConversions = useBusinessTable<UnitConversion>("unit_conversions", { ...scope, enabled: on.menu, seed: [] });
+  const suppliers = useBusinessTable<Supplier>("suppliers", { ...scope, enabled: on.inventory, seed: DEMO_SUPPLIERS, orderBy: "name", ascending: true });
   const staff = useBusinessTable<StaffMember>("staff_members", { ...scope, seed: DEMO_STAFF, orderBy: "name", ascending: true });
   const employeeDetails = useBusinessTable<EmployeeDetail>("employee_details", { ...scope, seed: DEMO_EMPLOYEE_DETAILS });
-  const projects = useBusinessTable<Project>("projects", { ...scope, seed: DEMO_PROJECTS, orderBy: "created_at" });
-  const serviceCommissions = useBusinessTable<ServiceCommission>("service_commissions", { ...scope, seed: [] });
-  const appointments = useBusinessTable<Appointment>("appointments", { ...scope, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
-  const appointmentStaff = useBusinessTable<AppointmentStaff>("appointment_staff", { ...scope, seed: DEMO_APPOINTMENT_STAFF });
-  const saleStaff = useBusinessTable<SaleStaff>("sale_staff", { ...scope, seed: [] });
-  const evaluations = useBusinessTable<Evaluation>("evaluations", { ...scope, seed: [], orderBy: "evaluation_date" });
-  const evaluationShares = useBusinessTable<EvaluationShare>("evaluation_shares", { ...scope, seed: [], columns: "id,business_id,evaluation_id,label,expires_at,revoked_at,locked_at,failed_attempts,opened_count,last_opened_at,created_by,created_at" });
-  const purchases = useBusinessTable<Purchase>("purchases", { ...scope, seed: [], orderBy: "purchase_date" });
+  const projects = useBusinessTable<Project>("projects", { ...scope, enabled: on.projects, seed: DEMO_PROJECTS, orderBy: "created_at" });
+  const serviceCommissions = useBusinessTable<ServiceCommission>("service_commissions", { ...scope, enabled: on.services, seed: [] });
+  const appointments = useBusinessTable<Appointment>("appointments", { ...scope, enabled: on.services, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
+  const appointmentStaff = useBusinessTable<AppointmentStaff>("appointment_staff", { ...scope, enabled: on.services, seed: DEMO_APPOINTMENT_STAFF });
+  const saleStaff = useBusinessTable<SaleStaff>("sale_staff", { ...scope, enabled: on.services, seed: [] });
+  const evaluations = useBusinessTable<Evaluation>("evaluations", { ...scope, enabled: on.services, seed: [], orderBy: "evaluation_date" });
+  const evaluationShares = useBusinessTable<EvaluationShare>("evaluation_shares", { ...scope, enabled: on.services, seed: [], columns: "id,business_id,evaluation_id,label,expires_at,revoked_at,locked_at,failed_attempts,opened_count,last_opened_at,created_by,created_at" });
+  const purchases = useBusinessTable<Purchase>("purchases", { ...scope, enabled: on.inventory, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
 
   // ---- Sales API. Connected mode uses database functions (totals computed server-side); demo mode keeps it in memory.
@@ -1029,7 +1036,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite,
+    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
