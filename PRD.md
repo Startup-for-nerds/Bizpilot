@@ -201,7 +201,8 @@ Each spec lists: purpose, rules, and acceptance criteria. "Must" = required for 
 
 ### F14 Service providers — ✅ (migration 016)
 - Optional Services module (on by default for Professional Services): staff list (no login needed; managed by owner/admin/manager), appointments/jobs Booked → In progress → Done / Cancelled where "Mark done" records the sale in one step, staff chosen on sales, staff performance report, Overview tiles.
-- ⬜ Not built: recurring appointments, reminders, online booking, commissions/payroll, calendar view.
+- ✅ Build A/B (migrations 017–018): Employees tab for every industry (employment status, private details for managers only), unit dropdown, hourly-priced services with usual duration, calendar grid, staff commissions (employee % with optional per-service rates; earned follows payments), per-customer history page.
+- ⬜ Not built: recurring appointments, reminders, online booking, payroll / commission tiers.
 
 ### F15 Agencies — ⬜ (Phase 0.5 step 5)
 - Projects, client billing, profitability per client/project. Layout to be agreed first.
