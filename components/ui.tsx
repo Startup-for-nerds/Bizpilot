@@ -26,15 +26,17 @@ export function ConfirmDialog({
   title, message, confirmLabel = "Delete", onConfirm, onCancel,
 }: { title: string; message: string; confirmLabel?: string; onConfirm: () => Promise<void>; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   return (
     <Modal title={title} onClose={onCancel}>
       <p className="text-sm leading-6 text-slate-600">{message}</p>
+      {failed && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{failed}</p>}
       <div className="mt-6 flex justify-end gap-2">
         <button className="btn btn-light" onClick={onCancel} disabled={busy}>Cancel</button>
         <button
           className="btn bg-rose-600 text-white hover:bg-rose-700"
           disabled={busy}
-          onClick={async () => { setBusy(true); await onConfirm(); setBusy(false); }}
+          onClick={async () => { setBusy(true); setFailed(""); try { await onConfirm(); } catch { setFailed("Something went wrong. Please try again."); } finally { setBusy(false); } }}
         >
           {busy ? "Working..." : confirmLabel}
         </button>
@@ -57,16 +59,18 @@ export function Form({
   onSubmit, error, submitLabel, onCancel, children,
 }: { onSubmit: () => Promise<void>; error: string; submitLabel: string; onCancel: () => void; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
   async function handle(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    await onSubmit();
-    setBusy(false);
+    setFailed("");
+    // A save that throws (lost connection, unexpected bug) must never leave the button stuck on "Saving...".
+    try { await onSubmit(); } catch { setFailed("Something went wrong. Please try again."); } finally { setBusy(false); }
   }
   return (
     <form onSubmit={handle} className="space-y-4">
       {children}
-      {error && <p className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</p>}
+      {(error || failed) && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error || failed}</p>}
       <div className="flex justify-end gap-2 pt-2">
         <button type="button" className="btn btn-light" onClick={onCancel} disabled={busy}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : submitLabel}</button>
