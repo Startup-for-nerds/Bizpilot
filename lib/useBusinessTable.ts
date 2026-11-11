@@ -1,5 +1,6 @@
 "use client";
 
+import { uid } from "./uid";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
 import { explain } from "./errors";
@@ -83,7 +84,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
 
   const create: TableState<T>["create"] = async (values) => {
     if (demo) {
-      const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...values } as unknown as T;
+      const row = { id: uid(), created_at: new Date().toISOString(), ...values } as unknown as T;
       setRows((r) => [row, ...r]);
       return { error: null, row };
     }

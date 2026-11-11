@@ -1,5 +1,6 @@
 "use client";
 
+import { uid } from "./uid";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { calcSale, statusFor, type DraftLine } from "./sales-calc";
 import { normUnit, unitFactor } from "./units";
@@ -297,15 +298,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const { lines } = input;
       if (isDemo) {
         const t = calcSale(lines, input.discount);
-        const id = crypto.randomUUID();
+        const id = uid();
         const names = lines.map((l) => l.name);
         const description = names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : "");
         const items: SaleItem[] = lines.map((l, i) => ({
-          id: crypto.randomUUID(), sale_id: id, product_id: l.product_id, item_name: l.name, item_type: l.product_id ? "product" : "custom",
+          id: uid(), sale_id: id, product_id: l.product_id, item_name: l.name, item_type: l.product_id ? "product" : "custom",
           quantity: l.quantity, unit_price: l.unit_price, unit_cost: null, discount_amount: l.discount, line_total: t.lineTotals[i],
         }));
         const payments: SalePayment[] = input.amount_paid > 0
-          ? [{ id: crypto.randomUUID(), sale_id: id, amount: input.amount_paid, method: input.payment_method, paid_at: input.sale_date }] : [];
+          ? [{ id: uid(), sale_id: id, amount: input.amount_paid, method: input.payment_method, paid_at: input.sale_date }] : [];
         demoDetails.current.set(id, { items, payments });
         for (const l of lines) { // demo: tracked products lose stock when sold
           const p = l.product_id ? products.rows.find((x) => x.id === l.product_id) : null;
@@ -315,13 +316,13 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
               if (!ing?.track_stock) continue;
               const use = Math.round((l.quantity * rl.quantity) / Number(p.recipe_yield ?? 1) * 1e6) / 1e6, bal2 = Number(ing.stock_qty ?? 0) - use;
               await products.update(ing.id, { stock_qty: bal2 });
-              demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: ing.id, movement_type: "recipe_use", quantity: -use, balance_after: bal2, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Used in " + p.name, created_at: new Date().toISOString() });
+              demoMoves.current.unshift({ id: uid(), product_id: ing.id, movement_type: "recipe_use", quantity: -use, balance_after: bal2, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Used in " + p.name, created_at: new Date().toISOString() });
             }
           }
           if (p?.track_stock) {
             const bal = Number(p.stock_qty ?? 0) - l.quantity;
             await products.update(p.id, { stock_qty: bal });
-            demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: "sale", quantity: -l.quantity, balance_after: bal, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Sale", created_at: new Date().toISOString() });
+            demoMoves.current.unshift({ id: uid(), product_id: p.id, movement_type: "sale", quantity: -l.quantity, balance_after: bal, unit_cost: null, supplier_id: null, sale_id: id, movement_date: input.sale_date, note: "Sale", created_at: new Date().toISOString() });
           }
         }
         const created = await sales.create({
@@ -359,7 +360,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const balance = round(sale.amount - sale.amount_paid);
         if (amount <= 0 || amount > balance) return { error: `Payment must be between 0 and the balance (${balance}).` };
         const d = demoDetails.current.get(saleId) ?? demoFallback(sale);
-        d.payments = [...d.payments, { id: crypto.randomUUID(), sale_id: saleId, amount, method, paid_at: paidAt }];
+        d.payments = [...d.payments, { id: uid(), sale_id: saleId, amount, method, paid_at: paidAt }];
         demoDetails.current.set(saleId, d);
         const paid = round(sale.amount_paid + amount);
         return sales.update(saleId, { amount_paid: paid, payment_status: statusFor(sale.amount, paid) });
@@ -474,12 +475,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const f = prepared.file;
       if (receipts.forRecord(kind, recordId).length >= 5) return { error: "A record can have at most 5 receipt files." };
       if (isDemo) {
-        const row = await attachments.create({ [rowKey(kind)]: recordId, file_path: `demo/${crypto.randomUUID()}`, file_name: f.name, mime_type: f.type, size_bytes: f.size });
+        const row = await attachments.create({ [rowKey(kind)]: recordId, file_path: `demo/${uid()}`, file_name: f.name, mime_type: f.type, size_bytes: f.size });
         if (row.row) demoFiles.current.set(row.row.id, URL.createObjectURL(f));
         return { error: row.error };
       }
       if (!supabase || !business) return { error: "No active business workspace." };
-      const path = `${business.id}/${kind}s/${recordId}/${crypto.randomUUID()}.${extFor(f.type)}`;
+      const path = `${business.id}/${kind}s/${recordId}/${uid()}.${extFor(f.type)}`;
       const up = await supabase.storage.from("receipts").upload(path, f, { contentType: f.type, upsert: false });
       if (up.error) {
         if (/bucket not found/i.test(up.error.message)) return { error: "Receipt storage is not set up. Run migration 004 in Supabase (see README)." };
@@ -690,7 +691,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const demoLog = useRef<AccessLogEntry[]>([]);
   const demoLogAdd = (evaluationId: string | null, action: string, detail: string | null = null, actor = "you (demo)") => {
     const ev = evaluations.rows.find((e) => e.id === evaluationId);
-    demoLog.current.unshift({ id: crypto.randomUUID(), evaluation_id: evaluationId, evaluation_title: ev?.title ?? null, customer_id: ev?.customer_id ?? null, share_id: null, actor_label: actor, action, detail, ip: null, created_at: new Date().toISOString() });
+    demoLog.current.unshift({ id: uid(), evaluation_id: evaluationId, evaluation_title: ev?.title ?? null, customer_id: ev?.customer_id ?? null, share_id: null, actor_label: actor, action, detail, ip: null, created_at: new Date().toISOString() });
   };
   const evaluationsApi: Workspace["evaluationsApi"] = {
     async create(input, file) {
@@ -700,18 +701,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (!EVAL_TYPES[file.type]) return { error: `"${file.name}" is not supported. Use a PDF, a Word (.docx) file or a photo.` };
         if (file.size > 10 * 1024 * 1024) return { error: `"${file.name}" is larger than 10 MB.` };
       }
-      const id = crypto.randomUUID();
+      const id = uid();
       const base = { customer_id: input.customer_id, appointment_id: input.appointment_id, title: input.title.trim(), evaluation_date: input.evaluation_date, summary: input.summary.trim() || null };
       if (isDemo) {
         if (file) demoEvalFiles.current.set(id, URL.createObjectURL(file));
         const r = await evaluations.create({ id, ...base, file_path: file ? `demo/${id}` : null, file_name: file?.name ?? null, mime_type: file?.type ?? null, size_bytes: file?.size ?? null, author_id: "demo" });
-        demoLog.current.unshift({ id: crypto.randomUUID(), evaluation_id: id, evaluation_title: base.title, customer_id: base.customer_id, share_id: null, actor_label: "you (demo)", action: "created", detail: file ? `File: ${file.name}` : null, ip: null, created_at: new Date().toISOString() });
+        demoLog.current.unshift({ id: uid(), evaluation_id: id, evaluation_title: base.title, customer_id: base.customer_id, share_id: null, actor_label: "you (demo)", action: "created", detail: file ? `File: ${file.name}` : null, ip: null, created_at: new Date().toISOString() });
         return { error: r.error };
       }
       if (!supabase || !business || !user) return { error: "No active business workspace." };
       let path: string | null = null;
       if (file) {
-        path = `${business.id}/${id}/${crypto.randomUUID()}.${EVAL_TYPES[file.type]}`;
+        path = `${business.id}/${id}/${uid()}.${EVAL_TYPES[file.type]}`;
         const up = await supabase.storage.from("evaluations").upload(path, file, { contentType: file.type, upsert: false });
         if (up.error) return { error: /bucket not found/i.test(up.error.message) ? missingEvaluations : `Could not upload the file: ${explain(up.error)}` };
       }
@@ -748,7 +749,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async share(evaluationId, label, days) {
       const exp = new Date(Date.now() + days * 86400000).toISOString();
       if (isDemo) {
-        const token = crypto.randomUUID().replace(/-/g, "");
+        const token = uid().replace(/-/g, "");
         await evaluationShares.create({ evaluation_id: evaluationId, label: label.trim() || null, expires_at: exp, revoked_at: null, opened_count: 0, last_opened_at: null });
         demoLogAdd(evaluationId, "link_created", label.trim() || "Link");
         return { error: null, url: `${window.location.origin}/share#${token}`, pin: String(Math.floor(Math.random() * 1000000)).padStart(6, "0"), expires_at: exp };
@@ -805,10 +806,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     members, invites, loading: teamLoading, reload: reloadTeam,
     async invite(input) {
       if (isDemo) {
-        const inv: BusinessInvite = { id: crypto.randomUUID(), role: input.role, staff_id: input.staff_id, email: input.email.trim().toLowerCase() || null, label: input.label.trim() || null,
+        const inv: BusinessInvite = { id: uid(), role: input.role, staff_id: input.staff_id, email: input.email.trim().toLowerCase() || null, label: input.label.trim() || null,
           expires_at: new Date(Date.now() + input.days * 86400000).toISOString(), revoked_at: null, accepted_at: null, created_at: new Date().toISOString() };
         setInvites((l) => [inv, ...l]);
-        return { error: null, url: `${window.location.origin}/join#${crypto.randomUUID().replace(/-/g, "")}`, expires_at: inv.expires_at };
+        return { error: null, url: `${window.location.origin}/join#${uid().replace(/-/g, "")}`, expires_at: inv.expires_at };
       }
       if (!supabase || !business) return { error: "No active business workspace." };
       const { data, error: err } = await supabase.rpc("create_business_invite", { p_business_id: business.id, p_role: input.role, p_staff_id: input.staff_id, p_email: input.email, p_label: input.label, p_days: input.days });
@@ -860,10 +861,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async create(i) {
       const total = round(i.lines.reduce((t, l) => t + l.quantity * l.unit_cost, 0));
       if (isDemo) {
-        const id = crypto.randomUUID();
+        const id = uid();
         const names = i.lines.map((l) => l.name);
-        const items: PurchaseItem[] = i.lines.map((l) => ({ id: crypto.randomUUID(), purchase_id: id, product_id: l.product_id, item_name: l.name, quantity: l.quantity, unit_cost: l.unit_cost, line_total: round(l.quantity * l.unit_cost) }));
-        const payments: PurchasePayment[] = i.amount_paid > 0 ? [{ id: crypto.randomUUID(), purchase_id: id, amount: i.amount_paid, method: i.payment_method, paid_at: i.purchase_date }] : [];
+        const items: PurchaseItem[] = i.lines.map((l) => ({ id: uid(), purchase_id: id, product_id: l.product_id, item_name: l.name, quantity: l.quantity, unit_cost: l.unit_cost, line_total: round(l.quantity * l.unit_cost) }));
+        const payments: PurchasePayment[] = i.amount_paid > 0 ? [{ id: uid(), purchase_id: id, amount: i.amount_paid, method: i.payment_method, paid_at: i.purchase_date }] : [];
         demoPurchases.current.set(id, { items, payments });
         for (const l of i.lines) {
           const p = products.rows.find((x) => x.id === l.product_id);
@@ -871,7 +872,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             const have = Number(p.stock_qty ?? 0), bal = have + l.quantity;
             const cost = have > 0 && p.cost_price != null ? round((have * p.cost_price + l.quantity * l.unit_cost) / bal) : l.unit_cost;
             await products.update(p.id, { stock_qty: bal, cost_price: cost });
-            demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: "stock_in", quantity: l.quantity, balance_after: bal, unit_cost: l.unit_cost, supplier_id: i.supplier_id, sale_id: null, movement_date: i.purchase_date, note: "Purchase" + (i.reference ? ` ${i.reference}` : ""), created_at: new Date().toISOString() });
+            demoMoves.current.unshift({ id: uid(), product_id: p.id, movement_type: "stock_in", quantity: l.quantity, balance_after: bal, unit_cost: l.unit_cost, supplier_id: i.supplier_id, sale_id: null, movement_date: i.purchase_date, note: "Purchase" + (i.reference ? ` ${i.reference}` : ""), created_at: new Date().toISOString() });
           }
         }
         const r = await purchases.create({ id, supplier_id: i.supplier_id, purchase_date: i.purchase_date, reference: i.reference || null, description: names.slice(0, 3).join(", ") + (names.length > 3 ? ` +${names.length - 3} more` : ""), amount: total, amount_paid: i.amount_paid, payment_status: statusFor(total, i.amount_paid), notes: i.notes || null });
@@ -893,7 +894,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         const bal = round(pu.amount - pu.amount_paid);
         if (amount <= 0 || amount > bal) return { error: `Payment must be between 0 and the balance (${bal}).` };
         const d = demoPurchases.current.get(id) ?? { items: [], payments: [] };
-        d.payments = [...d.payments, { id: crypto.randomUUID(), purchase_id: id, amount, method, paid_at: paidAt }];
+        d.payments = [...d.payments, { id: uid(), purchase_id: id, amount, method, paid_at: paidAt }];
         demoPurchases.current.set(id, d);
         const paid = round(pu.amount_paid + amount);
         return purchases.update(id, { amount_paid: paid, payment_status: statusFor(pu.amount, paid) });
@@ -982,7 +983,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         let cost = p.cost_price;
         if (i.type === "stock_in" && i.unit_cost != null) cost = Number(p.stock_qty ?? 0) > 0 && p.cost_price != null ? round((Number(p.stock_qty) * p.cost_price + i.quantity * i.unit_cost) / (Number(p.stock_qty) + i.quantity)) : i.unit_cost;
         await products.update(p.id, { stock_qty: bal, cost_price: cost });
-        demoMoves.current.unshift({ id: crypto.randomUUID(), product_id: p.id, movement_type: i.type as StockMovementType, quantity: delta, balance_after: bal, unit_cost: i.type === "stock_in" ? i.unit_cost ?? null : null, supplier_id: i.supplier_id ?? null, sale_id: null, movement_date: i.date ?? dayKey(new Date()), note: i.note?.trim() || null, created_at: new Date().toISOString() });
+        demoMoves.current.unshift({ id: uid(), product_id: p.id, movement_type: i.type as StockMovementType, quantity: delta, balance_after: bal, unit_cost: i.type === "stock_in" ? i.unit_cost ?? null : null, supplier_id: i.supplier_id ?? null, sale_id: null, movement_date: i.date ?? dayKey(new Date()), note: i.note?.trim() || null, created_at: new Date().toISOString() });
         return { error: null };
       }
       if (!supabase || !business) return { error: "No active business workspace." };

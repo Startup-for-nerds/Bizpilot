@@ -77,3 +77,14 @@ test("project profit = billed minus the project's expenses (checklist section 18
     [{ id: "e1", project_id: "p1", amount: 8000 } as unknown as Expense]);
   same(st, { billed: 25000, collected: 10000, outstanding: 15000, expenses: 8000, profit: 17000, margin: 68, budgetUsed: 50, salesCount: 1 });
 });
+
+test("uid works without crypto.randomUUID (page opened over plain http on the network)", async () => {
+  const { uid } = await import("./uid");
+  const real = crypto.randomUUID;
+  Object.defineProperty(crypto, "randomUUID", { value: undefined, configurable: true });
+  try {
+    const ids = new Set(Array.from({ length: 1000 }, uid));
+    eq(ids.size, 1000);
+    for (const id of ids) if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(id)) throw new Error("not a UUID v4: " + id);
+  } finally { Object.defineProperty(crypto, "randomUUID", { value: real, configurable: true }); }
+});
