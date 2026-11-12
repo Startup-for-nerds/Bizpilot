@@ -28,7 +28,8 @@ const durationFields = (m: number | null | undefined): { duration: string; durUn
   !m ? { duration: "", durUnit: "min" } : m % 60 === 0 ? { duration: String(m / 60), durUnit: "hr" } : { duration: String(m), durUnit: "min" };
 
 export default function Products({ initial }: { initial?: NavFilter }) {
-  const { products, categories, canDelete, notify, business } = useWorkspace();
+  const { products, categories, canDelete, notify, business, can } = useWorkspace();
+  const costs = can("view_costs"); // without it: no cost prices and no profit per unit
   const inv = hasModule(business, "inventory");
   const [q, setQ] = useState(initial?.q ?? "");
   const [type, setType] = useState("all");
@@ -46,7 +47,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
       (type === "all" || p.item_type === type) &&
       (status === "all" || (status === "active") === p.is_active) &&
       (cat === "all" || (cat === "none" ? !p.category_id : p.category_id === cat)) &&
-      (!term || [p.name, p.sku, p.description].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [p.selling_price, p.cost_price])));
+      (!term || [p.name, p.sku, p.description].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, costs ? [p.selling_price, p.cost_price] : [p.selling_price])));
   }, [products.rows, q, type, status, cat]);
 
   const loading = products.loading || categories.loading;
@@ -77,7 +78,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
                 <th className="px-5 py-3">Name</th><th className="px-5 py-3">Type</th><th className="px-5 py-3">Category</th><th className="px-5 py-3">SKU</th>
-                <th className="px-5 py-3 text-right">Price</th><th className="px-5 py-3 text-right">Cost</th>{inv && <th className="px-5 py-3 text-right">Stock</th>}<th className="px-5 py-3 text-right">Profit / unit</th><th className="px-5 py-3">Status</th><th className="px-5 py-3" />
+                <th className="px-5 py-3 text-right">Price</th>{costs && <th className="px-5 py-3 text-right">Cost</th>}{inv && <th className="px-5 py-3 text-right">Stock</th>}{costs && <th className="px-5 py-3 text-right">Profit / unit</th>}<th className="px-5 py-3">Status</th><th className="px-5 py-3" />
               </tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {rows.map((p) => {
@@ -90,9 +91,9 @@ export default function Products({ initial }: { initial?: NavFilter }) {
                       <td className="px-5 py-4 text-slate-500">{catName(p.category_id)}</td>
                       <td className="px-5 py-4 text-slate-500">{p.sku || "—"}</td>
                       <td className="px-5 py-4 text-right font-bold">{money(p.selling_price)}<span className="font-normal text-slate-400"> / {p.unit}</span></td>
-                      <td className="px-5 py-4 text-right text-slate-500">{p.cost_price != null ? money(p.cost_price) : "—"}</td>
+                      {costs && <td className="px-5 py-4 text-right text-slate-500">{p.cost_price != null ? money(p.cost_price) : "—"}</td>}
                       {inv && <td className="px-5 py-4 text-right">{isTracked(p) ? <span className={stockState(p) === "ok" ? "font-semibold" : stockState(p) === "low" ? "font-bold text-amber-600" : "font-bold text-rose-600"}>{qty(stockOf(p))}</span> : <span className="text-slate-300">—</span>}</td>}
-                      <td className="px-5 py-4 text-right">{unitProfit != null ? <><span className={`font-bold ${unitProfit < 0 ? "text-rose-600" : "text-emerald-700"}`}>{money(unitProfit)}</span>{margin != null && <span className="text-xs text-slate-400"> ({margin}%)</span>}</> : <span className="text-slate-400">—</span>}</td>
+                      {costs && <td className="px-5 py-4 text-right">{unitProfit != null ? <><span className={`font-bold ${unitProfit < 0 ? "text-rose-600" : "text-emerald-700"}`}>{money(unitProfit)}</span>{margin != null && <span className="text-xs text-slate-400"> ({margin}%)</span>}</> : <span className="text-slate-400">—</span>}</td>}
                       <td className="px-5 py-4"><Badge tone={p.is_active ? "green" : "slate"}>{p.is_active ? "Active" : "Inactive"}</Badge></td>
                       <td className="whitespace-nowrap px-5 py-4 text-right">
                         <button aria-label={`Edit ${p.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(p)}><Pencil size={15} /></button>
@@ -117,7 +118,8 @@ export default function Products({ initial }: { initial?: NavFilter }) {
 }
 
 function ProductForm({ product, inventory, onClose, onSaved }: { product: Product | null; inventory: boolean; onClose: () => void; onSaved: (message: string) => void }) {
-  const { products, categories, business, unitConversions, conversionsApi } = useWorkspace();
+  const { products, categories, business, unitConversions, conversionsApi, can } = useWorkspace();
+  const costs = can("view_costs");
   const menuOn = hasModule(business, "menu");
   const origConvs = product ? unitConversions.rows.filter((c) => c.product_id === product.id).map((c) => ({ unit: c.unit, factor: String(c.factor) })) : [];
   const [convs, setConvs] = useState(origConvs);
@@ -158,7 +160,9 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
       item_type: f.item_type, name, description: f.description.trim() || null, category_id: categoryId,
       sku: f.sku.trim() || null, unit: f.unit.trim() || defaultUnit(f.item_type),
       ...(f.item_type === "service" ? { default_duration_minutes: f.duration.trim() ? Math.round(Number(f.duration) * (f.durUnit === "hr" ? 60 : 1)) : null } : {}),
-      selling_price: round2(price), cost_price: cost === null ? null : round2(cost), is_active: f.is_active,
+      selling_price: round2(price), is_active: f.is_active,
+      // Without "See cost prices and profit": a cost can be typed for a NEW product, and an existing product's cost is left alone.
+      ...(costs || !product ? { cost_price: cost === null ? null : round2(cost) } : {}),
       ...(inventory ? { track_stock: f.item_type === "product" && f.track_stock, reorder_level: reorder } : {}),
     };
     const cleaned = convs.map((c) => ({ unit: c.unit.trim(), factor: Number(c.factor) })).filter((c) => c.unit || c.factor);
@@ -198,8 +202,8 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
               <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => set("durUnit", e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
           </FormRow>}
           <FormRow label="Selling price (PHP) *"><input className="field" type="number" min="0" step="0.01" value={f.selling_price} onChange={(e) => set("selling_price", e.target.value)} /></FormRow>
-          <FormRow label="Cost price (PHP)" hint={product?.is_dish ? "Calculated from the recipe. Change the recipe in the Menu tab." : "What it costs you to buy or make one unit. Optional, but needed for profit."}><input className="field" disabled={!!product?.is_dish} type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>
-          <div className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2">{(() => { const sp = Number(f.selling_price), cp = Number(f.cost_price); if (f.cost_price === "" || f.selling_price === "" || !Number.isFinite(sp) || !Number.isFinite(cp)) return <span className="text-slate-500">Enter a selling price and a cost price to see the profit per unit.</span>; const pr = round2(sp - cp); return <span>Profit per unit: <strong className={pr < 0 ? "text-rose-600" : "text-emerald-700"}>{money(pr)}</strong>{sp > 0 && <span className="text-slate-500"> ({Math.round((pr / sp) * 100)}% margin)</span>}</span>; })()}</div>
+          {(costs || !product) && <FormRow label="Cost price (PHP)" hint={product?.is_dish ? "Calculated from the recipe. Change the recipe in the Menu tab." : costs ? "What it costs you to buy or make one unit. Optional, but needed for profit." : "Optional. You can enter it now, but you will not be able to see it afterwards."}><input className="field" disabled={!!product?.is_dish} type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>}
+          {costs && <div className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2">{(() => { const sp = Number(f.selling_price), cp = Number(f.cost_price); if (f.cost_price === "" || f.selling_price === "" || !Number.isFinite(sp) || !Number.isFinite(cp)) return <span className="text-slate-500">Enter a selling price and a cost price to see the profit per unit.</span>; const pr = round2(sp - cp); return <span>Profit per unit: <strong className={pr < 0 ? "text-rose-600" : "text-emerald-700"}>{money(pr)}</strong>{sp > 0 && <span className="text-slate-500"> ({Math.round((pr / sp) * 100)}% margin)</span>}</span>; })()}</div>}
         </div>
         {inventory && f.item_type === "product" && (
           <div className="rounded-xl border border-slate-200 p-4">

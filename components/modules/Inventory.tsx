@@ -16,6 +16,7 @@ type Tab = "stock" | "history" | "purchases" | "suppliers";
 export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
   const { products, can } = useWorkspace();
   const buying = can("view_purchases");
+  const costs = can("view_costs"); // without it: no stock value, no cost column, no potential profit
   const [tab0, setTab] = useState<Tab>((initial?.tab as Tab) ?? "stock");
   const tab: Tab = !buying && (tab0 === "purchases" || tab0 === "suppliers") ? "stock" : tab0;
   const sum = useMemo(() => summarizeStock(products.rows), [products.rows]);
@@ -24,15 +25,16 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
     <div className="space-y-6">
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[
-          ["Stock value (at cost)", money(sum.costValue), `${qty(sum.units)} units across ${sum.tracked} tracked product${sum.tracked === 1 ? "" : "s"}`],
-          ["Value at selling price", money(sum.retailValue), `Potential profit ${money(sum.potentialProfit)}`],
+          ...(costs ? [["Stock value (at cost)", money(sum.costValue), `${qty(sum.units)} units across ${sum.tracked} tracked product${sum.tracked === 1 ? "" : "s"}`],
+                      ["Value at selling price", money(sum.retailValue), `Potential profit ${money(sum.potentialProfit)}`]]
+                   : [["Units in stock", qty(sum.units), `Across ${sum.tracked} tracked product${sum.tracked === 1 ? "" : "s"}`]]),
           ["Low stock", String(sum.low), "At or below the reorder level"],
           ["Out of stock", String(sum.out), "Nothing left to sell"],
         ].map(([l, v, n]) => (
           <div key={l} className="card p-5"><div className="text-sm font-semibold text-slate-500">{l}</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{v}</div><div className="mt-1 text-xs text-slate-400">{n}</div></div>
         ))}
       </div>
-      {sum.missingCost > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{sum.missingCost} tracked product{sum.missingCost === 1 ? " has" : "s have"} no cost price, so the stock value is understated. Add cost prices in Products &amp; Services, or record stock in with a unit cost.</p>}
+      {costs && sum.missingCost > 0 && <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{sum.missingCost} tracked product{sum.missingCost === 1 ? " has" : "s have"} no cost price, so the stock value is understated. Add cost prices in Products &amp; Services, or record stock in with a unit cost.</p>}
       {sum.negative > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</p>}
 
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold print:hidden">
@@ -50,6 +52,7 @@ const STATE_BADGE = { out: <Badge tone="rose">Out of stock</Badge>, low: <Badge 
 
 function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
   const { products, canDelete, notify, can } = useWorkspace();
+  const costs = can("view_costs");
   const stockOk = can("manage_stock");
   const goToProducts = () => goTo("Products & Services");
   const [q, setQ] = useState(initial?.q ?? "");
@@ -61,7 +64,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
   const rows = useMemo(() => {
     const term = q.trim().toLowerCase();
     return tracked.filter((p) => (filter === "all" || (filter === "attention" ? stockState(p) !== "ok" : stockState(p) === filter)) &&
-      (!term || [p.name, p.sku].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [p.selling_price, p.cost_price])));
+      (!term || [p.name, p.sku].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, costs ? [p.selling_price, p.cost_price] : [p.selling_price])));
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [products.rows, q, filter]);
 
@@ -81,7 +84,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
               <th className="px-5 py-3">Product</th><th className="px-5 py-3 text-right">On hand</th><th className="px-5 py-3 text-right">Reorder at</th>
-              <th className="px-5 py-3 text-right">Cost</th><th className="px-5 py-3 text-right">Value</th><th className="px-5 py-3">Status</th><th className="px-5 py-3" />
+              {costs && <><th className="px-5 py-3 text-right">Cost</th><th className="px-5 py-3 text-right">Value</th></>}<th className="px-5 py-3">Status</th><th className="px-5 py-3" />
             </tr></thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((p) => (
@@ -89,8 +92,8 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
                   <td className="px-5 py-4"><div className="font-semibold">{p.name}</div>{p.sku && <div className="text-xs text-slate-400">{p.sku}</div>}</td>
                   <td className={`px-5 py-4 text-right font-bold ${stockOf(p) < 0 ? "text-rose-600" : ""}`}>{qty(stockOf(p))} <span className="font-normal text-slate-400">{p.unit}</span></td>
                   <td className="px-5 py-4 text-right text-slate-500">{Number(p.reorder_level ?? 0) > 0 ? qty(Number(p.reorder_level)) : "—"}</td>
-                  <td className="px-5 py-4 text-right text-slate-500">{p.cost_price != null ? money(p.cost_price) : "—"}</td>
-                  <td className="px-5 py-4 text-right">{money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}</td>
+                  {costs && <><td className="px-5 py-4 text-right text-slate-500">{p.cost_price != null ? money(p.cost_price) : "—"}</td>
+                  <td className="px-5 py-4 text-right">{money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}</td></>}
                   <td className="px-5 py-4">{STATE_BADGE[stockState(p)]}</td>
                   <td className="whitespace-nowrap px-5 py-4 text-right">
                     {stockOk && <button className="btn btn-light !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={14} /> Stock in</button>}
@@ -110,7 +113,8 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
 }
 
 function StockInForm({ product, onClose, onDone }: { product: Product; onClose: () => void; onDone: (m: string) => void }) {
-  const { stock, suppliers } = useWorkspace();
+  const { stock, suppliers, can } = useWorkspace();
+  const costs = can("view_costs");
   const [n, setN] = useState("");
   const [cost, setCost] = useState(product.cost_price != null ? String(product.cost_price) : "");
   const [sup, setSup] = useState("");
@@ -131,7 +135,7 @@ function StockInForm({ product, onClose, onDone }: { product: Product; onClose: 
       <Form onSubmit={save} error={error} submitLabel="Add stock" onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label={`Quantity received (${product.unit}) *`}><input className="field" type="number" min="0" step="any" value={n} onChange={(e) => setN(e.target.value)} autoFocus /></FormRow>
-          <FormRow label="Cost per unit (PHP)" hint="Updates the product's average cost."><input className="field" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></FormRow>
+          <FormRow label="Cost per unit (PHP)" hint={costs ? "Updates the product's average cost." : "Optional. It is saved and updates the product's cost, but you will not be able to see it afterwards."}><input className="field" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></FormRow>
           <FormRow label="Supplier"><select className="field" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No supplier</option>{suppliers.rows.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
           <FormRow label="Date received"><input className="field" type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></FormRow>
         </div>

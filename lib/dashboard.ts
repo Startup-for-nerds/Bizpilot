@@ -12,6 +12,8 @@ export type DashboardSummary = {
   expenses: { total: number; count: number };
   /** profit = sales - cogs. coverage_pct = share of PRODUCT sales that had a cost price (null = no product sales). */
   gross_profit: { cogs: number; profit: number; coverage_pct: number | null; missing_cost_items: number };
+  /** True when the person may not see cost prices and profit (migration 027): the profit figures are then empty. */
+  costs_hidden?: boolean;
   /** sales - cogs - expenses */
   net_profit: number;
   series: { day: string; sales: number; expenses: number }[];

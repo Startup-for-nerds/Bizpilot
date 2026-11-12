@@ -90,6 +90,9 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 24. `supabase/migrations/024_member_permissions.sql` (Build D2: per-person permission switches enforced by the database, "My work" Overview, permission changes in the audit log). Needs 023. If you ever re-run an older migration, run 024 again afterwards.
 25. `supabase/migrations/025_visitor_headers_in_access_log.sql` (the evaluation access log reads the visitor's IP and browser from the headers the `open-shared-evaluation` Edge Function now sends). Needs 022. **Redeploy the `open-shared-evaluation` Edge Function too**: its old version failed every PIN check ("This link does not work").
 26. `supabase/migrations/026_function_hardening.sql` (security advisor clean-up: internal trigger functions can no longer be called through the API, and every function pins its search path; no behaviour or data changes). Needs 025. If you ever re-run an older migration, run 026 again afterwards.
+27. `supabase/migrations/027_view_costs_permission.sql` (Build E: the tenth permission, "See cost prices and profit"; cost columns can no longer be read directly, costs come only through permission-checked functions). Needs 026. **Run it together with this version of the app**: older copies of the app read the cost columns directly and will show errors on Products and Stock history.
+28. `supabase/migrations/028_change_member_role.sql` (Build E: owner or admin changes a member's role; switches reset to the new role's template; audit-logged). Needs 027.
+29. `supabase/migrations/029_recurring_appointments.sql` (fixes "division by zero" when booking an appointment with no employee; adds the database side of recurring appointments, whose screens come after launch). Needs 028.
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 

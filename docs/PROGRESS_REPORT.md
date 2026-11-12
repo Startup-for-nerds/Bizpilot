@@ -65,9 +65,9 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Item | Status |
 |---|---|
 | Test Build D2 on the live project with a staff login (checklist section 22) | Migration 024 is on the live project (confirmed 12 Nov). **Waiting for your click-through test** |
-| Run migration 026 (security advisor clean-up) on the live project | **Waiting for your go-ahead** |
-| Hide cost prices and profit per person ("See cost prices and profit" switch) | Not built. Cost columns sit in the same tables as prices, so hiding them needs its own step and a design choice (see Known limitations) |
-| Changing a member's role after they joined (for example staff to manager) | Not built (remove and re-invite for now) |
+| Migration 026 (security advisor clean-up) | On the live project (run by the owner, confirmed 12 Nov) |
+| Build E: hide cost prices and profit, change a member's role, booking fix (migrations 027–029) | **Built 13 Nov on the `kirky-dog` working copy; tested on the scratch database and in demo mode. Not on GitHub and not on the live project** (waiting for your approval). Test: checklist section 24 |
+| Recurring appointments (screens) | Database side in migration 029; screens after launch (launch focus: retail and restaurants) |
 | Security foundation part 2: pagination for long lists | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
@@ -82,6 +82,12 @@ Entering a correct PIN on a client link showed "This link does not work". Cause:
 
 ## Security advisor check on the live project, 12 Nov 2026
 Migrations 001 to 025 are on the live project (024 was confirmed there on 12 Nov; 025 and the fixed `open-shared-evaluation` function were applied on 12 Nov and a client link then opened correctly). Supabase's security advisor reports no errors. Warnings: internal trigger functions callable through the API and 12 functions without a pinned search path (both fixed by migration 026, tested on the scratch database, **not yet on live**); app functions callable by signed-in users (by design, each checks the caller's role); leaked-password protection is off (a setting under Supabase → Authentication; `Security.md` §1 asks for it to be on).
+
+## Build E, 13 Nov 2026 (not yet on GitHub or live)
+- **See cost prices and profit** (migration 027): the tenth permission switch (managers on, staff off). Nobody reads `products.cost_price`, `sale_items.unit_cost` or `stock_movements.unit_cost` directly any more; costs come only through `cost_data`, `visible_item_costs` and the report functions, which check the switch. Without it: no cost or profit columns, no stock value, no food cost, no Menu tab (recipes are costing), no Profit & loss or Automated reports tab, and saved report history is hidden. A cost can still be typed for a new product or a stock-in; editing a product never changes its cost. Scheduled reports are unchanged. Purchase costs still follow "Purchases and suppliers".
+- **Change a member's role** (028): Settings → Team & invites drop-down; only the owner can make or change admins; the owner's role and your own cannot be changed; switches reset to the new role's template; recorded in Permission changes.
+- **Booking fix and recurring appointments** (029): an appointment with no employee no longer fails with "division by zero" (bug from 022, very likely on live). Recurring appointments are in the database only; screens after launch.
+- Tested: migrations applied twice on the scratch database; role tests for owner, manager, staff, outsider, signed-out and a scheduled job; profit totals matched an independent calculation; type-check, build, `npm test` (8 pass); owner and no-cost views in demo mode with no page errors. Not tested: the role drop-down in the browser (demo mode has no other members).
 
 ## Known limitations
 - **Permissions (D2):** cost prices and profit are not hidden yet for people with limited access: someone who can open Products still sees cost prices, and their own-sales reports show profit on those sales. Someone with "Manage employees" sees each employee's commission % in the private details even without "See others' commissions and pay". Appointments (with prices) stay visible to every member so anyone can book and avoid clashes. Permission changes follow the audit log's 1-year retention rule (the clean-up job is not scheduled yet). If an older migration is re-run, run 024 again afterwards.

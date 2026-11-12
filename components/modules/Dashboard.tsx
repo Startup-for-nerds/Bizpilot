@@ -20,7 +20,9 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 
 export default function Dashboard({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
-  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff } = useWorkspace();
+  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff, can } = useWorkspace();
+  // Without "See cost prices and profit" (migration 027): no profit tiles, no food cost, no stock value. The database also leaves those figures empty.
+  const costs = can("view_costs");
   const projectsOn = hasModule(business, "projects");
   const prj = useMemo(() => {
     const open = projects.rows.filter((p) => p.status === "active" || p.status === "planned" || p.status === "on_hold").map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
@@ -111,16 +113,18 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             <Kpi label="Cash received" onOpen={() => goTo("Sales", { from: range.from, to: range.to })} openLabel="Open sales for this period" value={money(cur.cash_received)} icon={CreditCard} tone="violet" change={pctChange(cur.cash_received, pv.cash_received)} note="Payments collected in this period" />
             <Kpi label="Outstanding payments" onOpen={() => goTo("Reports", { tab: "receivables" })} openLabel="See who owes you, by age" value={money(cur.outstanding.total)} icon={Bell} tone="amber" note={cur.outstanding.count ? `${cur.outstanding.count} sale${cur.outstanding.count === 1 ? "" : "s"} with a balance, as of today` : "Nothing owed as of today"} />
             <Kpi label="Expenses" onOpen={() => goTo("Expenses", { from: range.from, to: range.to })} openLabel="Open expenses for this period" value={money(cur.expenses.total)} icon={ArrowDownRight} tone="rose" change={pctChange(cur.expenses.total, pv.expenses.total)} lowerIsBetter note={`${cur.expenses.count} expense${cur.expenses.count === 1 ? "" : "s"} in this period`} />
+            {costs && !cur.costs_hidden && <>
             <Kpi label="Gross profit" onOpen={() => goTo("Reports", { tab: "profit", ...range })} openLabel="Open the profit report for this period" value={money(cur.gross_profit.profit)} icon={Coins} tone="blue"
               change={pctChange(cur.gross_profit.profit, pv.gross_profit.profit)}
               note={`Sales minus cost of goods (${money(cur.gross_profit.cogs)})`} />
             <Kpi label="Net profit (estimate)" onOpen={() => goTo("Reports", { tab: "profit", ...range })} openLabel="Open the profit report for this period" value={money(cur.net_profit)} icon={Activity} tone="blue"
               change={pctChange(cur.net_profit, pv.net_profit)}
               note="Gross profit minus expenses" />
+            </>}
           </div>
 
           {projectsOn && (
-            <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">
+            <div className={`mb-6 grid gap-4 ${costs ? "lg:grid-cols-[1fr_1fr_1.4fr]" : "lg:grid-cols-[1fr_2fr]"}`}>
               <Kpi label="Open projects" onOpen={() => goTo("Projects")} openLabel="Open projects" value={String(prj.open.length)} icon={FolderKanban} tone="blue" note="Planned, active or on hold" />
               <Kpi label="Owed on projects" onOpen={() => goTo("Projects")} openLabel="Open projects" value={money(prj.owed)} icon={Coins} tone={prj.owed > 0 ? "amber" : "emerald"} note="Billed to clients but not yet paid" />
               <section className="card p-5">
@@ -149,7 +153,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             </div>
           )}
 
-          {menuOn && (
+          {menuOn && costs && (
             <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_2fr]">
               <Kpi label="Average food cost" onOpen={() => goTo("Menu")} openLabel="Open the menu" value={avgFood != null ? `${avgFood}%` : "—"} icon={ChefHat} tone={avgFood != null && avgFood > 40 ? "amber" : "emerald"} note={`${dishes.length} dish${dishes.length === 1 ? "" : "es"} on the menu · about 30% or less is healthy`} />
               <section className="card p-5">
@@ -165,7 +169,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
 
           {inventoryOn && (
             <div className="mb-6 grid gap-4 lg:grid-cols-[1fr_1fr_1.4fr]">
-              <Kpi label="Stock value (at cost)" onOpen={() => goTo("Inventory")} openLabel="Open inventory" value={money(stockSum.costValue)} icon={Boxes} tone="violet" note={`${qty(stockSum.units)} units on hand · ${money(stockSum.retailValue)} at selling price`} />
+              {costs && <Kpi label="Stock value (at cost)" onOpen={() => goTo("Inventory")} openLabel="Open inventory" value={money(stockSum.costValue)} icon={Boxes} tone="violet" note={`${qty(stockSum.units)} units on hand · ${money(stockSum.retailValue)} at selling price`} />}
               <Kpi label="Needs restocking" onOpen={() => goTo("Inventory", { status: "attention" })} openLabel="See products that are low or out of stock" value={String(stockSum.low + stockSum.out)} icon={AlertTriangle} tone={stockSum.low + stockSum.out > 0 ? "amber" : "emerald"} note={stockSum.low + stockSum.out > 0 ? `${stockSum.low} low · ${stockSum.out} out of stock` : "Everything is above its reorder level"} />
               <section className="card p-5">
                 <div className="flex items-center justify-between"><h2 className="text-sm font-bold">Restock soon</h2><button className="text-xs font-bold text-blue-600" onClick={() => goTo("Inventory", { status: "attention" })}>View all</button></div>
@@ -178,7 +182,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             </div>
           )}
 
-          {cur.gross_profit.coverage_pct != null && (cur.gross_profit.coverage_pct < 99.95 || cur.gross_profit.missing_cost_items > 0) && (
+          {costs && !cur.costs_hidden && cur.gross_profit.coverage_pct != null && (cur.gross_profit.coverage_pct < 99.95 || cur.gross_profit.missing_cost_items > 0) && (
             <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">
               Only {cur.gross_profit.coverage_pct}% of product sales in this period have a cost price ({cur.gross_profit.missing_cost_items} item line{cur.gross_profit.missing_cost_items === 1 ? "" : "s"} without one).
               Profit is overstated until you add cost prices in Products &amp; Services.

@@ -286,3 +286,22 @@ Errors
 Money
 - [ ] New sale with quantity 0.036 and price 136.25: the line shows ₱4.91, and after saving the sale shows ₱4.91 too.
 - [ ] In a terminal: `npm test` → 7 tests pass.
+
+## 24. Hide cost prices and profit, change a member's role, booking fix (Build E) — run migrations 027, 028 and 029 first (after 026), with this version of the app
+You need the owner login and one staff or manager login in the same business (Settings → Team & invites).
+
+**See cost prices and profit (new switch)**
+- [ ] As the owner: Settings → Team & invites → open the staff member's **Permissions**. The new switch "See cost prices and profit" is **off** for staff and **on** for managers.
+- [ ] As the owner, nothing has changed: Products shows Cost and Profit / unit, Inventory shows Stock value and the Cost column, Overview shows Gross profit and Net profit, Reports has Profit & loss and Automated reports, Menu is in the menu (restaurants).
+- [ ] Sign in as the staff member (switch off). Products: no Cost or Profit / unit columns. Edit a product: no cost field. **Add** a product: a cost field is there with a note that it is saved but cannot be seen later.
+- [ ] Inventory (if they have "Manage stock"): no Stock value, no Cost or Value columns; "Units in stock" instead. Stock in: the cost field is there with the same note. Afterwards, as the owner, the product's cost has changed to include it.
+- [ ] Overview (if they have "See all sales"): no Gross profit, Net profit, Stock value or Average food cost tiles. Menu is not in the menu. Reports (if they have "See reports"): no Profit & loss or Automated reports tab.
+- [ ] As the owner, switch it **on** for the staff member: after they reload, the cost figures appear for them. Switch it off again.
+
+**Change a member's role**
+- [ ] As the owner: Settings → Team & invites → change the staff member's role to Manager in the drop-down → confirm. They now show as Manager with the Manager template (their customized switches are cleared). Change them back to Staff.
+- [ ] As an admin (not the owner): the drop-down offers only Manager and Staff, and there is none for other admins, the owner or yourself.
+- [ ] Settings → Permission changes lists the role changes ("Role: Staff → Manager").
+
+**Booking fix**
+- [ ] Services → New appointment **without ticking any employee** → it saves (before 029 it failed with "division by zero").

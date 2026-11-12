@@ -38,7 +38,7 @@ const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: 
 export default function AppShell() {
   const { business, user, isDemo, signOut, notice, notify, can } = useWorkspace();
   // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
-  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
+  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
   const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>({ section: "Overview", n: 0 });
   const section = nav.section;
   // Every navigation remounts the target tab (new key), so dashboard filters are applied fresh.
@@ -92,7 +92,7 @@ export default function AppShell() {
             section === "Reports" && can("view_reports") ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
             section === "Projects" && hasModule(business, "projects") && can("view_projects") ? <Projects key={nav.n} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
-            section === "Menu" && hasModule(business, "menu") ? <MenuPage /> :
+            section === "Menu" && hasModule(business, "menu") && can("view_costs") ? <MenuPage /> :
             section === "Inventory" && hasModule(business, "inventory") ? <Inventory key={nav.n} initial={nav.filter} goTo={setSection} /> :
             <SettingsPage />}
         </div>

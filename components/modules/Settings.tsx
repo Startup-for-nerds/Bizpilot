@@ -40,7 +40,7 @@ export default function Settings() {
       </Section>
       <Section title="Modules" subtitle={`${MODULES.filter((m) => hasModule(business, m.key)).length} of ${MODULES.length} turned on`}><Modules /></Section>
       <Section title="Team & invites" subtitle="People who can log in, their roles, and invite links"><Team /></Section>
-      {isAdmin && <Section title="Permission changes" subtitle="Who changed what each person can see or do" onOpen={() => setLogKey((k) => k + 1)}><PermissionLog key={`p${logKey}`} /></Section>}
+      {isAdmin && <Section title="Permission changes" subtitle="Who changed someone's role, or what they can see or do" onOpen={() => setLogKey((k) => k + 1)}><PermissionLog key={`p${logKey}`} /></Section>}
       {isAdmin && <Section title="Evaluation access log" subtitle="Who opened, shared or tried to open evaluations" onOpen={() => setLogKey((k) => k + 1)}><AccessLog key={logKey} /></Section>}
     </div>
   );
@@ -99,7 +99,7 @@ function inviteState(i: BusinessInvite): ["green" | "slate" | "amber" | "blue", 
 }
 
 function Team() {
-  const { team, staff, role, isDemo, user, notify, teamPerms, setMemberPermission } = useWorkspace();
+  const { team, staff, role, isDemo, user, notify, teamPerms, setMemberPermission, setMemberRole } = useWorkspace();
   const [openPerms, setOpenPerms] = useState<string | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   async function flip(m: TeamMember, key: PermKey, value: boolean) {
@@ -110,6 +110,10 @@ function Team() {
   }
   const isOwner = isDemo || role === "owner";
   const isAdmin = isOwner || role === "admin";
+  const [changingRole, setChangingRole] = useState<{ m: TeamMember; to: "admin" | "manager" | "staff" } | null>(null);
+  // Which roles the signed-in person may give this member (mirrors set_member_role in migration 028).
+  const roleChoices = (m: TeamMember): ("admin" | "manager" | "staff")[] =>
+    m.role === "owner" || m.user_id === user?.id || (m.role === "admin" && !isOwner) ? [] : isOwner ? ["admin", "manager", "staff"] : ["manager", "staff"];
   const [f, setF] = useState({ role: "staff" as "admin" | "manager" | "staff", staff_id: "", email: "", label: "", days: "7" });
   const [made, setMade] = useState<{ url: string; email: string; expires: string } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -144,7 +148,13 @@ function Team() {
                     <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{m.email}</span><Badge tone={m.role === "owner" ? "blue" : "slate"}>{ROLE_LABEL[m.role]}</Badge>{teamPerms[m.user_id]?.customized && <Badge tone="amber">Customized</Badge>}{m.user_id === user?.id && <span className="text-xs text-slate-400">(you)</span>}</div>
                     <div className="text-xs text-slate-500">{m.staff_name ? `Employee: ${m.staff_name}` : "Not linked to an employee"} · joined {when(m.joined_at)}</div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    {roleChoices(m).length > 0 && (
+                      <select className="field !w-auto !py-2 text-sm" aria-label={`Role for ${m.email}`} value={m.role}
+                        onChange={(e) => setChangingRole({ m, to: e.target.value as "admin" | "manager" | "staff" })}>
+                        {roleChoices(m).map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+                      </select>
+                    )}
                     {(m.role === "manager" || m.role === "staff") && m.user_id !== user?.id && <button className="btn btn-secondary" aria-expanded={openPerms === m.user_id} onClick={() => setOpenPerms(openPerms === m.user_id ? null : m.user_id)}>Permissions</button>}
                     {m.role !== "owner" && m.user_id !== user?.id && (m.role !== "admin" || isOwner) && (
                       <button className="btn btn-light" onClick={() => setRemoving(m)}><UserMinus size={14} /> Remove</button>
@@ -215,6 +225,9 @@ function Team() {
           </ul>
         )}
       </div>
+      {changingRole && <ConfirmDialog title={`Make ${changingRole.m.email} ${ROLE_LABEL[changingRole.to] === "Admin" ? "an admin" : `a ${ROLE_LABEL[changingRole.to].toLowerCase()}`}?`} confirmLabel="Change role"
+        message={`Their role changes from ${ROLE_LABEL[changingRole.m.role]} to ${ROLE_LABEL[changingRole.to]} right away.${changingRole.to === "admin" ? " Admins always have full access, including the team and settings." : ` Their permissions go back to the ${ROLE_LABEL[changingRole.to]} template${teamPerms[changingRole.m.user_id]?.customized ? ", and the switches you customized for them are cleared" : ""}.`} The change is recorded under Permission changes.`}
+        onCancel={() => setChangingRole(null)} onConfirm={async () => { const { m, to } = changingRole; setChangingRole(null); const r = await setMemberRole(m.user_id, to); notify(r.error ?? `${m.email} is now ${to === "admin" ? "an admin" : `a ${to}`}.`); }} />}
       {removing && <ConfirmDialog title="Remove from the business?" confirmLabel="Remove" message={`${removing.email} will lose access to this business right away. Their sales, appointments and evaluations stay.`}
         onCancel={() => setRemoving(null)} onConfirm={async () => { const r = await team.removeMember(removing.user_id); setRemoving(null); notify(r.error ?? "Removed from the business."); }} />}
     </div>
@@ -235,7 +248,7 @@ function PermissionLog() {
   const label = (k: string) => PERMISSIONS.find((p) => p.key === k)?.label ?? k;
   return (
     <div>
-      {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : rows.length === 0 ? <EmptyState icon={ShieldAlert} title="No permission changes yet" text="When the owner or an admin switches a permission on or off for someone, it is listed here." /> : (
+      {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : rows.length === 0 ? <EmptyState icon={ShieldAlert} title="No permission changes yet" text="When the owner or an admin changes someone's role or switches a permission on or off, it is listed here." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Changed by</th><th className="px-4 py-2">For</th><th className="px-4 py-2">Permission</th><th className="px-4 py-2">Change</th></tr></thead>
@@ -245,8 +258,13 @@ function PermissionLog() {
                   <td className="whitespace-nowrap px-4 py-2 text-slate-500">{when(r.occurred_at)}</td>
                   <td className="px-4 py-2">{r.actor_email ?? "Former member"}</td>
                   <td className="px-4 py-2">{r.email ?? "—"}{r.role ? <span className="ml-1 text-xs text-slate-400">({ROLE_LABEL[r.role] ?? r.role})</span> : null}</td>
-                  <td className="px-4 py-2">{label(r.permission)}</td>
-                  <td className="px-4 py-2"><Badge tone={r.to ? "green" : "rose"}>{r.from ? "On" : "Off"} → {r.to ? "On" : "Off"}</Badge></td>
+                  {r.roleChange ? <>
+                    <td className="px-4 py-2">Role</td>
+                    <td className="px-4 py-2"><Badge tone="blue">{ROLE_LABEL[r.roleChange.from] ?? r.roleChange.from} → {ROLE_LABEL[r.roleChange.to] ?? r.roleChange.to}</Badge></td>
+                  </> : <>
+                    <td className="px-4 py-2">{label(r.permission)}</td>
+                    <td className="px-4 py-2"><Badge tone={r.to ? "green" : "rose"}>{r.from ? "On" : "Off"} → {r.to ? "On" : "Off"}</Badge></td>
+                  </>}
                 </tr>))}
             </tbody>
           </table>

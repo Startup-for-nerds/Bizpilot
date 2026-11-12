@@ -1,7 +1,7 @@
 "use client";
 
 import { uid } from "./uid";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode, useMemo } from "react";
 import { calcSale, statusFor, type DraftLine } from "./sales-calc";
 import { normUnit, unitFactor } from "./units";
 import { hourlyPrice, isHourly } from "./unit-options";
@@ -34,6 +34,12 @@ export type AppointmentInput = {
   id?: string; customer_id: string | null; staff_ids: string[]; shares?: number[]; product_id: string | null; service_name: string; price: number | null;
   starts_at: string; duration_minutes: number; notes: string;
 };
+/** Columns the app may read (cost columns are left out on purpose, see migration 027). Keep in step with the grants there. */
+const PRODUCT_COLUMNS = "id,business_id,category_id,item_type,name,description,sku,unit,selling_price,is_active,created_by,created_at,updated_at,track_stock,stock_qty,reorder_level,is_dish,recipe_yield,default_duration_minutes";
+const SALE_ITEM_COLUMNS = "id,business_id,sale_id,product_id,item_name,item_type,quantity,unit_price,discount_amount,line_total,created_at";
+const STOCK_MOVEMENT_COLUMNS = "id,business_id,product_id,movement_type,quantity,balance_after,supplier_id,sale_id,movement_date,note,created_by,created_at,purchase_id";
+type CostData = { products: Record<string, number>; movements: Record<string, number> };
+
 export type StockInput = { product_id: string; type: "stock_in" | "damaged" | "adjustment"; quantity: number; unit_cost?: number | null; supplier_id?: string | null; note?: string; date?: string };
 export type NewPurchaseInput = {
   supplier_id: string | null; purchase_date: string; reference: string; amount_paid: number; payment_method: string; notes: string;
@@ -42,7 +48,9 @@ export type NewPurchaseInput = {
 export type PurchaseDetail = { items: PurchaseItem[]; payments: PurchasePayment[] };
 export type SaleDetail = { items: SaleItem[]; payments: SalePayment[] };
 type Result = { error: string | null };
-export type PermissionLogEntry = { id: string; occurred_at: string; actor_email: string | null; email: string | null; role: string | null; permission: string; from: boolean; to: boolean };
+export type PermissionLogEntry = { id: string; occurred_at: string; actor_email: string | null; email: string | null; role: string | null; permission: string; from: boolean; to: boolean;
+  /** Set for a role change (migration 028) instead of a single switch. */
+  roleChange?: { from: string; to: string } };
 export type RecordKind = "sale" | "expense";
 
 type Workspace = {
@@ -164,6 +172,8 @@ type Workspace = {
   /** Owner/admin: each member's switches, and changing one (applies at once, written to the audit log). */
   teamPerms: Record<string, { perms: Perms; customized: boolean }>;
   setMemberPermission: (userId: string, key: PermKey, value: boolean) => Promise<Result>;
+  /** Owner/admin: change someone's role. Their switches go back to the new role's template. */
+  setMemberRole: (userId: string, role: "admin" | "manager" | "staff") => Promise<Result>;
   loadPermissionLog: () => Promise<Result & { data?: PermissionLogEntry[] }>;
   /** The signed-in person's own commission (their linked employee record). */
   myCommissions: (from: string, to: string) => Promise<Result & { linked?: boolean; rate?: number; rows?: CommissionRow[] }>;
@@ -280,7 +290,35 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const attachments = useBusinessTable<Attachment>("attachments", { ...scope, seed: [] });
   const categories = useBusinessTable<Category>("categories", { ...scope, seed: DEMO_CATEGORIES, orderBy: "name", ascending: true });
   // refetch: changing an ingredient's cost updates the cost of its dishes (database trigger), so products re-downloads.
-  const products = useBusinessTable<Product>("products", { ...scope, refetch: true, seed: DEMO_PRODUCTS, orderBy: "name", ascending: true });
+  const productsRaw = useBusinessTable<Product>("products", { ...scope, refetch: true, seed: DEMO_PRODUCTS, orderBy: "name", ascending: true, columns: PRODUCT_COLUMNS });
+  // Cost prices are not readable as table columns (migration 027). The database hands them out only to people with
+  // "See cost prices and profit"; everyone else gets nothing and the screens hide cost figures.
+  const [costs, setCosts] = useState<CostData>({ products: {}, movements: {} });
+  const fetchCosts = useCallback(async (): Promise<CostData> => {
+    const empty: CostData = { products: {}, movements: {} };
+    if (isDemo || !supabase || !business) return empty;
+    const { data, error: err } = await supabase.rpc("cost_data", { p_business_id: business.id });
+    let next = empty;
+    if (!err && data) {
+      const d = data as { hidden: boolean; products?: Record<string, number>; movements?: Record<string, number> };
+      next = d.hidden ? empty : { products: d.products ?? {}, movements: d.movements ?? {} };
+    } else if (err?.code === "PGRST202") {
+      // Migration 027 not run yet: the columns are still readable, so read them the old way.
+      const [p, m] = await Promise.all([
+        supabase.from("products").select("id, cost_price").eq("business_id", business.id).not("cost_price", "is", null).limit(5000),
+        supabase.from("stock_movements").select("id, unit_cost").eq("business_id", business.id).not("unit_cost", "is", null).order("created_at", { ascending: false }).limit(5000),
+      ]);
+      next = { products: Object.fromEntries(((p.data ?? []) as { id: string; cost_price: number }[]).map((r) => [r.id, r.cost_price])),
+               movements: Object.fromEntries(((m.data ?? []) as { id: string; unit_cost: number }[]).map((r) => [r.id, r.unit_cost])) };
+    }
+    setCosts(next);
+    return next;
+  }, [isDemo, business]);
+  useEffect(() => { fetchCosts(); }, [fetchCosts, productsRaw.rows]); // costs follow the product list (stock in, purchases and recipes change them)
+  const products = useMemo<TableState<Product>>(() => (isDemo ? productsRaw : {
+    ...productsRaw,
+    rows: productsRaw.rows.map((r) => ({ ...r, cost_price: costs.products[r.id] ?? null })),
+  }), [isDemo, productsRaw, costs]);
   const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
   const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
   const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
@@ -394,11 +432,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }
       if (!supabase) return { error: "Supabase is not configured." };
       const [i, p] = await Promise.all([
-        supabase.from("sale_items").select("*").eq("sale_id", saleId).order("created_at", { ascending: true }),
+        supabase.from("sale_items").select(SALE_ITEM_COLUMNS).eq("sale_id", saleId).order("created_at", { ascending: true }),
         supabase.from("sale_payments").select("*").eq("sale_id", saleId).order("paid_at", { ascending: true }),
       ]);
       if (i.error || p.error) return { error: explain((i.error ?? p.error)!) };
-      return { error: null, data: { items: (i.data ?? []) as SaleItem[], payments: (p.data ?? []) as SalePayment[] } };
+      return { error: null, data: { items: ((i.data ?? []) as unknown as SaleItem[]).map((x) => ({ ...x, unit_cost: null })), payments: (p.data ?? []) as SalePayment[] } };
     },
   };
 
@@ -878,15 +916,26 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     await loadPerms();
     return { error: null };
   }
+  async function setMemberRole(userId: string, newRole: "admin" | "manager" | "staff"): Promise<Result> {
+    if (isDemo) return { error: "In demo mode there are no other members." };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { error: err } = await supabase.rpc("set_member_role", { p_business_id: business.id, p_user_id: userId, p_role: newRole });
+    if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/028_change_member_role.sql in Supabase (see README)." : explain(err) };
+    await Promise.all([reloadTeam(), loadPerms()]);
+    return { error: null };
+  }
   const loadPermissionLog: Workspace["loadPermissionLog"] = async () => {
     if (isDemo) return { error: null, data: [] };
     if (!supabase || !business) return { error: "No active business workspace." };
-    const { data, error: err } = await supabase.from("audit_log").select("id, occurred_at, actor_id, details").eq("business_id", business.id).eq("action", "permission_changed").order("occurred_at", { ascending: false }).limit(300);
+    const { data, error: err } = await supabase.from("audit_log").select("id, occurred_at, actor_id, action, details").eq("business_id", business.id).in("action", ["permission_changed", "role_changed"]).order("occurred_at", { ascending: false }).limit(300);
     if (err) return { error: err.message };
     const emailOf = (id: string | null) => members.find((m) => m.user_id === id)?.email ?? null;
-    type Row = { id: number; occurred_at: string; actor_id: string | null; details: { email?: string; role?: string; permission?: string; from?: boolean; to?: boolean } };
-    return { error: null, data: ((data ?? []) as Row[]).map((r) => ({ id: String(r.id), occurred_at: r.occurred_at, actor_email: emailOf(r.actor_id), email: r.details.email ?? null, role: r.details.role ?? null,
-      permission: r.details.permission ?? "", from: !!r.details.from, to: !!r.details.to })) };
+    type Row = { id: number; occurred_at: string; actor_id: string | null; action: string; details: { email?: string; user_id?: string; role?: string; permission?: string; from?: boolean | string; to?: boolean | string } };
+    return { error: null, data: ((data ?? []) as Row[]).map((r) => r.action === "role_changed"
+      ? { id: String(r.id), occurred_at: r.occurred_at, actor_email: emailOf(r.actor_id), email: emailOf(r.details.user_id ?? null), role: String(r.details.to ?? ""), permission: "", from: false, to: false,
+          roleChange: { from: String(r.details.from ?? ""), to: String(r.details.to ?? "") } }
+      : { id: String(r.id), occurred_at: r.occurred_at, actor_email: emailOf(r.actor_id), email: r.details.email ?? null, role: r.details.role ?? null,
+          permission: r.details.permission ?? "", from: !!r.details.from, to: !!r.details.to }) };
   };
   const myCommissions: Workspace["myCommissions"] = async (from, to) => {
     if (isDemo) return { error: null, linked: false, rate: 0, rows: [] };
@@ -1000,7 +1049,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return products.update(productId, lines.length ? { is_dish: true, recipe_yield: servings, cost_price: cost } : { is_dish: false, recipe_yield: 1 });
       }
       if (!supabase || !business) return { error: "No active business workspace." };
-      const { error: err } = await supabase.rpc("set_recipe", { p_business_id: business.id, p_product_id: productId, p_yield: servings, p_lines: lines });
+      const args = { p_business_id: business.id, p_product_id: productId, p_yield: servings, p_lines: lines };
+      let { error: err } = await supabase.rpc("save_recipe", args); // checks "See cost prices and profit" (migration 027)
+      if (err?.code === "PGRST202") ({ error: err } = await supabase.rpc("set_recipe", args)); // 027 not run yet
       if (err) return { error: err.code === "PGRST202" ? "Run supabase/migrations/015_recipe_units_ingredient_stock.sql in Supabase (see README)." : explain(err) };
       await Promise.all([products.reload(), recipeLines.reload()]);
       return { error: null };
@@ -1026,10 +1077,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     async movements(productId, limit = 200) {
       if (isDemo) return { error: null, data: demoMoves.current.filter((m) => !productId || m.product_id === productId).slice(0, limit) };
       if (!supabase || !business) return { error: "No active business workspace." };
-      let q = supabase.from("stock_movements").select("*").eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
+      let q = supabase.from("stock_movements").select(STOCK_MOVEMENT_COLUMNS).eq("business_id", business.id).order("created_at", { ascending: false }).limit(limit);
       if (productId) q = q.eq("product_id", productId);
-      const { data, error: err } = await q;
-      return err ? { error: err.code === "42P01" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : explain(err) } : { error: null, data: (data ?? []) as StockMovement[] };
+      const [{ data, error: err }, c] = await Promise.all([q, fetchCosts()]);
+      if (err) return { error: err.code === "42P01" ? "Run supabase/migrations/012_retail_inventory.sql in Supabase (see README)." : explain(err) };
+      return { error: null, data: ((data ?? []) as unknown as StockMovement[]).map((m) => ({ ...m, unit_cost: c.movements[m.id] ?? null })) };
     },
     async record(i) {
       if (isDemo) {
@@ -1095,7 +1147,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, loadPermissionLog, myCommissions,
+    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
