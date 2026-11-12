@@ -1,5 +1,6 @@
 "use client";
 
+import { uid } from "@/lib/uid";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { amountMatches } from "@/lib/search";
@@ -116,7 +117,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
 /* ------------------------------------------------------------------ New sale */
 
 type Line = { key: string; productId: string; name: string; qty: string; price: string; disc: string };
-const newLine = (): Line => ({ key: crypto.randomUUID(), productId: "", name: "", qty: "1", price: "", disc: "0" });
+const newLine = (): Line => ({ key: uid(), productId: "", name: "", qty: "1", price: "", disc: "0" });
 const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n : 0; };
 const today = () => dayKey(new Date());
 

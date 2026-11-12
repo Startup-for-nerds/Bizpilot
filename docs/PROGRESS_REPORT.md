@@ -34,6 +34,16 @@ We are now building the **security and speed foundation** before more features. 
 - **Edge Function helpers** for the next steps: sign-in check, allowed-sites list, input checks, safe error messages, logs without secrets
 - Tested: build, every tab and a PDF download in a real browser with no blocked content, 25 database tests for the audit log, 7 tests for the helpers
 
+### Optimization pass (branch `optimization`, no database changes)
+- **Faster first load**: each screen, each report tab and the chart library download only when opened (387 kB → 203 kB before the first screen shows)
+- **Less data at sign-in**: tables for switched-off modules are not loaded; report schedules load when Reports is first opened (a retail business: 22 → 10 requests)
+- **No re-download after simple saves**: the saved row goes straight into the list. Products still re-downloads because dish costs follow ingredient costs
+- **Plain error messages everywhere** (`lib/errors.ts`): no raw database text on screen; our own database messages ("Enter the amount to bill") still show
+- **Buttons never get stuck** on "Saving…" or "Working…" after an unexpected failure
+- **Bug fixed**: with fractional quantities (e.g. 0.036 kg × ₱136.25) the sale preview and demo mode showed one centavo less than the database saves. Rounding now matches the database
+- **Tests**: `npm test` checks sale totals, payment status, equal and 60/40 splits, commission rates and project profit
+- Tested: type-check, build, `npm test`, every screen and report tab in demo mode, a forced save failure. Not yet tested on the live project (checklist section 23)
+
 ### Phase 0.5: Industry-specific modules (in progress)
 Modules are switched on per business in **Settings**, and the menu and Overview adapt to what is on.
 - **Step 1, Retail inventory (migration 012):** track stock per product, stock in, damaged/lost and stock-count adjustments, automatic deduction when you sell, low and out-of-stock warnings, stock value, stock history, suppliers
@@ -54,7 +64,8 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 ## Not done yet
 | Item | Status |
 |---|---|
-| Run migration 024 on the live project and test checklist section 22 | **Waiting for your go-ahead** (I will not run it on live without you asking) |
+| Test Build D2 on the live project with a staff login (checklist section 22) | Migration 024 is on the live project (confirmed 12 Nov). **Waiting for your click-through test** |
+| Run migration 026 (security advisor clean-up) on the live project | **Waiting for your go-ahead** |
 | Hide cost prices and profit per person ("See cost prices and profit" switch) | Not built. Cost columns sit in the same tables as prices, so hiding them needs its own step and a design choice (see Known limitations) |
 | Changing a member's role after they joined (for example staff to manager) | Not built (remove and re-invite for now) |
 | Security foundation part 2: pagination for long lists | **Next** |
@@ -76,7 +87,7 @@ Migrations 001 to 025 are on the live project (024 was confirmed there on 12 Nov
 - **Permissions (D2):** cost prices and profit are not hidden yet for people with limited access: someone who can open Products still sees cost prices, and their own-sales reports show profit on those sales. Someone with "Manage employees" sees each employee's commission % in the private details even without "See others' commissions and pay". Appointments (with prices) stay visible to every member so anyone can book and avoid clashes. Permission changes follow the audit log's 1-year retention rule (the clean-up job is not scheduled yet). If an older migration is re-run, run 024 again afterwards.
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
 - "Overdue" counts from the sale date because payment terms do not exist yet.
-- Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.
+- Lists load up to 5,000 rows and filter in the browser (only for modules that are switched on); only the first business a user belongs to loads.
 - Profit is overstated for product sales with no cost price (the dashboard warns).
 - Recipe ingredient order may change when a dish is re-opened. Ingredient stock unit cannot be changed while recipes or conversions use it. Kitchen sizes assumed: 1 tsp = 5 ml, 1 tbsp = 15 ml, 1 cup = 240 ml.
 - Not verified live: deployed email function and timer (paused); checklist sections 17–21 on the live project (database and function are in place, the screens are not tested live yet).
@@ -88,7 +99,7 @@ Migrations 001 to 025 are on the live project (024 was confirmed there on 12 Nov
 - Supabase-first backend; new Supabase project in Singapore; security and speed foundation before more features (agreed 10–11 Nov 2026).
 
 ## Your next steps
-1. In GitHub Desktop, switch to the `merge-projects` branch, run `npm install`, then `npm run dev`.
-2. Make sure the Edge Function secret `APP_URL` is set to `http://localhost:3000` (Supabase → Edge Functions → Secrets).
-3. Work through `docs/TEST_CHECKLIST.md` sections **18–21** and re-check section 17 on the new pages (`/share` and `/join`): no red Content Security Policy errors. Section 17's audit-log checks can now be done too (the audit log is live).
-4. Tell me the result. If it passes, merge `merge-projects` into `working`. Next: the UI/UX redesign and code clean-up (planned, waiting for your go), then Build D2 (per-person permission switches, "My work" Overview for staff, permission audit log), security foundation part 2 (pagination), then reminders and online booking. Optional extras still waiting for your go-ahead: waste tracking and the menu-engineering report.
+1. In VS Code: `git fetch`, then `git checkout optimization`, then `npm install` and `npm run dev`.
+2. Work through `docs/TEST_CHECKLIST.md` section **23** (a few minutes; it repeats the daily actions on your live data), and section **22** (per-person permissions) with a staff login.
+3. Tell me the result. If it passes, merge `optimization` into `working`. Then your co-developer can start stage 7 (splitting `lib/workspace.tsx`) on a new branch from the updated `working`, with nobody else editing that file meanwhile.
+4. Next in the agreed order: the redesign (your co-developer's design system), Build D2, security foundation part 2 (pagination), then reminders and online booking.

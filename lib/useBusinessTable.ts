@@ -1,7 +1,9 @@
 "use client";
 
+import { uid } from "./uid";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "./supabase";
+import { explain } from "./errors";
 
 export type TableState<T> = {
   rows: T[];
@@ -20,17 +22,13 @@ type Opts<T> = {
   seed: T[];
   orderBy?: string;
   ascending?: boolean;
+  /** Set false to skip loading (a module that is switched off, or a screen not opened yet). Demo data ignores it. */
+  enabled?: boolean;
+  /** Re-download the whole table after each change. Needed only when a database trigger changes OTHER rows of the same table. */
+  refetch?: boolean;
   /** Columns to load (default all). Needed for tables where some columns are not readable, e.g. secrets. */
   columns?: string;
 };
-
-function explain(error: { message: string; code?: string }): string {
-  if (error.code === "23505") return "That value already exists (for example a duplicate name or SKU).";
-  if (error.code === "42501" || /row-level security/i.test(error.message))
-    return "You do not have permission to do that.";
-  if (error.code === "42P01") return "A database table is missing. Run the latest SQL migration (see README).";
-  return error.message;
-}
 
 /**
  * Loads and mutates one business-owned table.
@@ -38,7 +36,7 @@ function explain(error: { message: string; code?: string }): string {
  * - Connected mode: reads/writes Supabase, always scoped by business_id (RLS enforces it server-side too).
  */
 export function useBusinessTable<T extends { id: string }>(table: string, opts: Opts<T>): TableState<T> {
-  const { businessId, userId, demo, orderBy = "created_at", ascending = false, columns = "*" } = opts;
+  const { businessId, userId, demo, orderBy = "created_at", ascending = false, columns = "*", enabled = true, refetch = false } = opts;
   const seedRef = useRef(opts.seed);
   const requestId = useRef(0);
   const [rows, setRows] = useState<T[]>(demo ? opts.seed : []);
@@ -48,7 +46,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
   const reload = useCallback(async () => {
     if (demo) return;
     const id = ++requestId.current;
-    if (!supabase || !businessId) {
+    if (!supabase || !businessId || !enabled) {
       setRows([]);
       setLoading(false);
       return;
@@ -67,7 +65,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       setRows([]);
     } else setRows((data ?? []) as unknown as T[]);
     setLoading(false);
-  }, [demo, businessId, table, orderBy, ascending, columns]);
+  }, [demo, businessId, table, orderBy, ascending, columns, enabled]);
 
   useEffect(() => {
     if (!demo) {
@@ -76,9 +74,17 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     }
   }, [demo, businessId, reload]);
 
+  // After a change, put the row the database returned into the list instead of downloading the table again.
+  // shortcut: correct only while no trigger changes other rows of the same table; such a table passes refetch (products does).
+  const place = (row: T) =>
+    setRows((r) => [row, ...r.filter((x) => x.id !== row.id)].sort((a, b) => {
+      const x = String((a as Record<string, unknown>)[orderBy] ?? ""), y = String((b as Record<string, unknown>)[orderBy] ?? "");
+      return ascending ? x.localeCompare(y) : y.localeCompare(x);
+    }));
+
   const create: TableState<T>["create"] = async (values) => {
     if (demo) {
-      const row = { id: crypto.randomUUID(), created_at: new Date().toISOString(), ...values } as unknown as T;
+      const row = { id: uid(), created_at: new Date().toISOString(), ...values } as unknown as T;
       setRows((r) => [row, ...r]);
       return { error: null, row };
     }
@@ -86,10 +92,10 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     const { data, error: err } = await supabase
       .from(table)
       .insert({ ...values, business_id: businessId, created_by: userId })
-      .select()
+      .select(columns)
       .single();
     if (err) return { error: explain(err) };
-    await reload();
+    if (refetch) await reload(); else place(data as unknown as T);
     return { error: null, row: data as unknown as T };
   };
 
@@ -104,10 +110,10 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       .update(values)
       .eq("id", id)
       .eq("business_id", businessId)
-      .select("id");
+      .select(columns);
     if (err) return { error: explain(err) };
     if (!data?.length) return { error: "Nothing was updated. You may not have permission." };
-    await reload();
+    if (refetch) await reload(); else place(data[0] as unknown as T);
     return { error: null };
   };
 
@@ -125,7 +131,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       .select("id");
     if (err) return { error: explain(err) };
     if (!data?.length) return { error: "Nothing was deleted. Only owners, admins, and managers can delete." };
-    await reload();
+    if (refetch) await reload(); else setRows((r) => r.filter((x) => x.id !== id));
     return { error: null };
   };
 

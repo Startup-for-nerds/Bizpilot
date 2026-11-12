@@ -16,3 +16,4 @@ supabase/.temp
 # Tools and OS
 .vercel
 .DS_Store
+.test-build

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
+import { IN_USE } from "@/lib/errors";
 import { localDate } from "@/lib/services";
 import type { EmploymentStatus, StaffMember } from "@/lib/types";
 import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
@@ -63,7 +64,7 @@ export default function Employees() {
       {deleting && <ConfirmDialog title="Delete employee?" message={`"${deleting.name}" and their personal details will be removed for good. If they have sales or appointments, deleting is blocked. Use Resigned or Terminated for people who left.`}
         onCancel={() => setDeleting(null)} onConfirm={async () => {
           const r = await staff.remove(deleting.id); setDeleting(null);
-          notify(r.error ? (/foreign key|violates|referenced/i.test(r.error) ? "This person has sales or appointments, so they cannot be deleted. Edit them and set their status to Resigned or Terminated instead." : r.error) : "Employee deleted.");
+          notify(r.error ? (r.error === IN_USE ? "This person has sales or appointments, so they cannot be deleted. Edit them and set their status to Resigned or Terminated instead." : r.error) : "Employee deleted.");
         }} />}
     </div>
   );

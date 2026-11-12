@@ -3,20 +3,26 @@
 import { Download } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { expenseCategory } from "@/lib/expenses";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
+import { LoadingState } from "../ui";
 import type { NavFilter } from "@/lib/dashboard";
-import ProfitReportView from "./ProfitReport";
-import ReceivablesView from "./Receivables";
-import CashFlowView from "./CashFlowReport";
-import AutomatedReports from "./AutomatedReports";
-import SalesReportView from "./SalesReport";
-import ExpenseReportView from "./ExpenseReport";
+
+// Each report tab loads when opened, so the chart library is not downloaded for tabs nobody looks at.
+const loading = () => <LoadingState />;
+const ProfitReportView = dynamic(() => import("./ProfitReport"), { loading });
+const ReceivablesView = dynamic(() => import("./Receivables"), { loading });
+const CashFlowView = dynamic(() => import("./CashFlowReport"), { loading });
+const AutomatedReports = dynamic(() => import("./AutomatedReports"), { loading });
+const SalesReportView = dynamic(() => import("./SalesReport"), { loading });
+const ExpenseReportView = dynamic(() => import("./ExpenseReport"), { loading });
 
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function Reports({ initial, goTo }: { initial?: NavFilter; goTo?: (section: string, filter?: NavFilter) => void }) {
   const [tab, setTab] = useState<"profit" | "sales" | "expenses" | "cashflow" | "receivables" | "automated" | "export">((["profit", "sales", "expenses", "cashflow", "receivables", "automated", "export"] as const).find((t) => t === initial?.tab) ?? "profit");
-  const { sales, expenses, customers, categories, receipts, business } = useWorkspace();
+  const { sales, expenses, customers, categories, receipts, business, loadReportTables } = useWorkspace();
+  useEffect(loadReportTables, [loadReportTables]);
 
   function exportCSV() {
     const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "";

@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Package, Pencil, Plus, Search, Trash2 } from "lucide-react";
 import { amountMatches } from "@/lib/search";
 import { useWorkspace } from "@/lib/workspace";
+import { IN_USE } from "@/lib/errors";
 import { money, round2 } from "@/lib/format";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product } from "@/lib/types";
@@ -109,7 +110,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
       {deleting && (
         <ConfirmDialog title="Delete item?" message={`"${deleting.name}" will be permanently removed from your catalog. Consider marking it Inactive instead if you may sell it again.`}
           onCancel={() => setDeleting(null)}
-          onConfirm={async () => { const r = await products.remove(deleting.id); setDeleting(null); notify(r.error ? (/recipe_lines/.test(r.error) ? "This item is an ingredient in a recipe. Remove it from the recipe first (Menu tab)." : r.error) : "Item deleted."); }} />
+          onConfirm={async () => { const r = await products.remove(deleting.id); setDeleting(null); notify(r.error ? (r.error === IN_USE ? "This item is still used, for example as an ingredient in a recipe. Remove it from the recipe first (Menu tab)." : r.error) : "Item deleted."); }} />
       )}
     </section>
   );
