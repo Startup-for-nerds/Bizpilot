@@ -66,6 +66,9 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Phases 0.6 to 1.1 | Not started |
 | Scalability work (business switcher, load tests) | Deferred by you |
 
+## Fix on 12 Nov 2026: client links failed after the PIN
+Entering a correct PIN on a client link showed "This link does not work". Cause: the `open-shared-evaluation` Edge Function forwarded the visitor's browser "user-agent" on its own database call, and Supabase blocks a secret key that arrives with a browser user-agent (the live log shows "Forbidden use of secret API key in browser"). Fixed in the function (visitor details now travel in `x-visitor-ip` / `x-visitor-user-agent`) and in migration 025 (the access log reads those, only from server calls). **Not live until the function is redeployed and 025 is run.** Tested: migration 025 on the scratch database; the function itself is not re-tested live yet.
+
 ## Known limitations
 - **Permissions (D2):** cost prices and profit are not hidden yet for people with limited access: someone who can open Products still sees cost prices, and their own-sales reports show profit on those sales. Someone with "Manage employees" sees each employee's commission % in the private details even without "See others' commissions and pay". Appointments (with prices) stay visible to every member so anyone can book and avoid clashes. Permission changes follow the audit log's 1-year retention rule (the clean-up job is not scheduled yet). If an older migration is re-run, run 024 again afterwards.
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
