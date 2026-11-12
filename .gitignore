@@ -17,3 +17,6 @@ supabase/.temp
 .vercel
 .DS_Store
 .test-build
+
+# Graphify output: each person builds their own (graphify update .)
+graphify-out/
