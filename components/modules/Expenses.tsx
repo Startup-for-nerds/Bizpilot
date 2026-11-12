@@ -103,8 +103,8 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
 }
 
 function ExpenseForm({ expense, onClose }: { expense: Expense | null; onClose: () => void }) {
-  const { expenses, categories, receipts, notify, projects, business } = useWorkspace();
-  const projectsOn = !!business?.modules?.projects;
+  const { expenses, categories, receipts, notify, projects, business, can } = useWorkspace();
+  const projectsOn = !!business?.modules?.projects && can("view_projects");
   const expenseCats = categories.rows.filter((c) => c.kind === "expense");
   const [f, setF] = useState({
     date: expense?.expense_date ?? dayKey(new Date()), description: expense?.description ?? "", amount: expense ? String(expense.amount) : "",

@@ -16,19 +16,19 @@ const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["eval
 type Tab = (typeof TABS)[number][0];
 
 export default function Services({ initialTab }: { initialTab?: Tab }) {
-  const { role, isDemo } = useWorkspace();
-  const canSeePay = isDemo || role === "owner" || role === "admin" || role === "manager";
+  const { can } = useWorkspace();
+  const canSeePay = can("view_pay");
   const [tab, setTab] = useState<Tab>(initialTab ?? "appointments");
   return (
     <div className="space-y-6">
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-        {TABS.filter(([k]) => k !== "commissions" || canSeePay).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>)}
+        {TABS.filter(([k]) => canSeePay || (k !== "performance")).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{k === "commissions" && !canSeePay ? "My commission" : l}</button>)}
       </div>
       {tab === "appointments" && <AppointmentsTab />}
       {tab === "calendar" && <CalendarTab />}
       {tab === "evaluations" && <Evaluations />}
-      {tab === "performance" && <PerformanceTab />}
-      {tab === "commissions" && canSeePay && <CommissionsTab />}
+      {tab === "performance" && canSeePay && <PerformanceTab />}
+      {tab === "commissions" && (canSeePay ? <CommissionsTab /> : <MyCommissionTab />)}
     </div>
   );
 }
@@ -274,6 +274,36 @@ function PerformanceTab() {
             </tbody>
           </table>
         </div>
+      )}
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- My commission (people without "See others' commissions and pay") */
+function MyCommissionTab() {
+  const { myCommissions } = useWorkspace();
+  const now = new Date();
+  const [from, setFrom] = useState(localDate(new Date(now.getFullYear(), now.getMonth(), 1)));
+  const [to, setTo] = useState(localDate(now));
+  const [d, setD] = useState<{ linked: boolean; rate: number; row: CommissionRow | null } | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true; setD(null); setError("");
+    myCommissions(from, to).then((r) => { if (!live) return; if (r.error) setError(r.error); else setD({ linked: !!r.linked, rate: r.rate ?? 0, row: r.rows?.[0] ?? null }); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [from, to]);
+  return (
+    <section className="card overflow-hidden">
+      <div className="flex flex-col gap-3 border-b border-slate-100 p-5 md:flex-row md:items-end md:justify-between">
+        <div><h2 className="font-bold">My commission</h2><p className="mt-1 text-xs text-slate-400">Your share of each sale you are credited for, at your rate. Earned follows what customers have paid.</p></div>
+        <DateRange from={from} to={to} onFrom={setFrom} onTo={setTo} />
+      </div>
+      {error ? <ErrorState message={error} /> : d === null ? <LoadingState /> : !d.linked ? <EmptyState icon={UserRound} title="Your login is not linked to an employee record" text="Ask the owner or an admin to link it in Employees, then your commission appears here." /> : (
+        <dl className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5">
+          {[["Rate", `${d.rate}%`], ["Jobs", String(d.row?.jobs ?? 0)], ["My share of sales", money(d.row?.revenue ?? 0)], ["Earned", money(d.row?.earned ?? 0)], ["Pending", money(d.row?.pending ?? 0)]].map(([l, v]) => (
+            <div key={l} className="rounded-xl bg-slate-50 p-4"><dt className="text-xs font-semibold text-slate-500">{l}</dt><dd className="mt-1 text-xl font-extrabold">{v}</dd></div>))}
+        </dl>
       )}
     </section>
   );

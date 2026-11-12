@@ -38,7 +38,7 @@ export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleD
 };
 
 export default function Sales({ initial }: { initial?: NavFilter }) {
-  const { sales, customers, staff } = useWorkspace();
+  const { sales, customers, staff, can } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
@@ -60,8 +60,8 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded</p></div>
-        <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>
+        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded{can("view_all_sales") ? "" : " (yours only)"}</p></div>
+        {can("record_sales") && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>}
       </div>
       <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
@@ -121,8 +121,8 @@ const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n 
 const today = () => dayKey(new Date());
 
 function NewSale({ onClose }: { onClose: () => void }) {
-  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business, projects } = useWorkspace();
-  const projectsOn = !!business?.modules?.projects;
+  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business, projects, can } = useWorkspace();
+  const projectsOn = !!business?.modules?.projects && can("view_projects");
   const [projectId, setProjectId] = useState("");
   const servicesOn = !!business?.modules?.services;
   const [staffId, setStaffId] = useState("");
@@ -261,7 +261,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
 /* --------------------------------------------------------------- Sale detail */
 
 function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => void }) {
-  const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo } = useWorkspace();
+  const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo, can } = useWorkspace();
   const sale = sales.rows.find((s) => s.id === saleId) as Sale | undefined;
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [loadError, setLoadError] = useState("");
@@ -323,7 +323,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
             </ul>
           )}
 
-          {balance > 0 && (
+          {balance > 0 && can("record_sales") && (
             <form className="mt-4 rounded-xl border border-slate-200 p-4" onSubmit={(e) => { e.preventDefault(); addPayment(); }}>
               <div className="mb-2 text-sm font-bold">Record a payment</div>
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
