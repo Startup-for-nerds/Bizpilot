@@ -5,6 +5,7 @@ import { calcSale, statusFor, type DraftLine } from "./sales-calc";
 import { normUnit, unitFactor } from "./units";
 import { hourlyPrice, isHourly } from "./unit-options";
 import { creditsOf, equalShares } from "./services";
+import { ALL_PERMS, roleTemplate, type PermKey, type Perms } from "./permissions";
 import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
 import { isSupabaseConfigured, supabase } from "./supabase";
@@ -39,6 +40,7 @@ export type NewPurchaseInput = {
 export type PurchaseDetail = { items: PurchaseItem[]; payments: PurchasePayment[] };
 export type SaleDetail = { items: SaleItem[]; payments: SalePayment[] };
 type Result = { error: string | null };
+export type PermissionLogEntry = { id: string; occurred_at: string; actor_email: string | null; email: string | null; role: string | null; permission: string; from: boolean; to: boolean };
 export type RecordKind = "sale" | "expense";
 
 type Workspace = {
@@ -152,6 +154,15 @@ type Workspace = {
     revokeInvite: (id: string) => Promise<Result>;
     removeMember: (userId: string) => Promise<Result>;
   };
+  /** Build D2: what the signed-in person may do. The database enforces it; screens use it to hide what cannot be used. */
+  perms: Perms;
+  can: (key: PermKey) => boolean;
+  /** Owner/admin: each member's switches, and changing one (applies at once, written to the audit log). */
+  teamPerms: Record<string, { perms: Perms; customized: boolean }>;
+  setMemberPermission: (userId: string, key: PermKey, value: boolean) => Promise<Result>;
+  loadPermissionLog: () => Promise<Result & { data?: PermissionLogEntry[] }>;
+  /** The signed-in person's own commission (their linked employee record). */
+  myCommissions: (from: string, to: string) => Promise<Result & { linked?: boolean; rate?: number; rows?: CommissionRow[] }>;
   /** Join a business with an invite link (the person must be signed in). */
   acceptInvite: (token: string) => Promise<Result>;
   /** Which employee record is linked to which BizPilot login (owner/admin only). */
@@ -831,6 +842,49 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null };
   }
 
+  // ---- Permissions (migration 024). Until it is run, everyone keeps the access they had before.
+  const missingD2 = "Run supabase/migrations/024_member_permissions.sql in Supabase (see README).";
+  const [perms, setPerms] = useState<Perms>(ALL_PERMS);
+  const [teamPerms, setTeamPerms] = useState<Workspace["teamPerms"]>({});
+  const loadPerms = useCallback(async () => {
+    if (isDemo || !supabase || !business) { setPerms(ALL_PERMS); setTeamPerms({}); return; }
+    const { data, error: err } = await supabase.rpc("my_permissions", { p_business_id: business.id });
+    if (err || !data) { setPerms(ALL_PERMS); return; } // migration not run yet: the database still allows everything
+    setPerms({ ...roleTemplate(role), ...(data as Partial<Perms>) });
+    if (role === "owner" || role === "admin") {
+      const t = await supabase.rpc("team_permissions", { p_business_id: business.id });
+      setTeamPerms(Object.fromEntries(((t.data ?? []) as { user_id: string; perms: Perms; customized: boolean }[]).map((r) => [r.user_id, { perms: r.perms, customized: r.customized }])));
+    }
+  }, [isDemo, business, role]);
+  useEffect(() => { loadPerms(); }, [loadPerms]);
+  const can = useCallback((k: PermKey) => perms[k] !== false, [perms]);
+  async function setMemberPermission(userId: string, key: PermKey, value: boolean): Promise<Result> {
+    if (isDemo) return { error: "In demo mode there are no other members." };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { error: err } = await supabase.rpc("set_member_permissions", { p_business_id: business.id, p_user_id: userId, p_perms: { [key]: value } });
+    if (err) return { error: err.code === "PGRST202" ? missingD2 : err.message };
+    await loadPerms();
+    return { error: null };
+  }
+  const loadPermissionLog: Workspace["loadPermissionLog"] = async () => {
+    if (isDemo) return { error: null, data: [] };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.from("audit_log").select("id, occurred_at, actor_id, details").eq("business_id", business.id).eq("action", "permission_changed").order("occurred_at", { ascending: false }).limit(300);
+    if (err) return { error: err.message };
+    const emailOf = (id: string | null) => members.find((m) => m.user_id === id)?.email ?? null;
+    type Row = { id: number; occurred_at: string; actor_id: string | null; details: { email?: string; role?: string; permission?: string; from?: boolean; to?: boolean } };
+    return { error: null, data: ((data ?? []) as Row[]).map((r) => ({ id: String(r.id), occurred_at: r.occurred_at, actor_email: emailOf(r.actor_id), email: r.details.email ?? null, role: r.details.role ?? null,
+      permission: r.details.permission ?? "", from: !!r.details.from, to: !!r.details.to })) };
+  };
+  const myCommissions: Workspace["myCommissions"] = async (from, to) => {
+    if (isDemo) return { error: null, linked: false, rate: 0, rows: [] };
+    if (!supabase || !business) return { error: "No active business workspace." };
+    const { data, error: err } = await supabase.rpc("my_commissions", { p_business_id: business.id, p_from: from || null, p_to: to || null });
+    if (err) return { error: err.code === "PGRST202" ? missingD2 : err.message };
+    const d = data as { linked: boolean; rate?: number; rows: CommissionRow[] };
+    return { error: null, linked: d.linked, rate: Number(d.rate ?? 0), rows: (d.rows ?? []).map((r) => ({ ...r, jobs: Number(r.jobs), revenue: Number(r.revenue), collected: Number(r.collected), commission: Number(r.commission), earned: Number(r.earned), pending: Number(r.pending) })) };
+  };
+
   // ---- Which employee record belongs to which login (owner/admin only; others get an empty list)
   const [employeeLogins, setEmployeeLogins] = useState<Record<string, string>>({});
   const loadLogins = useCallback(async () => {
@@ -1029,7 +1083,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite,
+    sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, loadPermissionLog, myCommissions,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

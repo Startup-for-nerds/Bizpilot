@@ -246,3 +246,26 @@ Set up: you need the owner login plus two more logins that are **members** of th
 - [ ] Right after the client has opened the link, sign in as a staff member who is not assigned to that evaluation: it is still not listed for them and they cannot open its file.
 - [ ] In the SQL Editor: `select has_function_privilege('anon', 'public.unlock_shared_evaluation(text,text)', 'execute');` returns **false**.
 - [ ] Supabase → Edge Functions → **open-shared-evaluation** → Logs: no errors after opening a link.
+
+## 22. Per-person permissions (Build D2) — run migration 024 first (after 023)
+Set up: the owner login, plus a **staff** member and a **manager** member invited from Settings → Team & invites. Link the staff member to an employee record (pick the employee when inviting, or Employees → edit → BizPilot login). Record a few sales as the owner: one with that employee chosen, one with nobody, and one appointment shared 60/40 between that employee and another.
+**As the owner**
+- [ ] Settings → Team & invites: each manager/staff member has a **Permissions** button. The owner and admins show "always have full access". A manager starts with everything On; a staff member starts with only "Record sales and take payments" On.
+- [ ] Switch "See all expenses" On for the staff member: a message confirms it, the row shows **Customized** and "changed from template". Settings → **Permission changes** lists who changed it, for whom, and Off → On.
+- [ ] You cannot change your own permissions, and a manager or staff member does not see the Permissions buttons.
+**As the staff member (default switches)**
+- [ ] Overview says "your own work": My sales this month, My share of sales, Commission earned / pending, Still owed on my sales, My recent sales, My next appointments. No business totals.
+- [ ] The menu has no **Reports** and no **Projects**. Inventory shows only Stock on hand and Stock history, with no Stock in / Adjust buttons.
+- [ ] Sales shows "(yours only)": the sale credited to them, the shared appointment sale and any sale they record themselves, but not the owner's other sale. Opening one shows its lines and payments; they can add a payment to their own sale.
+- [ ] Expenses: they can add an expense and see it, but not the owner's expenses or their receipts.
+- [ ] Services → **My commission** shows only their own figures (their share of the 60/40 sale at their own rate). There is no Staff performance tab.
+- [ ] Employees: the list is visible but there are no Add / Edit buttons.
+- [ ] Customers → a customer page shows only the sales this person may see.
+**Switches, one at a time (owner flips, staff member reloads)**
+- [ ] "Record sales and take payments" Off: no New sale button; marking an appointment done is refused with a clear message.
+- [ ] "See all sales" On: the Overview becomes the normal business Overview and Sales lists everything.
+- [ ] "See reports" On: the Reports tab appears. With "See all sales" Off, the reports total only that person's own sales (they never show hidden figures).
+- [ ] "Purchases and suppliers", "Manage stock", "Projects and billing", "Manage employees", "See others' commissions and pay": each one brings back its tab or buttons when On.
+- [ ] For the manager, switch "See all expenses" Off: they now see only expenses they entered themselves.
+**Database check (Supabase SQL Editor is not needed; this is what was tested on the scratch database)**
+- [ ] Nothing to run. If something a person should not see does appear, tell me which screen: the database rule is wrong, not just the screen.

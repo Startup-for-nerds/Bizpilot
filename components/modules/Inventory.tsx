@@ -14,8 +14,10 @@ import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingSta
 type Tab = "stock" | "history" | "purchases" | "suppliers";
 
 export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
-  const { products } = useWorkspace();
-  const [tab, setTab] = useState<Tab>((initial?.tab as Tab) ?? "stock");
+  const { products, can } = useWorkspace();
+  const buying = can("view_purchases");
+  const [tab0, setTab] = useState<Tab>((initial?.tab as Tab) ?? "stock");
+  const tab: Tab = !buying && (tab0 === "purchases" || tab0 === "suppliers") ? "stock" : tab0;
   const sum = useMemo(() => summarizeStock(products.rows), [products.rows]);
 
   return (
@@ -34,7 +36,7 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
       {sum.negative > 0 && <p className="rounded-lg bg-rose-50 px-3 py-2 text-xs text-rose-800">{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</p>}
 
       <div role="tablist" className="inline-flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold print:hidden">
-        {([["stock", "Stock on hand"], ["history", "Stock history"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]] as const).map(([k, l]) => (
+        {([["stock", "Stock on hand"], ["history", "Stock history"], ["purchases", "Purchases"], ["suppliers", "Suppliers"]] as const).filter(([k]) => buying || (k !== "purchases" && k !== "suppliers")).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>
         ))}
       </div>
@@ -47,7 +49,8 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
 const STATE_BADGE = { out: <Badge tone="rose">Out of stock</Badge>, low: <Badge tone="amber">Low stock</Badge>, ok: <Badge tone="green">In stock</Badge> };
 
 function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
-  const { products, canDelete, notify } = useWorkspace();
+  const { products, canDelete, notify, can } = useWorkspace();
+  const stockOk = can("manage_stock");
   const goToProducts = () => goTo("Products & Services");
   const [q, setQ] = useState(initial?.q ?? "");
   const [filter, setFilter] = useState(initial?.status ?? "all");
@@ -90,8 +93,8 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
                   <td className="px-5 py-4 text-right">{money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}</td>
                   <td className="px-5 py-4">{STATE_BADGE[stockState(p)]}</td>
                   <td className="whitespace-nowrap px-5 py-4 text-right">
-                    <button className="btn btn-light !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={14} /> Stock in</button>
-                    {canDelete && <button className="btn btn-light ml-2 !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "adjust" })}><SlidersHorizontal size={14} /> Adjust</button>}
+                    {stockOk && <button className="btn btn-light !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={14} /> Stock in</button>}
+                    {canDelete && stockOk && <button className="btn btn-light ml-2 !px-3 !py-1.5 text-xs" onClick={() => setActing({ p, mode: "adjust" })}><SlidersHorizontal size={14} /> Adjust</button>}
                   </td>
                 </tr>
               ))}

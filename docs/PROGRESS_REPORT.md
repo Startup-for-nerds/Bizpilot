@@ -40,6 +40,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 2, Supplier purchases (migration 013):** record stock bought from suppliers, pay now or later, "You owe suppliers", average cost updates, supplier payments appear as money out in Cash flow (purchases are not expenses)
 - **Step 3a, Restaurants: menu and recipes (migration 014):** dishes built from ingredients, cost per serving that follows ingredient costs, food cost % rating, Overview tiles
 - **Step 5, Agencies & professional services (migration 020):** optional Projects module: projects with client, status, dates and budget; bill the client (records a linked sale); project expenses; profit per project and per client; Overview tiles. Calendar cells made clearer
+- **Build D2 (migration 024, not yet run on the live project):** per-person permissions. The owner or an admin opens a manager or staff member in Settings → Team & invites and switches on or off: see all sales, record sales and take payments, see all expenses, see reports, purchases and suppliers, manage stock, see others' commissions and pay, manage employees, projects and billing. The database enforces each switch (not just the screens). Without "see all sales" a person sees only sales they recorded or share the credit for, gets a "My work" Overview and a "My commission" tab; live reports only ever total what the person may see. Every change is recorded in the audit log and listed under Settings → Permission changes. Receipt files now follow the same rule as the sale or expense they belong to
 - **Build D1 (migration 022):** 6-digit PIN on evaluation links (5 wrong tries lock it); evaluation access log for owner/admin that nobody can alter; Team & invites in Settings (invite links with role, optional employee link and email lock; remove members); revenue and commission split between employees (equal by default, editable); Settings in collapsible sections
 - **Build C (migration 021):** several employees per appointment (first is the lead who gets the sale credit and commission); confidential evaluations (short note plus a PDF/Word/photo) that only the author, the employees assigned to that appointment (linked to their own login) and the owner/admins can open; the client or guardian receives a private link that expires and can be switched off
 - **Build B (migration 018):** calendar week view for appointments, staff commissions (employee rate with optional per-service rates; earned follows payments received), and a full customer history page
@@ -48,11 +49,14 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
+**024 (`024_member_permissions.sql`, Build D2) is written and tested on a scratch database but NOT applied to the live project yet.** All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
 ## Not done yet
 | Item | Status |
 |---|---|
+| Run migration 024 on the live project and test checklist section 22 | **Waiting for your go-ahead** (I will not run it on live without you asking) |
+| Hide cost prices and profit per person ("See cost prices and profit" switch) | Not built. Cost columns sit in the same tables as prices, so hiding them needs its own step and a design choice (see Known limitations) |
+| Changing a member's role after they joined (for example staff to manager) | Not built (remove and re-invite for now) |
 | Security foundation part 2: pagination for long lists | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
@@ -63,6 +67,7 @@ All migrations 001 to 023 are applied to the live Singapore project (BizpilotFIN
 | Scalability work (business switcher, load tests) | Deferred by you |
 
 ## Known limitations
+- **Permissions (D2):** cost prices and profit are not hidden yet for people with limited access: someone who can open Products still sees cost prices, and their own-sales reports show profit on those sales. Someone with "Manage employees" sees each employee's commission % in the private details even without "See others' commissions and pay". Appointments (with prices) stay visible to every member so anyone can book and avoid clashes. Permission changes follow the audit log's 1-year retention rule (the clean-up job is not scheduled yet). If an older migration is re-run, run 024 again afterwards.
 - Sales cannot be edited (delete and re-enter). Stock follows the delete and re-enter.
 - "Overdue" counts from the sale date because payment terms do not exist yet.
 - Lists load up to 5,000 rows and filter in the browser; only the first business a user belongs to loads.

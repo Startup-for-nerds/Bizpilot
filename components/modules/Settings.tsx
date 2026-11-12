@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, Copy, ShieldAlert, UserMinus, UserPlus } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { MODULES, hasModule } from "@/lib/modules";
+import { PERMISSIONS, roleTemplate, type PermKey } from "@/lib/permissions";
+import type { PermissionLogEntry } from "@/lib/workspace";
 import type { AccessLogEntry, BusinessInvite, TeamMember } from "@/lib/types";
 import { Badge, ConfirmDialog, EmptyState, ErrorState, FormRow, LoadingState, SearchBox } from "../ui";
 
@@ -38,6 +40,7 @@ export default function Settings() {
       </Section>
       <Section title="Modules" subtitle={`${MODULES.filter((m) => hasModule(business, m.key)).length} of ${MODULES.length} turned on`}><Modules /></Section>
       <Section title="Team & invites" subtitle="People who can log in, their roles, and invite links"><Team /></Section>
+      {isAdmin && <Section title="Permission changes" subtitle="Who changed what each person can see or do" onOpen={() => setLogKey((k) => k + 1)}><PermissionLog key={`p${logKey}`} /></Section>}
       {isAdmin && <Section title="Evaluation access log" subtitle="Who opened, shared or tried to open evaluations" onOpen={() => setLogKey((k) => k + 1)}><AccessLog key={logKey} /></Section>}
     </div>
   );
@@ -96,7 +99,15 @@ function inviteState(i: BusinessInvite): ["green" | "slate" | "amber" | "blue", 
 }
 
 function Team() {
-  const { team, staff, role, isDemo, user, notify } = useWorkspace();
+  const { team, staff, role, isDemo, user, notify, teamPerms, setMemberPermission } = useWorkspace();
+  const [openPerms, setOpenPerms] = useState<string | null>(null);
+  const [saving, setSaving] = useState<string | null>(null);
+  async function flip(m: TeamMember, key: PermKey, value: boolean) {
+    setSaving(key);
+    const r = await setMemberPermission(m.user_id, key, value);
+    setSaving(null);
+    notify(r.error ?? `${PERMISSIONS.find((p) => p.key === key)?.label}: ${value ? "on" : "off"} for ${m.email}.`);
+  }
   const isOwner = isDemo || role === "owner";
   const isAdmin = isOwner || role === "admin";
   const [f, setF] = useState({ role: "staff" as "admin" | "manager" | "staff", staff_id: "", email: "", label: "", days: "7" });
@@ -127,13 +138,37 @@ function Team() {
         {team.loading ? <LoadingState /> : (
           <ul className="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-100">
             {team.members.map((m) => (
-              <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{m.email}</span><Badge tone={m.role === "owner" ? "blue" : "slate"}>{ROLE_LABEL[m.role]}</Badge>{m.user_id === user?.id && <span className="text-xs text-slate-400">(you)</span>}</div>
-                  <div className="text-xs text-slate-500">{m.staff_name ? `Employee: ${m.staff_name}` : "Not linked to an employee"} · joined {when(m.joined_at)}</div>
+              <li key={m.user_id} className="p-3 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2"><span className="truncate font-semibold">{m.email}</span><Badge tone={m.role === "owner" ? "blue" : "slate"}>{ROLE_LABEL[m.role]}</Badge>{teamPerms[m.user_id]?.customized && <Badge tone="amber">Customized</Badge>}{m.user_id === user?.id && <span className="text-xs text-slate-400">(you)</span>}</div>
+                    <div className="text-xs text-slate-500">{m.staff_name ? `Employee: ${m.staff_name}` : "Not linked to an employee"} · joined {when(m.joined_at)}</div>
+                  </div>
+                  <div className="flex gap-2">
+                    {(m.role === "manager" || m.role === "staff") && m.user_id !== user?.id && <button className="btn btn-secondary" aria-expanded={openPerms === m.user_id} onClick={() => setOpenPerms(openPerms === m.user_id ? null : m.user_id)}>Permissions</button>}
+                    {m.role !== "owner" && m.user_id !== user?.id && (m.role !== "admin" || isOwner) && (
+                      <button className="btn btn-light" onClick={() => setRemoving(m)}><UserMinus size={14} /> Remove</button>
+                    )}
+                  </div>
                 </div>
-                {m.role !== "owner" && m.user_id !== user?.id && (m.role !== "admin" || isOwner) && (
-                  <button className="btn btn-light" onClick={() => setRemoving(m)}><UserMinus size={14} /> Remove</button>
+                {(m.role === "owner" || m.role === "admin") && <p className="mt-1 text-xs text-slate-400">{ROLE_LABEL[m.role]}s always have full access.</p>}
+                {openPerms === m.user_id && (
+                  <div className="mt-3 rounded-xl border border-slate-200 p-3">
+                    <p className="mb-2 text-xs text-slate-500">Starts from the {ROLE_LABEL[m.role]} template. A change applies at once and is recorded under Permission changes.</p>
+                    <ul className="divide-y divide-slate-100">
+                      {PERMISSIONS.map((p) => {
+                        const on = (teamPerms[m.user_id]?.perms ?? roleTemplate(m.role))[p.key];
+                        const differs = on !== roleTemplate(m.role)[p.key];
+                        return (
+                          <li key={p.key} className="flex items-center justify-between gap-3 py-2">
+                            <div className="min-w-0"><div className="font-semibold">{p.label}{differs && <span className="ml-2 text-[11px] font-bold text-amber-700">changed from template</span>}</div>{!on && <div className="text-xs text-slate-500">{p.off}</div>}</div>
+                            <label className="flex shrink-0 items-center gap-2 font-semibold"><input type="checkbox" role="switch" aria-label={`${p.label} for ${m.email}`} checked={on} disabled={saving === p.key} onChange={(e) => flip(m, p.key, e.target.checked)} /><span className="w-7">{on ? "On" : "Off"}</span></label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <p className="mt-2 text-xs text-slate-400">Evaluations are not controlled here: only the author, the employees assigned to the appointment and the owner/admins can open them. Hiding cost prices is not available yet.</p>
+                  </div>
                 )}
               </li>
             ))}
@@ -182,6 +217,42 @@ function Team() {
       </div>
       {removing && <ConfirmDialog title="Remove from the business?" confirmLabel="Remove" message={`${removing.email} will lose access to this business right away. Their sales, appointments and evaluations stay.`}
         onCancel={() => setRemoving(null)} onConfirm={async () => { const r = await team.removeMember(removing.user_id); setRemoving(null); notify(r.error ?? "Removed from the business."); }} />}
+    </div>
+  );
+}
+
+/* ---------------------------------------------------------------- Permission changes */
+function PermissionLog() {
+  const { loadPermissionLog } = useWorkspace();
+  const [rows, setRows] = useState<PermissionLogEntry[] | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    loadPermissionLog().then((r) => { if (!live) return; if (r.error) setError(r.error); setRows(r.data ?? []); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const label = (k: string) => PERMISSIONS.find((p) => p.key === k)?.label ?? k;
+  return (
+    <div>
+      {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : rows.length === 0 ? <EmptyState icon={ShieldAlert} title="No permission changes yet" text="When the owner or an admin switches a permission on or off for someone, it is listed here." /> : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-sm">
+            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Changed by</th><th className="px-4 py-2">For</th><th className="px-4 py-2">Permission</th><th className="px-4 py-2">Change</th></tr></thead>
+            <tbody className="divide-y divide-slate-100">
+              {rows.map((r) => (
+                <tr key={r.id}>
+                  <td className="whitespace-nowrap px-4 py-2 text-slate-500">{when(r.occurred_at)}</td>
+                  <td className="px-4 py-2">{r.actor_email ?? "Former member"}</td>
+                  <td className="px-4 py-2">{r.email ?? "—"}{r.role ? <span className="ml-1 text-xs text-slate-400">({ROLE_LABEL[r.role] ?? r.role})</span> : null}</td>
+                  <td className="px-4 py-2">{label(r.permission)}</td>
+                  <td className="px-4 py-2"><Badge tone={r.to ? "green" : "rose"}>{r.from ? "On" : "Off"} → {r.to ? "On" : "Off"}</Badge></td>
+                </tr>))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">Showing the latest 300 changes. Entries cannot be changed or deleted by anyone, including the owner.</p>
     </div>
   );
 }
