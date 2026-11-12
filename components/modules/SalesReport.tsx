@@ -9,7 +9,7 @@ import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import type { SalesReportData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState, StatList } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { StatusBadge } from "./Sales";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
@@ -110,7 +110,7 @@ export default function SalesReportView() {
       </div>
 
       {!valid ? <div className="card"><EmptyState icon={ShoppingBag} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !data ? <div className="card"><LoadingState /></div> :
+        loading && !data ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>

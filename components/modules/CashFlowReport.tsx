@@ -9,7 +9,7 @@ import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import type { CashFlowData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState, StatList, State } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
@@ -90,7 +90,7 @@ export default function CashFlowView() {
       </div>
 
       {!valid ? <div className="card"><EmptyState icon={Banknote} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !data ? <div className="card"><LoadingState /></div> :
+        loading && !data ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>

@@ -103,9 +103,10 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 ### 4.2 List screen anatomy
 1. `ListHeader`: record count on the left, the main action on the right (full width on phones).
 2. Filter grid: `SearchBox` first, then selects and `DateRange`. Always `grid-cols-1` on phones.
-3. `FilterSummary` while filters are on: "Showing 3 of 12, totalling ₱9,200.00" and Clear filters.
-4. One `.list` of rows. Tapping a row opens or edits the record; delete is a grey `IconButton` at the end of the row that turns red on hover.
-5. Empty, loading and error states inside a `.card`.
+3. `FilterSummary` while filters are on: "Showing 3 of 12, totalling ₱9,200.00" and Clear filters. Counts and totals cover every match, not just the page.
+4. `ListBody` wraps one `.list` of rows, **10 per page** (`PAGE_SIZE` in `lib/useServerList.ts`), with the `Pager` under it ("Showing 11 to 20 of 134", Previous, Page 2 of 14, Next). Tapping a row opens or edits the record; delete is a grey `IconButton` at the end of the row that turns red on hover.
+5. Empty, loading and error states inside a `.card`. `ListBody` picks the state; only the list area changes, never the title, actions or filters.
+6. Search and filters run in the database (`search_*` functions, migration 024) through `useServerList`: 250 ms after the last keystroke, cursor paging, outdated answers dropped. Preview mode pages the sample data in memory.
 
 ### 4.3 Summary screens (Overview, Inventory, Purchases, a customer, a project, Cash flow, Who owes you)
 One headline amount (`text-4xl`) with its label above and one line of context under it, then a `StatList` of the other figures. Module sections on the Overview are titled lists with a "View all" link. On desktop the Overview uses two columns (main 1.55 : side 1).
@@ -131,15 +132,21 @@ Labels above inputs, help text under them in `text-slate-500`, errors in an aler
 | `.seg` | Segmented control |
 | `.nav-item` | Sidebar and phone tab strip items |
 | `input[type=checkbox][role=switch]` | On/off switch, emerald when on |
+| `.skel` | Skeleton placeholder bar with a slow shimmer (none with reduced motion) |
+| `.search-loader-box`, `.search-loader` | The searching loader: three columns of 16 px squares stepping in turn, in `emerald-600`; it fades instead with reduced motion |
+| `.dp-*` | The calendar: `.dp-trigger` (the field), `.dp-pop`, `.dp-head`, `.dp-nav`, `.dp-day`, `.dp-today` (gold ring), `.dp-sel` (filled), `.dp-mid` (days inside a range), `.dp-out` (other month), `.dp-preset` / `.dp-preset-on` |
 
 ### 5.2 React components (`components/ui.tsx`)
-`Modal` (sheet on phones, Esc closes, locks scrolling) · `ConfirmDialog` (every delete) · `Form`, `FormRow` · `SearchBox` · `DateRange` · `UnitSelect` · `Segmented` · `State` (icon + words, tones `pos`, `neg`, `warn`, `muted`, `info`) · `Badge` (small tags for categorical status: Booked, Active, Inactive) · `StatList` · `ListHeader` · `FilterSummary` · `IconButton` (44 px) · `BackButton` · `EmptyState`, `LoadingState`, `ErrorState`.
+`Modal` (sheet on phones, Esc closes, locks scrolling) · `ConfirmDialog` (every delete) · `Form`, `FormRow` · `SearchBox` · `DateRange` (wraps `DateRangePicker`) · `ListBody`, `Pager` · `SkeletonRows`, `SkeletonStats`, `SearchingState` · `UnitSelect` · `Segmented` · `State` (icon + words, tones `pos`, `neg`, `warn`, `muted`, `info`) · `Badge` (small tags for categorical status: Booked, Active, Inactive) · `StatList` · `ListHeader` · `FilterSummary` · `IconButton` (44 px) · `BackButton` · `EmptyState`, `LoadingState`, `ErrorState`.
+
+From `components/DatePicker.tsx`: `DatePicker` (one date; `min`, `max`, `clearable`) and `DateRangePicker` (quick picks plus a two-click range). Both open a popover under the field on larger screens and a bottom sheet on phones, with day, month and year views and full keyboard use (arrows, Page Up/Down, Home/End, Enter, Esc). Never use `<input type="date">`.
 
 From `components/modules/Sales.tsx`: `PayState` (Paid / Owes ₱x / Unpaid ₱x) and `unpaidAge()`.
 
 ### 5.3 States
 - **Empty:** a plain icon, a title, one sentence and the main action.
-- **Loading:** a spinner with a word; never a blank page.
+- **Loading:** skeleton rows or skeleton figures shaped like what is coming; never a blank page or a full-screen spinner.
+- **Searching:** the searching loader, inside the list area only.
 - **Error:** what failed in plain words and Try again. Never raw error text (Security.md §20).
 - **Notes and warnings:** an icon plus a sentence in `text-slate-600`; a tinted box only for preview mode and links that are shown once.
 

@@ -8,10 +8,14 @@ import { useWorkspace } from "@/lib/workspace";
 import type { Customer } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
 import { dayLabel, STATUS_LABEL, STATUS_TONE, timeLabel } from "@/lib/services";
-import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { BackButton, Badge, ConfirmDialog, EmptyState, Form, FormRow, IconButton, ListBody, ListHeader, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
+
+type CustomerRow = Customer & { sales_count?: number; spent?: number; owed?: number };
 
 export default function Customers() {
-  const { customers, sales, canDelete, notify } = useWorkspace();
+  const { customers, sales, canDelete, notify, business, isDemo } = useWorkspace();
   const [viewing, setViewing] = useState<Customer | null>(null);
   const stats = useMemo(() => {
     const m = new Map<string, { count: number; spent: number; owed: number }>();
@@ -27,10 +31,19 @@ export default function Customers() {
   const [editing, setEditing] = useState<Customer | "new" | null>(null);
   const [deleting, setDeleting] = useState<Customer | null>(null);
 
-  const rows = useMemo(() => {
+  // Demo mode: filter the sample rows in memory and add the same figures the database function returns.
+  const demoRows = useMemo(() => {
+    if (!isDemo) return [];
     const term = q.trim().toLowerCase();
-    return customers.rows.filter((c) => !term || [c.name, c.email, c.phone, c.address, c.notes].some((v) => v?.toLowerCase().includes(term)));
-  }, [customers.rows, q]);
+    return customers.rows.filter((c) => !term || [c.name, c.email, c.phone, c.address, c.notes].some((v) => v?.toLowerCase().includes(term)))
+      .map((c) => ({ ...c, sales_count: stats.get(c.id)?.count ?? 0, spent: stats.get(c.id)?.spent ?? 0, owed: stats.get(c.id)?.owed ?? 0 }));
+  }, [isDemo, customers.rows, stats, q]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null };
+  const list = useServerList<CustomerRow>({
+    query: JSON.stringify(params), version: customers.version + sales.version, remote: !isDemo && !!business, demoRows,
+    fetchPage: (after) => searchPage("search_customers", params, after),
+  });
+  const count = list.total ?? list.rows.length;
 
   if (viewing) {
     const cur = customers.rows.find((c) => c.id === viewing.id) ?? viewing;
@@ -44,34 +57,30 @@ export default function Customers() {
 
   return (
     <section>
-      <ListHeader summary={`${customers.rows.length} customer${customers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading customers" : q.trim() ? `${count} ${count === 1 ? "match" : "matches"}` : `${count} customer${count === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
       <SearchBox className="mb-4" value={q} onChange={setQ} placeholder="Search name, phone, email or notes" />
 
-      {customers.loading ? <LoadingState /> : customers.error ? <div className="card"><ErrorState message={customers.error} onRetry={customers.reload} /></div> :
-        customers.rows.length === 0 ? (
-          <div className="card"><EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
-            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first customer</button>} /></div>
-        ) : rows.length === 0 ? (
-          <div className="card"><EmptyState icon={Search} title="No matches" text="No customers match your search." /></div>
-        ) : (
-          <div className="list">
-            {rows.map((c) => {
-              const st = stats.get(c.id);
-              const owed = st?.owed ?? 0;
-              return (
-                <div key={c.id} className="flex items-center pr-2">
-                  <button type="button" className="row flex-1" onClick={() => setViewing(c)}>
-                    <span className="row-title">{c.name}</span>
-                    <span className="row-amount">{money(round2(st?.spent ?? 0))}</span>
-                    <span className="row-detail">{[c.phone, c.email].filter(Boolean).join(", ") || "No contact details"}{`, ${st?.count ?? 0} sale${st?.count === 1 ? "" : "s"}`}</span>
-                    {owed > 0.004 ? <State tone="neg" icon={ArrowUpRight}>{`Owes ${money(round2(owed))}`}</State> : <span />}
-                  </button>
-                  {canDelete && <IconButton label={`Delete ${c.name}`} tone="danger" onClick={() => setDeleting(c)}><Trash2 size={18} /></IconButton>}
-                </div>
-              );
-            })}
-          </div>
-        )}
+      <ListBody list={list} filtered={!!q.trim()}
+        empty={<EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first customer</button>} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No customers match your search." action={<button className="btn btn-light" onClick={() => setQ("")}>Clear search</button>} />}>
+        <div className="list">
+          {list.rows.map((c) => {
+            const owed = Number(c.owed ?? 0);
+            return (
+              <div key={c.id} className="flex items-center pr-2">
+                <button type="button" className="row flex-1" onClick={() => setViewing(c)}>
+                  <span className="row-title">{c.name}</span>
+                  <span className="row-amount">{money(round2(Number(c.spent ?? 0)))}</span>
+                  <span className="row-detail">{[c.phone, c.email].filter(Boolean).join(", ") || "No contact details"}{`, ${c.sales_count ?? 0} sale${Number(c.sales_count) === 1 ? "" : "s"}`}</span>
+                  {owed > 0.004 ? <State tone="neg" icon={ArrowUpRight}>{`Owes ${money(round2(owed))}`}</State> : <span />}
+                </button>
+                {canDelete && <IconButton label={`Delete ${c.name}`} tone="danger" onClick={() => setDeleting(c)}><Trash2 size={18} /></IconButton>}
+              </div>
+            );
+          })}
+        </div>
+      </ListBody>
 
       {editing && <CustomerForm customer={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && (

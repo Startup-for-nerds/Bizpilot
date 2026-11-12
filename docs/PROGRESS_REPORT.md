@@ -31,6 +31,9 @@ We are now building the **security and speed foundation** before more features. 
 - Larger, darker text everywhere (nothing smaller than 13 px), no uppercase labels, the device's own font
 - The Overview and other summaries show one big amount and a single list instead of rows of boxes; every list screen uses two-line rows with the status in words
 - Works on a phone down to 320 px wide with nothing running off the screen; test steps in `docs/TEST_CHECKLIST.md` section 22
+- Lists show 10 rows a page with Previous and Next, and search runs in the database so it finds every record (migration 024)
+- Grey placeholder rows while a screen loads; a small searching animation only in the list while you search
+- Every date field opens a BizPilot calendar (quick picks for date filters, a sheet on phones) instead of the browser's date box; test steps in section 23
 
 ### Security foundation, part 1 (branch `security-foundation`, migration 019)
 - **Sign-in sessions now live in secure cookies**, refreshed on every page load, instead of browser storage
@@ -54,12 +57,12 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
+**Migration 024 (list search) is new on branch `abib` and is not applied yet: run it after 023.** All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
 ## Not done yet
 | Item | Status |
 |---|---|
-| Security foundation part 2: pagination for long lists | **Next** |
+| Security foundation part 2: pagination for long lists | Lists done on `abib` (migration 024); background loads for Overview, reports and form pick lists still to do |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
 | Reminders and online booking (need email/SMS and a public booking page) | Last in your agreed order |

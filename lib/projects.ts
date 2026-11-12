@@ -10,10 +10,17 @@ export type ProjectStats = { billed: number; collected: number; outstanding: num
 /** Billed = sale amounts on the project; profit = billed minus the project's expenses (same basis as the Profit report). */
 export function projectStats(p: Project, sales: Sale[], expenses: Expense[]): ProjectStats {
   const ss = sales.filter((s) => s.project_id === p.id), es = expenses.filter((e) => e.project_id === p.id);
-  const billed = r2(ss.reduce((t, s) => t + Number(s.amount), 0)), collected = r2(ss.reduce((t, s) => t + Math.min(Number(s.amount_paid), Number(s.amount)), 0));
-  const exp = r2(es.reduce((t, e) => t + Number(e.amount), 0)), profit = r2(billed - exp);
+  return statsFromTotals(p, {
+    billed: ss.reduce((t, s) => t + Number(s.amount), 0), collected: ss.reduce((t, s) => t + Math.min(Number(s.amount_paid), Number(s.amount)), 0),
+    expenses: es.reduce((t, e) => t + Number(e.amount), 0), salesCount: ss.length,
+  });
+}
+
+/** The same figures from totals the database already added up (search_projects, migration 024). */
+export function statsFromTotals(p: Project, t: { billed: number; collected: number; expenses: number; salesCount: number }): ProjectStats {
+  const billed = r2(Number(t.billed)), collected = r2(Number(t.collected)), exp = r2(Number(t.expenses)), profit = r2(billed - exp);
   return { billed, collected, outstanding: r2(billed - collected), expenses: exp, profit, margin: billed > 0 ? Math.round((profit / billed) * 1000) / 10 : null,
-    budgetUsed: Number(p.budget) > 0 ? Math.round((billed / Number(p.budget)) * 1000) / 10 : null, salesCount: ss.length };
+    budgetUsed: Number(p.budget) > 0 ? Math.round((billed / Number(p.budget)) * 1000) / 10 : null, salesCount: Number(t.salesCount) };
 }
 
 export type ClientRow = { customer_id: string | null; name: string; projects: number; billed: number; collected: number; outstanding: number; expenses: number; profit: number };

@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, Coins, Download, FileDown, Printer, TrendingDown } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -9,7 +10,7 @@ import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import { PRESET_LABEL, rangeFor, type NavFilter, type Preset } from "@/lib/dashboard";
 import type { ProfitReport } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
-import { Badge, EmptyState, ErrorState, LoadingState, State, StatList } from "../ui";
+import { Badge, EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
@@ -114,8 +115,8 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
           </label>
           {preset === "custom" && (
             <>
-              <label className="block text-xs font-semibold text-slate-500">From<input className="field mt-1 font-normal" type="date" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} /></label>
-              <label className="block text-xs font-semibold text-slate-500">To<input className="field mt-1 font-normal" type="date" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} /></label>
+              <label className="block text-xs font-semibold text-slate-500">From<DatePicker value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} className="mt-1" /></label>
+              <label className="block text-xs font-semibold text-slate-500">To<DatePicker value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} className="mt-1" /></label>
             </>
           )}
         </div>
@@ -137,7 +138,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
       </section>
 
       {!valid ? <div className="card"><EmptyState icon={Coins} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !report ? <div className="card"><LoadingState /></div> :
+        loading && !report ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !report || !s ? null : (
         <>

@@ -10,7 +10,9 @@ import type { Product } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
 import { defaultUnit, isHourly, unitGroups } from "@/lib/unit-options";
 import { isTracked, qty, stockOf, stockState } from "@/lib/inventory";
-import { UnitSelect, ConfirmDialog, EmptyState, ErrorState, FilterSummary, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { ConfirmDialog, EmptyState, FilterSummary, Form, FormRow, IconButton, ListBody, ListHeader, Modal, SearchBox, State, UnitSelect } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 
 type FormState = {
   item_type: "product" | "service"; name: string; description: string; categoryId: string; newCategory: string;
@@ -27,7 +29,7 @@ const durationFields = (m: number | null | undefined): { duration: string; durUn
   !m ? { duration: "", durUnit: "min" } : m % 60 === 0 ? { duration: String(m / 60), durUnit: "hr" } : { duration: String(m), durUnit: "min" };
 
 export default function Products({ initial }: { initial?: NavFilter }) {
-  const { products, categories, canDelete, notify, business } = useWorkspace();
+  const { products, categories, canDelete, notify, business, isDemo } = useWorkspace();
   const inv = hasModule(business, "inventory");
   const [q, setQ] = useState(initial?.q ?? "");
   const [type, setType] = useState("all");
@@ -39,22 +41,29 @@ export default function Products({ initial }: { initial?: NavFilter }) {
   const productCats = categories.rows.filter((c) => c.kind === "product");
   const catName = (id: string | null) => productCats.find((c) => c.id === id)?.name ?? "—";
 
-  const rows = useMemo(() => {
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (!isDemo) return [];
     const term = q.trim().toLowerCase();
     return products.rows.filter((p) =>
       (type === "all" || p.item_type === type) &&
       (status === "all" || (status === "active") === p.is_active) &&
       (cat === "all" || (cat === "none" ? !p.category_id : p.category_id === cat)) &&
       (!term || [p.name, p.sku, p.description].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [p.selling_price, p.cost_price])));
-  }, [products.rows, q, type, status, cat]);
+  }, [isDemo, products.rows, q, type, status, cat]);
 
-  const loading = products.loading || categories.loading;
-  const error = products.error || categories.error;
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_type: opt(type), p_active: status === "all" ? null : status === "active", p_category: opt(cat) };
+  const list = useServerList<Product>({
+    query: JSON.stringify(params), version: products.version, remote: !isDemo && !!business, demoRows,
+    fetchPage: (after) => searchPage("search_products", params, after),
+  });
+  const count = list.total ?? list.rows.length;
+  const clear = () => { setQ(""); setType("all"); setStatus("all"); setCat("all"); };
 
-  const filtered = !!(q || type !== "all" || status !== "all" || cat !== "all");
+  const filtered = !!(q.trim() || type !== "all" || status !== "all" || cat !== "all");
   return (
     <section>
-      <ListHeader summary={`${products.rows.length} item${products.rows.length === 1 ? "" : "s"} in your catalog`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add item</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading your catalog" : filtered ? "Filtered items" : `${count} item${count === 1 ? "" : "s"} in your catalog`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add item</button>} />
 
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_180px_200px_200px]">
         <SearchBox className="sm:col-span-3 xl:col-span-1" value={q} onChange={setQ} placeholder="Search name, SKU, description or price" />
@@ -62,17 +71,14 @@ export default function Products({ initial }: { initial?: NavFilter }) {
         <select aria-label="Category" className="field" value={cat} onChange={(e) => setCat(e.target.value)}><option value="all">All categories</option><option value="none">No category</option>{productCats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>
         <select aria-label="Status" className="field" value={status} onChange={(e) => setStatus(e.target.value)}><option value="all">Active and inactive</option><option value="active">Active only</option><option value="inactive">Inactive only</option></select>
       </div>
-      {filtered && !loading && !error && products.rows.length > 0 && <FilterSummary shown={rows.length} total={products.rows.length} onClear={() => { setQ(""); setType("all"); setStatus("all"); setCat("all"); }} />}
+      {filtered && list.status === "ready" && <FilterSummary shown={count} total={isDemo ? products.rows.length : null} onClear={clear} />}
 
-      {loading ? <LoadingState /> : error ? <div className="card"><ErrorState message={error} onRetry={() => { products.reload(); categories.reload(); }} /></div> :
-        products.rows.length === 0 ? (
-          <div className="card"><EmptyState icon={Package} title="Your catalog is empty" text="Add the products you sell and the services you provide. You will pick them when recording sales."
-            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first item</button>} /></div>
-        ) : rows.length === 0 ? (
-          <div className="card"><EmptyState icon={Search} title="No matches" text="No items match your search or filters." /></div>
-        ) : (
+      <ListBody list={list} filtered={filtered}
+        empty={<EmptyState icon={Package} title="Your catalog is empty" text="Add the products you sell and the services you provide. You will pick them when recording sales."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first item</button>} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No items match your search or filters." action={<button className="btn btn-light" onClick={clear}>Clear filters</button>} />}>
           <div className="list">
-            {rows.map((p) => {
+            {list.rows.map((p) => {
               const unitProfit = p.cost_price != null ? round2(p.selling_price - p.cost_price) : null;
               const margin = p.cost_price != null && p.selling_price > 0 ? Math.round(((p.selling_price - p.cost_price) / p.selling_price) * 100) : null;
               const tracked = inv && isTracked(p);
@@ -98,7 +104,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
               );
             })}
           </div>
-        )}
+      </ListBody>
 
       {editing && <ProductForm inventory={inv} product={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && (

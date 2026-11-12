@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowDownToLine, Boxes, Plus, Search, SlidersHorizontal, Trash2, Truck } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
@@ -9,7 +10,9 @@ import { amountMatches } from "@/lib/search";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product, StockMovement, Supplier } from "@/lib/types";
 import Purchases from "./Purchases";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 
 type Tab = "stock" | "history" | "purchases" | "suppliers";
 
@@ -47,7 +50,7 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
 const STATE_LINE = { out: <State tone="neg" icon={AlertTriangle}>Out of stock</State>, low: <State tone="warn" icon={AlertTriangle}>Running low</State>, ok: <State tone="muted">In stock</State> };
 
 function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
-  const { products, canDelete, notify } = useWorkspace();
+  const { products, canDelete, notify, business, isDemo } = useWorkspace();
   const goToProducts = () => goTo("Products & Services");
   const [q, setQ] = useState(initial?.q ?? "");
   const [filter, setFilter] = useState(initial?.status ?? "all");
@@ -55,12 +58,17 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
 
   const tracked = products.rows.filter((p) => isTracked(p) && p.is_active);
   const untracked = products.rows.filter((p) => p.item_type === "product" && !p.track_stock && p.is_active).length;
-  const rows = useMemo(() => {
+  const remote = !isDemo && !!business;
+  const demoRows = useMemo(() => {
+    if (remote) return [];
     const term = q.trim().toLowerCase();
     return tracked.filter((p) => (filter === "all" || (filter === "attention" ? stockState(p) !== "ok" : stockState(p) === filter)) &&
       (!term || [p.name, p.sku].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [p.selling_price, p.cost_price])));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products.rows, q, filter]);
+  }, [products.rows, q, filter, remote]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_tracked: true, p_stock: opt(filter) };
+  const list = useServerList<Product>({ query: JSON.stringify(params), version: products.version, remote, demoRows,
+    fetchPage: (after) => searchPage<Product>("search_products", params, after) });
 
   return (
     <section>
@@ -70,12 +78,12 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
           <option value="all">All tracked products</option><option value="attention">Needs attention (low or out)</option><option value="low">Running low</option><option value="out">Out of stock</option><option value="ok">In stock</option>
         </select>
       </div>
-      {products.loading ? <LoadingState /> : tracked.length === 0 ? (
-        <div className="card"><EmptyState icon={Boxes} title="No products are tracked yet" text='Open a product in Products & Services and turn on "Track stock". Then record how many you have with "Stock in".'
-          action={<button className="btn btn-primary" onClick={goToProducts}>Go to Products &amp; Services</button>} /></div>
-      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No tracked product matches your search or filter." /></div> : (
+      <ListBody list={list} filtered={!!q.trim() || filter !== "all"}
+        empty={<div className="card"><EmptyState icon={Boxes} title="No products are tracked yet" text='Open a product in Products & Services and turn on "Track stock". Then record how many you have with "Stock in".'
+          action={<button className="btn btn-primary" onClick={goToProducts}>Go to Products &amp; Services</button>} /></div>}
+        noMatch={<div className="card"><EmptyState icon={Search} title="No matches" text="No tracked product matches your search or filter." /></div>}>
         <div className="list">
-          {rows.map((p) => (
+          {list.rows.map((p) => (
             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center">
               <div className="row flex-1">
                 <span className="row-title">{p.name}</span>
@@ -90,7 +98,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
             </div>
           ))}
         </div>
-      )}
+      </ListBody>
       {untracked > 0 && tracked.length > 0 && <p className="mt-4 text-sm text-slate-500">{untracked} active product{untracked === 1 ? " is" : "s are"} not tracked, so stock is not counted for {untracked === 1 ? "it" : "them"}. Turn on &quot;Track stock&quot; in Products &amp; Services.</p>}
       {acting?.mode === "in" && <StockInForm product={acting.p} onClose={() => setActing(null)} onDone={(m) => { setActing(null); notify(m); }} />}
       {acting?.mode === "adjust" && <AdjustForm product={acting.p} onClose={() => setActing(null)} onDone={(m) => { setActing(null); notify(m); }} />}
@@ -122,7 +130,7 @@ function StockInForm({ product, onClose, onDone }: { product: Product; onClose: 
           <FormRow label={`Quantity received (${product.unit}) *`}><input className="field" type="number" min="0" step="any" value={n} onChange={(e) => setN(e.target.value)} autoFocus /></FormRow>
           <FormRow label="Cost per unit (PHP)" hint="Updates the product's average cost."><input className="field" type="number" min="0" step="0.01" value={cost} onChange={(e) => setCost(e.target.value)} /></FormRow>
           <FormRow label="Supplier"><select className="field" value={sup} onChange={(e) => setSup(e.target.value)}><option value="">No supplier</option>{suppliers.rows.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
-          <FormRow label="Date received"><input className="field" type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></FormRow>
+          <FormRow label="Date received"><DatePicker value={date} onChange={(v) => setDate(v)} max={dayKey(new Date())} /></FormRow>
         </div>
         <FormRow label="Note"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Delivery receipt no., remarks…" /></FormRow>
         {q > 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm">New stock on hand: <strong>{qty(stockOf(product) + q)} {product.unit}</strong></p>}
@@ -211,21 +219,26 @@ function HistoryTab() {
 }
 
 function SuppliersTab() {
-  const { suppliers, canDelete, notify } = useWorkspace();
+  const { suppliers, canDelete, notify, business, isDemo } = useWorkspace();
   const [editing, setEditing] = useState<Supplier | "new" | null>(null);
   const [deleting, setDeleting] = useState<Supplier | null>(null);
   const [q, setQ] = useState("");
-  const rows = suppliers.rows.filter((s) => !q.trim() || [s.name, s.contact_person, s.phone, s.email].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase())));
+  const remote = !isDemo && !!business;
+  const demoRows = useMemo(() => remote ? [] : suppliers.rows.filter((s) => !q.trim() || [s.name, s.contact_person, s.phone, s.email].some((v) => v?.toLowerCase().includes(q.trim().toLowerCase()))), [suppliers.rows, q, remote]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null };
+  const list = useServerList<Supplier>({ query: JSON.stringify(params), version: suppliers.version, remote, demoRows,
+    fetchPage: (after) => searchPage<Supplier>("search_suppliers", params, after) });
+  const count = list.total ?? suppliers.rows.length;
   return (
     <section>
-      <ListHeader summary={`${suppliers.rows.length} supplier${suppliers.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add supplier</button>} />
+      <ListHeader summary={`${count} supplier${count === 1 ? "" : "s"}${q.trim() ? " found" : ""}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add supplier</button>} />
       <SearchBox className="mb-4" value={q} onChange={setQ} placeholder="Search suppliers" />
-      {suppliers.loading ? <LoadingState /> : suppliers.error ? <div className="card"><ErrorState message={suppliers.error} onRetry={suppliers.reload} /></div> : suppliers.rows.length === 0 ? (
-        <div className="card"><EmptyState icon={Truck} title="No suppliers yet" text="Keep the people and companies you buy from, then pick them when you record stock coming in."
-          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first supplier</button>} /></div>
-      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No supplier matches your search." /></div> : (
+      <ListBody list={list} filtered={!!q.trim()}
+        empty={<div className="card"><EmptyState icon={Truck} title="No suppliers yet" text="Keep the people and companies you buy from, then pick them when you record stock coming in."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first supplier</button>} /></div>}
+        noMatch={<div className="card"><EmptyState icon={Search} title="No matches" text="No supplier matches your search." /></div>}>
         <div className="list">
-          {rows.map((s) => (
+          {list.rows.map((s) => (
             <div key={s.id} className={`flex items-center pr-2 ${s.is_active ? "" : "opacity-75"}`}>
               <button type="button" className="row flex-1" onClick={() => setEditing(s)} aria-label={`Edit ${s.name}`}>
                 <span className="row-title">{s.name}</span>
@@ -236,7 +249,7 @@ function SuppliersTab() {
             </div>
           ))}
         </div>
-      )}
+      </ListBody>
       {editing && <SupplierForm supplier={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && <ConfirmDialog title="Delete supplier?" message={`"${deleting.name}" will be removed. Past stock records keep their quantities but lose the supplier name. Consider marking it Inactive instead.`}
         onCancel={() => setDeleting(null)} onConfirm={async () => { const r = await suppliers.remove(deleting.id); setDeleting(null); notify(r.error ?? "Supplier deleted."); }} />}

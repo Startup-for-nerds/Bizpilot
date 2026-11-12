@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, ArrowLeft, Loader2, Search, X, type LucideIcon } from "lucide-react";
+import { PAGE_SIZE } from "@/lib/useServerList";
+import { DateRangePicker } from "./DatePicker";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Search, X, type LucideIcon } from "lucide-react";
 
 export function Modal({
   title, subtitle, onClose, children, wide,
@@ -9,8 +11,9 @@ export function Modal({
   useScrollLock();
   return (
     // A bottom sheet on phones, a centred dialog on larger screens. Escape closes it.
-    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/40 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
-      <div className={`sheet-in w-full rounded-t-2xl border border-slate-200 bg-surface p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:my-auto sm:rounded-2xl sm:p-6 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
+    // Auto margins (not items-end) place it, so a form taller than the screen still scrolls to its top.
+    <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto overscroll-contain bg-black/40 pt-6 sm:p-4" role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div className={`sheet-in mt-auto w-full self-start rounded-t-2xl border border-slate-200 bg-surface p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:my-auto sm:rounded-2xl sm:p-6 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
         <div className="mb-5 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="text-lg font-semibold">{title}</h2>
@@ -77,10 +80,45 @@ export function Form({
   );
 }
 
-export function LoadingState({ label = "Loading..." }: { label?: string }) {
+/** Loading: skeleton rows shaped like a list. Screens with another shape use SkeletonStats or their own skeleton. */
+export function LoadingState({ label = "Loading", rows = 5 }: { label?: string; rows?: number }) {
+  return <SkeletonRows label={label} rows={rows} />;
+}
+
+/** Skeleton of a grouped list: the same padding and line heights as .row, so nothing jumps when data arrives. */
+export function SkeletonRows({ rows = 6, label = "Loading", bare = false }: { rows?: number; label?: string; bare?: boolean }) {
+  const widths = ["w-2/5", "w-1/3", "w-1/2", "w-2/5", "w-3/5", "w-1/3", "w-1/2", "w-2/5"];
   return (
-    <div role="status" className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
-      <Loader2 size={16} className="animate-spin" /> {label}
+    <div role="status" aria-label={label} className={bare ? "" : "list"}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="row" aria-hidden>
+          <span className={`skel h-[18px] ${widths[i % widths.length]}`} style={{ marginBlock: 3 }} />
+          <span className="skel h-[18px] w-20 justify-self-end" style={{ marginBlock: 3 }} />
+          <span className={`skel h-[15px] ${widths[(i + 3) % widths.length]}`} style={{ marginBlock: 3 }} />
+          <span className="skel h-[15px] w-16 justify-self-end" style={{ marginBlock: 3 }} />
+        </div>
+      ))}
+      <span className="sr-only">{label}…</span>
+    </div>
+  );
+}
+
+/** Skeleton of a summary: label, one headline amount and a short list of figures. */
+export function SkeletonStats({ rows = 4, headline = true, label = "Loading" }: { rows?: number; headline?: boolean; label?: string }) {
+  return (
+    <div role="status" aria-label={label}>
+      {headline && <div aria-hidden className="mb-5"><span className="skel h-[18px] w-40" style={{ marginBlock: 3 }} /><span className="skel mt-2 h-11 w-64 max-w-full" /></div>}
+      <SkeletonRows rows={rows} label={label} />
+    </div>
+  );
+}
+
+/** Shown inside the one list that is being searched, while its new results load. */
+export function SearchingState({ label = "Searching" }: { label?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="list flex min-h-[220px] flex-col items-center justify-center gap-4 py-10">
+      <div className="search-loader-box" aria-hidden><div className="search-loader" /></div>
+      <span className="text-sm text-slate-500">{label}…</span>
     </div>
   );
 }
@@ -148,15 +186,7 @@ export function UnitSelect({ value, onChange, groups, label = "Unit" }: { value:
 
 /** From / To date pair for filters, clearly labelled so it reads as a date range. */
 export function DateRange({ from, to, onFrom, onTo, className = "" }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; className?: string }) {
-  return (
-    <div role="group" aria-label="Date range" className={`flex items-end gap-2 ${className}`}>
-      <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-500">Date from
-        <input aria-label="From date" className="field mt-1 font-normal" type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} /></label>
-      <span aria-hidden className="pb-3 text-slate-400">to</span>
-      <label className="block min-w-0 flex-1 text-xs font-semibold text-slate-500">Date to
-        <input aria-label="To date" className="field mt-1 font-normal" type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} /></label>
-    </div>
-  );
+  return <DateRangePicker className={className} from={from} to={to} onChange={(a, b) => { onFrom(a); onTo(b); }} />;
 }
 
 /** Segmented control: switches between two to five views of the same thing. */
@@ -194,14 +224,62 @@ export function ListHeader({ summary, action }: { summary: ReactNode; action?: R
   );
 }
 
-/** Shown while filters are on: how many match, their total, and a way to clear them. */
-export function FilterSummary({ shown, total, amount, onClear }: { shown: number; total: number; amount?: string; onClear: () => void }) {
+/** Shown while filters are on: how many match, their total, and a way to clear them. `total` is left out when the
+ *  full count is not on the device (database search), so it reads "12 matches" instead of "12 of 340". */
+export function FilterSummary({ shown, total, amount, onClear }: { shown: number; total?: number | null; amount?: string | null; onClear: () => void }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-sm text-slate-600">
-      <span>Showing {shown} of {total}{amount && <>, totalling <strong className="font-semibold text-ink tabular">{amount}</strong></>}</span>
+      <span>{total != null ? `Showing ${shown} of ${total}` : `${shown} ${shown === 1 ? "match" : "matches"}`}{amount && <>, totalling <strong className="font-semibold text-ink tabular">{amount}</strong></>}</span>
       <button className="link min-h-[44px]" onClick={onClear}>Clear filters</button>
     </div>
   );
+}
+
+/** Previous / Next with "Showing 11 to 20 of 134" and "Page 2 of 14". */
+export function Pager({ page, pageCount, total, pageSize, canPrev, canNext, onPrev, onNext }: {
+  page: number; pageCount: number; total: number | null; pageSize: number; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void;
+}) {
+  if (pageCount <= 1 && !canNext) return null;
+  const first = (page - 1) * pageSize + 1;
+  return (
+    <nav aria-label="Pages" className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
+      <p className="text-sm text-slate-500 tabular">{total != null ? `Showing ${first} to ${Math.min(page * pageSize, total)} of ${total}` : `Page ${page}`}</p>
+      <div className="flex w-full items-center gap-2 sm:w-auto">
+        <button className="btn btn-light flex-1 sm:flex-none" disabled={!canPrev} onClick={onPrev}><ChevronLeft size={18} /> Previous</button>
+        <span className="min-w-[96px] text-center text-sm font-semibold tabular" aria-live="polite">Page {page} of {pageCount}</span>
+        <button className="btn btn-light flex-1 sm:flex-none" disabled={!canNext} onClick={onNext}>Next <ChevronRight size={18} /></button>
+      </div>
+    </nav>
+  );
+}
+
+type ListLike = { rows: unknown[]; status: "loading" | "searching" | "paging" | "ready" | "error"; error: string | null; retry: () => void;
+  total: number | null; page: number; pageCount: number; canPrev: boolean; canNext: boolean; prev: () => void; next: () => void };
+
+/**
+ * The body of a list screen for every state: skeleton on first load and while a page loads, the search loader while
+ * new search results are coming (only in this list), an error with Try again, empty and no-match states, the rows,
+ * and the pager.
+ */
+export function ListBody({ list, filtered, empty, noMatch, pageSize = PAGE_SIZE, children }: {
+  list: ListLike; filtered: boolean; empty: ReactNode; noMatch: ReactNode; pageSize?: number; children: ReactNode;
+}) {
+  const pager = <Pager page={list.page} pageCount={list.pageCount} total={list.total} pageSize={pageSize} canPrev={list.canPrev} canNext={list.canNext}
+    onPrev={() => { list.prev(); topOfList(); }} onNext={() => { list.next(); topOfList(); }} />;
+  if (list.status === "loading") return <SkeletonRows rows={pageSize} />;
+  if (list.status === "searching") return <SearchingState />;
+  if (list.status === "paging") return <><SkeletonRows rows={Math.max(list.rows.length, 3)} label="Loading the next page" />{pager}</>;
+  if (list.status === "error") return <div className="card"><ErrorState message={list.error || "Could not load this list."} onRetry={list.retry} /></div>;
+  if (list.rows.length === 0) return <div className="card">{filtered ? noMatch : empty}</div>;
+  return <>{children}{pager}</>;
+}
+
+/** After turning a page, bring the top of the list into view (instantly when reduced motion is on). */
+function topOfList() {
+  if (typeof window === "undefined") return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const main = document.querySelector("main h1");
+  if (main && main.getBoundingClientRect().top < 0) main.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
 }
 
 /** Small icon button for edit and delete inside a row. 44px tap area. */

@@ -260,3 +260,18 @@ Run `npm run dev` on the `abib` branch. Check on a phone (or the browser's phone
 - [ ] Reports: charts use mint green for money in and gold for money out, in both themes. Print still prints the report on white.
 - [ ] **Services → Calendar:** booked appointments are grey blocks, in-progress amber, done green; today's date has a dark circle.
 - [ ] **Settings → Modules:** each module has an on/off switch that turns Deep Pine (light) or mint (dark) when on.
+
+## 23. Search in the database, 10 per page, loading states, new calendar (branch `abib`) — run migration 024 (after 023)
+Run `supabase/migrations/024_list_search.sql` in the Supabase SQL Editor first. Then `npm run dev` on `abib` and sign in (preview mode cannot test the database search).
+- [ ] **Sales, Expenses, Products & Services, Customers, Employees, Projects, Appointments, Purchases, Suppliers and Stock on hand** each show at most **10 rows**, with "Showing 1 to 10 of N" and **Previous / Page 1 of X / Next** under the list. Next and Previous move through the pages; the page jumps back to the title.
+- [ ] Type in a search box: a small block of nine green squares ("Searching…") appears **only where the list is**; the title, buttons and filters stay put. The results replace it once you stop typing (about a quarter of a second).
+- [ ] Search finds records that are not on the first page (pick an old sale's customer or amount, for example "3850"). Changing a filter or the dates goes back to page 1.
+- [ ] With filters on, "Showing X of Y, totalling ₱…" counts **all** matches, not just the 10 on screen.
+- [ ] Opening a screen for the first time shows grey placeholder rows (skeleton) for a moment instead of a spinner. Turning a page shows placeholder rows too.
+- [ ] Add, edit or delete a sale: the list refreshes by itself.
+- [ ] **Calendar:** every date field (sale date, expense date, purchase date, appointment, project dates, report periods, employee dates, evaluations) opens a BizPilot calendar instead of the browser's mm/dd/yyyy box. Today has a gold ring; the chosen day is filled. Tap the month name to jump by month or year. Days you are not allowed to pick (for example a future sale date) are faded.
+- [ ] On a computer the calendar opens under the field (above it near the bottom of the screen) and closes with Esc or a click outside. Arrow keys move the day, Enter picks it.
+- [ ] **Date filters** (Sales, Expenses, Purchases, reports) open one calendar with quick picks: Today, Yesterday, Last 7 days, Last 30 days, This month, Last month, This year, Any date. Pick a first day and a last day to set a range; the × in the field clears it.
+- [ ] On a phone the calendar slides up from the bottom. Long forms (New sale) can be scrolled all the way to the top on a phone.
+- [ ] A Staff account sees only what it saw before (search runs with the same access rules).
+

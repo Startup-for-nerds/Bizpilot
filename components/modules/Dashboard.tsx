@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -9,7 +10,7 @@ import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
-import { EmptyState, ErrorState, LoadingState, Modal, State } from "../ui";
+import { EmptyState, ErrorState, Modal, SkeletonRows, SkeletonStats, State } from "../ui";
 import { PayState } from "./Sales";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
@@ -97,8 +98,8 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
           </label>
           {preset === "custom" && (
             <>
-              <label className="block text-sm font-semibold">From<input aria-label="From date" type="date" className="field mt-1.5 font-normal" value={customFrom} max={customTo || undefined} onChange={(e) => setCustomFrom(e.target.value)} /></label>
-              <label className="block text-sm font-semibold">To<input aria-label="To date" type="date" className="field mt-1.5 font-normal" value={customTo} min={customFrom || undefined} onChange={(e) => setCustomTo(e.target.value)} /></label>
+              <label className="block text-sm font-semibold">From<DatePicker value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} label="From date" className="mt-1.5" /></label>
+              <label className="block text-sm font-semibold">To<DatePicker value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} label="To date" className="mt-1.5" /></label>
             </>
           )}
         </div>
@@ -107,7 +108,15 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
 
       {!rangeValid ? (
         <div className="card"><EmptyState icon={Activity} title="Choose a date range" text="Pick both a start and an end date for your custom range." /></div>
-      ) : loading && !data ? <LoadingState /> : error ? (
+      ) : loading && !data ? (
+        <div className="grid gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" role="status" aria-label="Loading your overview">
+          <SkeletonStats rows={5} label="Loading your overview" />
+          <div className="space-y-8">
+            <div><span className="skel mb-3 h-6 w-32" /><SkeletonRows rows={3} /></div>
+            <div><span className="skel mb-3 h-6 w-40" /><SkeletonRows rows={3} /></div>
+          </div>
+        </div>
+      ) : error ? (
         <div className="card"><ErrorState message={error} onRetry={load} /></div>
       ) : cur && pv ? (
         <div className={`grid gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ${loading ? "opacity-60 transition-opacity" : ""}`}>

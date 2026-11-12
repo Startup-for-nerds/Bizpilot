@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useMemo, useState } from "react";
 import { Copy, FileText, Link2, Lock, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
@@ -104,7 +105,7 @@ function EvaluationForm({ ev, onClose, onSaved }: { ev: Evaluation | null; onClo
       <Form onSubmit={save} error={error} submitLabel={ev ? "Save changes" : "Save evaluation"} onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Client *"><select className="field" disabled={!!ev} value={f.customer_id} onChange={(e) => { set("customer_id", e.target.value); set("appointment_id", ""); }}><option value="">Choose a client</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
-          <FormRow label="Date"><input className="field" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Date"><DatePicker value={f.date} onChange={(v) => set("date", v)} /></FormRow>
         </div>
         <FormRow label="For which appointment?" hint={ev ? "The appointment cannot be changed after saving." : crew.length ? `Employees on it can open this evaluation: ${crew.join(", ")}.` : "Optional. Choosing one lets the employees assigned to it open this evaluation. Without one, only you and the owner/admins can."}>
           <select className="field" disabled={!!ev || !f.customer_id} value={f.appointment_id} onChange={(e) => set("appointment_id", e.target.value)}>

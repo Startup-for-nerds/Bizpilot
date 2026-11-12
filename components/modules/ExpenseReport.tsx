@@ -10,7 +10,7 @@ import { EXPENSE_METHODS } from "@/lib/expenses";
 import type { ExpenseReportData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState, StatList } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { Breakdown } from "./SalesReport";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
@@ -106,7 +106,7 @@ export default function ExpenseReportView() {
       </div>
 
       {!valid ? <div className="card"><EmptyState icon={Wallet} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !data ? <div className="card"><LoadingState /></div> :
+        loading && !data ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>

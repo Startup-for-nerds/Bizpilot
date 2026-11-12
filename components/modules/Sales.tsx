@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Check, CircleDashed, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { amountMatches } from "@/lib/search";
@@ -10,7 +11,9 @@ import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 
 export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
@@ -52,30 +55,42 @@ export const unpaidAge = (status: PaymentStatus, saleDate: string) => {
   return d > 0 ? `${d} ${d === 1 ? "day" : "days"} unpaid` : "";
 };
 
+type SaleRow = Sale & { customer_name?: string | null };
+
 export default function Sales({ initial }: { initial?: NavFilter }) {
-  const { sales, customers, staff } = useWorkspace();
+  const { sales, customers, staff, business, isDemo } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
   const [to, setTo] = useState(initial?.to ?? "");
   const [creating, setCreating] = useState(false);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<SaleRow | null>(null);
 
-  const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
-  const staffName = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
-  const rows = useMemo(() => {
+  const customerName = (s: SaleRow) => s.customer_name ?? customers.rows.find((c) => c.id === s.customer_id)?.name ?? null;
+  const staffName = (id: string | null | undefined) => staff.rows.find((m) => m.id === id)?.name ?? null;
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (!isDemo) return [];
     const term = q.trim().toLowerCase();
     return sales.rows.filter((s) =>
       (status === "all" || (status === "owing" ? s.payment_status !== "paid" : s.payment_status === status)) &&
       (!from || s.sale_date >= from) && (!to || s.sale_date <= to) &&
-      (!term || s.description.toLowerCase().includes(term) || (customerName(s.customer_id) ?? "").toLowerCase().includes(term) || amountMatches(term, [s.amount, s.amount_paid, round2(toNumber(s.amount) - toNumber(s.amount_paid))])));
+      (!term || s.description.toLowerCase().includes(term) || (customerName(s) ?? "").toLowerCase().includes(term) || amountMatches(term, [s.amount, s.amount_paid, round2(toNumber(s.amount) - toNumber(s.amount_paid))])));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sales.rows, customers.rows, q, status, from, to]);
+  }, [isDemo, sales.rows, customers.rows, q, status, from, to]);
 
-  const filtered = !!(q || status !== "all" || from || to);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_status: opt(status), p_from: from || null, p_to: to || null };
+  const list = useServerList<SaleRow>({
+    query: JSON.stringify(params), version: sales.version, remote: !isDemo && !!business, demoRows,
+    fetchPage: (after) => searchPage<SaleRow>("search_sales", params, after),
+  });
+
+  const filtered = !!(q.trim() || status !== "all" || from || to);
+  const count = list.total ?? list.rows.length;
+  const clear = () => { setQ(""); setStatus("all"); setFrom(""); setTo(""); };
   return (
     <section>
-      <ListHeader summary={`${sales.rows.length} sale${sales.rows.length === 1 ? "" : "s"} recorded`} action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading sales" : filtered ? "Filtered sales" : `${count} sale${count === 1 ? "" : "s"} recorded`} action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button>} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
         <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -83,33 +98,32 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
         </select>
         <DateRange className="sm:col-span-2 lg:col-span-1 lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
-      {filtered && !sales.loading && !sales.error && sales.rows.length > 0 && (
-        <FilterSummary shown={rows.length} total={sales.rows.length} amount={money(round2(rows.reduce((t, x) => t + toNumber(x.amount), 0)))} onClear={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }} />
+      {filtered && list.status === "ready" && (
+        <FilterSummary shown={count} total={isDemo ? sales.rows.length : null} amount={money(list.amount ?? round2(list.rows.reduce((t, x) => t + toNumber(x.amount), 0)))} onClear={clear} />
       )}
 
-      {sales.loading ? <LoadingState /> : sales.error ? <div className="card"><ErrorState message={sales.error} onRetry={sales.reload} /></div> :
-        sales.rows.length === 0 ? (
-          <div className="card"><EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
-            action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first sale</button>} /></div>
-        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /></div> : (
-          <div className="list">
-            {rows.map((s) => {
-              const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
-              const who = [customerName(s.customer_id) ?? "Walk-in", s.staff_id && staffName(s.staff_id) ? `by ${staffName(s.staff_id)}` : ""].filter(Boolean).join(" ");
-              return (
-                <button key={s.id} type="button" className="row" onClick={() => setViewing(s.id)}>
-                  <span className="row-title">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></span>
-                  <span className="row-amount">{money(toNumber(s.amount))}</span>
-                  <span className="row-detail">{[dateLabel(s.sale_date), who, unpaidAge(s.payment_status, s.sale_date)].filter(Boolean).join(", ")}</span>
-                  <PayState status={s.payment_status} saleDate={s.sale_date} balance={balance} />
-                </button>
-              );
-            })}
-          </div>
-        )}
+      <ListBody list={list} filtered={filtered}
+        empty={<EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
+          action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first sale</button>} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No sales match your search or filter." action={<button className="btn btn-light" onClick={clear}>Clear filters</button>} />}>
+        <div className="list">
+          {list.rows.map((s) => {
+            const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
+            const who = [customerName(s) ?? "Walk-in", s.staff_id && staffName(s.staff_id) ? `by ${staffName(s.staff_id)}` : ""].filter(Boolean).join(" ");
+            return (
+              <button key={s.id} type="button" className="row" onClick={() => setViewing(s)}>
+                <span className="row-title">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></span>
+                <span className="row-amount">{money(toNumber(s.amount))}</span>
+                <span className="row-detail">{[dateLabel(s.sale_date), who, unpaidAge(s.payment_status, s.sale_date)].filter(Boolean).join(", ")}</span>
+                <PayState status={s.payment_status} saleDate={s.sale_date} balance={balance} />
+              </button>
+            );
+          })}
+        </div>
+      </ListBody>
 
       {creating && <NewSale onClose={() => setCreating(false)} />}
-      {viewing && <SaleDetailModal saleId={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <SaleDetailModal saleId={viewing.id} fallback={viewing} onClose={() => setViewing(null)} />}
     </section>
   );
 }
@@ -177,7 +191,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
     <Modal title="New sale" subtitle="Add items, apply a discount if any, and record payment." onClose={onClose} wide>
       <Form onSubmit={save} error={error} submitLabel="Save sale" onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Sale date"><input className="field" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></FormRow>
+          <FormRow label="Sale date"><DatePicker value={date} onChange={(v) => setDate(v)} max={today()} /></FormRow>
           <FormRow label="Customer (optional)">
             <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
               <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -261,9 +275,11 @@ function NewSale({ onClose }: { onClose: () => void }) {
 
 /* --------------------------------------------------------------- Sale detail */
 
-function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => void }) {
+function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallback?: Sale & { customer_name?: string | null }; onClose: () => void }) {
   const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo } = useWorkspace();
-  const sale = sales.rows.find((s) => s.id === saleId) as Sale | undefined;
+  // Older sales may not be among the rows kept on the device; the row the list showed fills in until it is refreshed.
+  const [deleted, setDeleted] = useState(false);
+  const sale = deleted ? undefined : ((sales.rows.find((s) => s.id === saleId) as Sale | undefined) ?? fallback);
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [amount, setAmount] = useState("");
@@ -282,7 +298,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
 
   if (!sale) return null; // deleted
   const balance = round2(toNumber(sale.amount) - toNumber(sale.amount_paid));
-  const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? "Walk-in";
+  const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? fallback?.customer_name ?? "Walk-in";
 
   async function addPayment() {
     const value = round2(Number(amount));
@@ -330,7 +346,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
                 <input aria-label="Payment amount" className="field" type="number" min="0" step="0.01" placeholder={`Up to ${balance}`} value={amount} onChange={(e) => setAmount(e.target.value)} />
                 <select aria-label="Payment method" className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
-                <input aria-label="Payment date" className="field" type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
+                <DatePicker value={paidAt} onChange={(v) => setPaidAt(v)} max={today()} label="Payment date" />
                 <button className="btn btn-primary">Add payment</button>
               </div>
               <button type="button" className="mt-2 link text-sm" onClick={() => setAmount(String(balance))}>Pay full balance</button>
@@ -346,7 +362,7 @@ function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => v
       {confirmDelete && (
         <ConfirmDialog title="Delete this sale?" message="The sale, its items, payments and receipt photos will be permanently removed and totals will change. Only do this to correct a mistake."
           onCancel={() => setConfirmDelete(false)}
-          onConfirm={async () => { const cleared = await receipts.removeAllFor("sale", saleId); if (cleared.error) { setConfirmDelete(false); notify(cleared.error); return; } const r = await sales.remove(saleId); setConfirmDelete(false); if (r.error) notify(r.error); else { if (!isDemo) products.reload(); /* stock is put back by the database */ notify("Sale deleted."); onClose(); } }} />
+          onConfirm={async () => { const cleared = await receipts.removeAllFor("sale", saleId); if (cleared.error) { setConfirmDelete(false); notify(cleared.error); return; } const r = await sales.remove(saleId); setConfirmDelete(false); if (r.error) notify(r.error); else { setDeleted(true); if (!isDemo) products.reload(); /* stock is put back by the database */ notify("Sale deleted."); onClose(); } }} />
       )}
     </Modal>
   );

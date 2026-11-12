@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, Play, Plus, RotateCcw, Search, Trash2, UserRound, X, Check } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
@@ -10,7 +11,9 @@ import { hourlyPrice, isHourly } from "@/lib/unit-options";
 import type { CommissionRow } from "@/lib/commissions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Evaluations from "./Evaluations";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { searchPage } from "@/lib/search-api";
 
 const TABS = [["appointments", "Appointments"], ["calendar", "Calendar"], ["evaluations", "Evaluations"], ["performance", "Staff performance"], ["commissions", "Commissions"]] as const;
 type Tab = (typeof TABS)[number][0];
@@ -34,8 +37,10 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
 }
 
 /* ---------------------------------------------------------------- Appointments */
+type ApptRow = Appointment & { customer_name?: string | null; staff_label?: string };
+
 function AppointmentsTab() {
-  const { appointments, appointmentsApi, appointmentStaff, customers, staff, notify, canDelete } = useWorkspace();
+  const { appointments, appointmentsApi, appointmentStaff, customers, staff, notify, canDelete, business, isDemo } = useWorkspace();
   const [filter, setFilter] = useState("upcoming");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Appointment | "new" | null>(null);
@@ -49,7 +54,10 @@ function AppointmentsTab() {
   };
   const todayKey = localDate(new Date());
 
-  const rows = useMemo(() => {
+  const remote = !isDemo && !!business;
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (remote) return [];
     const term = q.trim().toLowerCase();
     return appointments.rows.filter((a) => {
       if (filter === "upcoming" && !(a.status === "booked" || a.status === "in_progress")) return false;
@@ -59,32 +67,38 @@ function AppointmentsTab() {
       return !term || [a.service_name, cust(a.customer_id), who(a)].some((v) => v.toLowerCase().includes(term));
     }).sort((x, y) => (filter === "done" || filter === "cancelled" ? y.starts_at.localeCompare(x.starts_at) : x.starts_at.localeCompare(y.starts_at)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [appointments.rows, appointmentStaff.rows, customers.rows, staff.rows, filter, q, todayKey]);
+  }, [remote, appointments.rows, appointmentStaff.rows, customers.rows, staff.rows, filter, q, todayKey]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_filter: filter };
+  const list = useServerList<ApptRow>({
+    query: JSON.stringify(params), version: appointments.version + appointmentStaff.version, remote, demoRows,
+    fetchPage: (after) => searchPage("search_appointments", params, after),
+  });
+  const upcoming = remote ? Number(list.extra.upcoming ?? 0) : appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").length;
 
   async function act(p: Promise<{ error: string | null }>, ok: string) { const r = await p; notify(r.error ?? ok); }
 
   return (
     <section>
-      <ListHeader summary={`${appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").length} upcoming`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> New appointment</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading appointments" : `${upcoming} upcoming`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> New appointment</button>} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_200px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search service, customer or staff" />
         <select className="field" aria-label="Which appointments" value={filter} onChange={(e) => setFilter(e.target.value)}>
           <option value="upcoming">Upcoming</option><option value="today">Today</option><option value="done">Done</option><option value="cancelled">Cancelled</option><option value="all">All</option>
         </select>
       </div>
-      {appointments.loading ? <LoadingState /> : appointments.error ? <div className="card"><ErrorState message={appointments.error} onRetry={appointments.reload} /></div> : appointments.rows.length === 0 ? (
-        <div className="card"><EmptyState icon={CalendarClock} title="No appointments yet" text="Book a customer for a service. When the job is finished, mark it done and BizPilot records the sale for you."
-          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Book your first appointment</button>} /></div>
-      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="Nothing here" text="No appointment matches this filter." /></div> : (
+      <ListBody list={list} filtered={!!q.trim() || filter !== "upcoming"}
+        empty={<EmptyState icon={CalendarClock} title="No appointments coming up" text="Book a customer for a service. When the job is finished, mark it done and BizPilot records the sale for you."
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> New appointment</button>} />}
+        noMatch={<EmptyState icon={Search} title="Nothing here" text="No appointment matches this search or filter." />}>
         <div className="list">
-          {rows.map((a) => {
+          {list.rows.map((a) => {
             const open = a.status === "booked" || a.status === "in_progress";
             return (
               <div key={a.id} className="pb-3.5">
                 <div className="row pb-2">
                   <span className="row-title">{a.service_name}</span>
                   <span className="row-amount">{money(a.price)}</span>
-                  <span className="row-detail">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)}, {a.duration_minutes} min, {cust(a.customer_id)}, {who(a)}{a.notes ? `. ${a.notes}` : ""}</span>
+                  <span className="row-detail">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)}, {a.duration_minutes} min, {a.customer_name ?? cust(a.customer_id)}, {a.staff_label ?? who(a)}{a.notes ? `. ${a.notes}` : ""}</span>
                   <span className="row-state"><Badge tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Badge></span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 px-4">
@@ -99,7 +113,7 @@ function AppointmentsTab() {
             );
           })}
         </div>
-      )}
+      </ListBody>
       {editing && <AppointmentForm appt={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {finishing && <FinishForm appt={finishing} onClose={() => setFinishing(null)} onDone={(m) => { setFinishing(null); notify(m); }} />}
       {deleting && <ConfirmDialog title="Delete appointment?" message={`"${deleting.service_name}" on ${dayLabel(deleting.starts_at)} will be removed.`}
@@ -241,7 +255,7 @@ function FinishForm({ appt, onClose, onDone }: { appt: Appointment; onClose: () 
           <FormRow label="Final price (PHP)"><input className="field" inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); if (paid === price) setPaid(e.target.value); }} /></FormRow>
           <FormRow label="Amount received (PHP)" hint="Less than the price leaves a balance to collect."><input className="field" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"].map((m) => <option key={m}>{m}</option>)}</select></FormRow>
-          <FormRow label="Date"><input className="field" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></FormRow>
+          <FormRow label="Date"><DatePicker value={date} onChange={(v) => setDate(v)} /></FormRow>
         </div>
       </Form>
     </Modal>

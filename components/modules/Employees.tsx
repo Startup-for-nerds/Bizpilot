@@ -1,11 +1,14 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useMemo, useState } from "react";
 import { Plus, Search, Trash2, UserRound } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { localDate } from "@/lib/services";
 import type { EmploymentStatus, StaffMember } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, Form, FormRow, IconButton, ListBody, ListHeader, Modal, SearchBox } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 
 export const STATUS_TEXT: Record<EmploymentStatus, string> = { active: "Active", on_leave: "On leave", resigned: "Resigned", terminated: "Terminated" };
 const STATUS_TONE: Record<EmploymentStatus, "green" | "amber" | "slate" | "rose"> = { active: "green", on_leave: "amber", resigned: "slate", terminated: "rose" };
@@ -14,23 +17,31 @@ const dateText = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en
 
 /** The employee database. Every industry has it; people picked here are used on sales and appointments. */
 export default function Employees() {
-  const { staff, employeeDetails, role, isDemo, notify } = useWorkspace();
+  const { staff, employeeDetails, role, isDemo, notify, business } = useWorkspace();
   const canManage = isDemo || role === "owner" || role === "admin" || role === "manager";
   const [view, setView] = useState<"current" | "former" | "all">("current");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
   const [deleting, setDeleting] = useState<StaffMember | null>(null);
 
-  const former = staff.rows.filter((s) => isFormer(s.status)).length;
-  const rows = useMemo(() => {
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (!isDemo) return [];
     const term = q.trim().toLowerCase();
     return staff.rows.filter((s) => (view === "all" || (view === "former") === isFormer(s.status)) &&
       (!term || [s.name, s.title, s.phone].some((v) => v?.toLowerCase().includes(term))));
-  }, [staff.rows, view, q]);
+  }, [isDemo, staff.rows, view, q]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_view: view };
+  const list = useServerList<StaffMember>({
+    query: JSON.stringify(params), version: staff.version, remote: !isDemo && !!business, demoRows,
+    fetchPage: (after) => searchPage("search_staff", params, after),
+  });
+  const former = isDemo ? staff.rows.filter((s) => isFormer(s.status)).length : Number(list.extra.former ?? 0);
+  const current = isDemo ? staff.rows.length - former : Number(list.extra.current ?? 0);
 
   return (
     <section>
-      <ListHeader summary={`${staff.rows.length - former} current employee${staff.rows.length - former === 1 ? "" : "s"}${former ? `, ${former} former` : ""}`}
+      <ListHeader summary={list.status === "loading" ? "Loading employees" : `${current} current employee${current === 1 ? "" : "s"}${former ? `, ${former} former` : ""}`}
         action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add employee</button> : undefined} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_220px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search name, position or phone" />
@@ -38,12 +49,12 @@ export default function Employees() {
           <option value="current">Current employees</option><option value="former">Former employees{former ? ` (${former})` : ""}</option><option value="all">Everyone</option>
         </select>
       </div>
-      {staff.loading ? <LoadingState /> : staff.error ? <div className="card"><ErrorState message={staff.error} onRetry={staff.reload} /></div> : staff.rows.length === 0 ? (
-        <div className="card"><EmptyState icon={UserRound} title="No employees yet" text={canManage ? "Keep the people who work for you here. You can then pick them on sales and appointments to see how each one performs." : "A manager or the owner can add employees."}
-          action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first employee</button> : undefined} /></div>
-      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="Nobody here" text={view === "former" ? "No former employees." : "No employee matches your search."} /></div> : (
+      <ListBody list={list} filtered={!!q.trim() || view !== "current"}
+        empty={<EmptyState icon={UserRound} title="No employees yet" text={canManage ? "Keep the people who work for you here. You can then pick them on sales and appointments to see how each one performs." : "A manager or the owner can add employees."}
+          action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first employee</button> : undefined} />}
+        noMatch={<EmptyState icon={Search} title="Nobody here" text={view === "former" ? "No former employees." : "No employee matches your search."} />}>
         <div className="list">
-          {rows.map((s) => {
+          {list.rows.map((s) => {
             const body = <>
               <span className="row-title">{s.name}</span>
               <span className="row-amount"><Badge tone={STATUS_TONE[s.status]}>{STATUS_TEXT[s.status]}</Badge></span>
@@ -57,7 +68,7 @@ export default function Employees() {
             );
           })}
         </div>
-      )}
+      </ListBody>
       <p className="mt-4 max-w-3xl text-sm text-slate-500">Employees do not need a BizPilot login. Personal details (address, emergency contact, notes) can be seen only by the owner, admins and managers. When someone leaves, set their status instead of deleting them, so past sales and reports stay correct.</p>
       {editing && <EmployeeForm member={editing === "new" ? null : editing} canManage={canManage} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && <ConfirmDialog title="Delete employee?" message={`"${deleting.name}" and their personal details will be removed for good. If they have sales or appointments, deleting is blocked. Use Resigned or Terminated for people who left.`}
@@ -115,8 +126,8 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
           <FormRow label="Employment status" hint={f.status === "active" ? "Can be picked on new sales and appointments." : f.status === "on_leave" ? "Hidden from new sales and appointments until set back to Active." : "Hidden from new sales and appointments. Past records and reports keep their name."}>
             <select className="field" value={f.status} onChange={(e) => set("status", e.target.value)}>{(Object.keys(STATUS_TEXT) as EmploymentStatus[]).map((s) => <option key={s} value={s}>{STATUS_TEXT[s]}</option>)}</select>
           </FormRow>
-          {former && <FormRow label="Last day of work"><input className="field" type="date" value={f.end_date || localDate(new Date())} onChange={(e) => set("end_date", e.target.value)} /></FormRow>}
-          {canManage && <FormRow label="Hire date"><input className="field" type="date" value={f.hire_date} onChange={(e) => set("hire_date", e.target.value)} /></FormRow>}
+          {former && <FormRow label="Last day of work"><DatePicker value={f.end_date || localDate(new Date())} onChange={(v) => set("end_date", v)} /></FormRow>}
+          {canManage && <FormRow label="Hire date"><DatePicker value={f.hire_date} onChange={(v) => set("hire_date", v)} /></FormRow>}
         </div>
         {isAdmin && (
           <fieldset className="mt-2 space-y-2 rounded-xl border border-slate-200 p-4">

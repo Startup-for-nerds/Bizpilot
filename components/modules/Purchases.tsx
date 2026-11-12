@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { useWorkspace, type PurchaseDetail } from "@/lib/workspace";
@@ -7,7 +8,9 @@ import { isTracked, qty } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { PaymentStatus, Purchase } from "@/lib/types";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 import { PAYMENT_METHODS, PayState, daysSince } from "./Sales";
 
 const STATUS: Record<PaymentStatus, { label: string; tone: "green" | "amber" | "rose" }> = {
@@ -18,25 +21,33 @@ const PayBadge = ({ p }: { p: Purchase }) => (
 );
 
 export default function Purchases() {
-  const { purchases, suppliers, canDelete, notify } = useWorkspace();
+  const { purchases, suppliers, canDelete, notify, business, isDemo } = useWorkspace();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("all");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [creating, setCreating] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [open, setOpen] = useState<PurchaseRow | null>(null);
 
   const sname = (id: string | null) => suppliers.rows.find((s) => s.id === id)?.name ?? "No supplier";
-  const owed = useMemo(() => purchases.rows.reduce((t, p) => t + (p.amount - p.amount_paid), 0), [purchases.rows]);
-  const owedCount = purchases.rows.filter((p) => p.amount > p.amount_paid).length;
-  const rows = useMemo(() => {
+  const remote = !isDemo && !!business;
+  const demoRows = useMemo<PurchaseRow[]>(() => {
+    if (remote) return [];
     const term = q.trim().toLowerCase();
     return purchases.rows.filter((p) =>
       (status === "all" || p.payment_status === status) && (!from || p.purchase_date >= from) && (!to || p.purchase_date <= to) &&
       (!term || [p.reference, p.description, sname(p.supplier_id)].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [p.amount, p.amount_paid, p.amount - p.amount_paid])));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [purchases.rows, suppliers.rows, q, status, from, to]);
-  const shownTotal = rows.reduce((t, p) => t + p.amount, 0);
+  }, [purchases.rows, suppliers.rows, q, status, from, to, remote]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_status: opt(status), p_from: from || null, p_to: to || null };
+  const list = useServerList<PurchaseRow>({ query: JSON.stringify(params), version: purchases.version, remote, demoRows,
+    fetchPage: (after) => searchPage<PurchaseRow>("search_purchases", params, after) });
+  // The headline covers every purchase, whatever the filters (search_purchases adds it to the first page).
+  const local = { owed: purchases.rows.reduce((t, p) => t + Math.max(0, p.amount - p.amount_paid), 0), count: purchases.rows.filter((p) => p.amount > p.amount_paid).length, all: purchases.rows.length };
+  const owed = remote && list.extra.owed != null ? Number(list.extra.owed) : local.owed;
+  const owedCount = remote && list.extra.owed_count != null ? Number(list.extra.owed_count) : local.count;
+  const allCount = remote && list.extra.all_count != null ? Number(list.extra.all_count) : local.all;
+  const shownTotal = list.amount ?? demoRows.reduce((t, p) => t + p.amount, 0);
   const filtered = q.trim() !== "" || status !== "all" || from !== "" || to !== "";
 
   return (
@@ -48,7 +59,7 @@ export default function Purchases() {
       </section>
 
       <section>
-        <ListHeader summary={`${purchases.rows.length} purchase${purchases.rows.length === 1 ? "" : "s"} recorded`} action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New purchase</button> : undefined} />
+        <ListHeader summary={`${allCount} purchase${allCount === 1 ? "" : "s"} recorded`} action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New purchase</button> : undefined} />
         <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_190px_auto]">
           <SearchBox className="sm:col-span-2 lg:col-span-1" value={q} onChange={setQ} placeholder="Search supplier, reference, item or amount" />
           <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -56,28 +67,31 @@ export default function Purchases() {
           </select>
           <DateRange className="lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
         </div>
-        {filtered && <FilterSummary shown={rows.length} total={purchases.rows.length} amount={money(shownTotal)} onClear={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }} />}
-        {purchases.loading ? <LoadingState /> : purchases.error ? <div className="card"><ErrorState message={purchases.error} onRetry={purchases.reload} /></div> : purchases.rows.length === 0 ? (
-          <div className="card"><EmptyState icon={ShoppingBag} title="No purchases yet" text={canDelete ? "Record stock you buy from suppliers. Stock goes up automatically and you can track what you still owe." : "Only owners, admins and managers can record purchases."}
-            action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first purchase</button> : undefined} /></div>
-        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No purchase matches your search or filters." /></div> : (
+        {filtered && <FilterSummary shown={list.total ?? 0} total={allCount} amount={money(shownTotal)} onClear={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }} />}
+        <ListBody list={list} filtered={filtered}
+          empty={<div className="card"><EmptyState icon={ShoppingBag} title="No purchases yet" text={canDelete ? "Record stock you buy from suppliers. Stock goes up automatically and you can track what you still owe." : "Only owners, admins and managers can record purchases."}
+            action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first purchase</button> : undefined} /></div>}
+          noMatch={<div className="card"><EmptyState icon={Search} title="No matches" text="No purchase matches your search or filters." /></div>}>
           <div className="list">
-            {rows.map((p) => (
-              <button key={p.id} type="button" className="row" onClick={() => setOpenId(p.id)}>
-                <span className="row-title">{sname(p.supplier_id)}</span>
+            {list.rows.map((p) => (
+              <button key={p.id} type="button" className="row" onClick={() => setOpen(p)}>
+                <span className="row-title">{p.supplier_name ?? sname(p.supplier_id)}</span>
                 <span className="row-amount">{money(p.amount)}</span>
                 <span className="row-detail">{[dateLabel(p.purchase_date), p.description, p.reference ? `ref ${p.reference}` : null].filter(Boolean).join(", ")}</span>
                 <PayState status={p.payment_status} saleDate={p.purchase_date} balance={round2(p.amount - p.amount_paid)} />
               </button>
             ))}
           </div>
-        )}
+        </ListBody>
       </section>
       {creating && <NewPurchase onClose={() => setCreating(false)} onSaved={() => { setCreating(false); notify("Purchase recorded. Stock updated."); }} />}
-      {openId && <PurchaseView id={openId} onClose={() => setOpenId(null)} />}
+      {open && <PurchaseView id={open.id} fallback={open} onClose={() => setOpen(null)} />}
     </div>
   );
 }
+
+/** A purchase as search_purchases returns it: the row plus the supplier's name. */
+type PurchaseRow = Purchase & { supplier_name?: string | null };
 
 type Line = { key: number; productId: string; qty: string; cost: string };
 
@@ -127,7 +141,7 @@ function NewPurchase({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
         {tracked.length === 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-ink">No product has &quot;Track stock&quot; turned on yet. Turn it on in Products &amp; Services first.</p> : (<>
           <div className="grid gap-4 sm:grid-cols-3">
             <FormRow label="Supplier"><select className="field" value={supplier} onChange={(e) => setSupplier(e.target.value)}><option value="">No supplier</option>{suppliers.rows.filter((s) => s.is_active).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></FormRow>
-            <FormRow label="Purchase date"><input className="field" type="date" value={date} max={dayKey(new Date())} onChange={(e) => setDate(e.target.value)} /></FormRow>
+            <FormRow label="Purchase date"><DatePicker value={date} onChange={(v) => setDate(v)} max={dayKey(new Date())} /></FormRow>
             <FormRow label="Supplier invoice no."><input className="field" value={ref} onChange={(e) => setRef(e.target.value)} /></FormRow>
           </div>
           <div className="space-y-3">
@@ -156,9 +170,9 @@ function NewPurchase({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   );
 }
 
-function PurchaseView({ id, onClose }: { id: string; onClose: () => void }) {
+function PurchaseView({ id, fallback, onClose }: { id: string; fallback?: Purchase; onClose: () => void }) {
   const { purchases, purchasesApi, suppliers, canDelete, notify } = useWorkspace();
-  const p = purchases.rows.find((x) => x.id === id);
+  const p = purchases.rows.find((x) => x.id === id) ?? fallback;
   const [detail, setDetail] = useState<PurchaseDetail | null>(null);
   const [error, setError] = useState("");
   const [amount, setAmount] = useState("");

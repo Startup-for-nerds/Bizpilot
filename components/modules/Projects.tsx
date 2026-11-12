@@ -1,13 +1,16 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useMemo, useState } from "react";
 import { AlertTriangle, ArrowDownLeft, FolderKanban, Pencil, Plus, Receipt, Search, Trash2, TrendingDown } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import { EXPENSE_METHODS } from "@/lib/expenses";
-import { clientProfitability, PROJECT_STATUS, PROJECT_TONE, projectStats } from "@/lib/projects";
+import { clientProfitability, PROJECT_STATUS, PROJECT_TONE, projectStats, statsFromTotals } from "@/lib/projects";
 import type { Project, ProjectStatus } from "@/lib/types";
-import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { searchPage } from "@/lib/search-api";
 import { PayState } from "./Sales";
 
 const today = () => dayKey(new Date());
@@ -27,43 +30,56 @@ export default function Projects() {
   );
 }
 
+type ProjectRow = Project & { customer_name?: string | null; billed?: number; collected?: number; expenses?: number; sales_count?: number };
+
 function ProjectList({ onOpen }: { onOpen: (id: string) => void }) {
-  const { projects, sales, expenses, customers, notify } = useWorkspace();
+  const { projects, sales, expenses, customers, notify, business, isDemo } = useWorkspace();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("open");
   const [editing, setEditing] = useState(false);
   const client = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "No client";
-  const rows = useMemo(() => {
+  const remote = !isDemo && !!business;
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (remote) return [];
     const term = q.trim().toLowerCase();
     return projects.rows.filter((p) => (status === "all" ? true : status === "open" ? ["planned", "active", "on_hold"].includes(p.status) : p.status === status) &&
-      (!term || p.name.toLowerCase().includes(term) || client(p.customer_id).toLowerCase().includes(term)))
-      .map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
+      (!term || p.name.toLowerCase().includes(term) || client(p.customer_id).toLowerCase().includes(term))) as ProjectRow[];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects.rows, sales.rows, expenses.rows, customers.rows, q, status]);
+  }, [remote, projects.rows, customers.rows, q, status]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_status: status };
+  const list = useServerList<ProjectRow>({
+    query: JSON.stringify(params), version: projects.version + sales.version + expenses.version, remote, demoRows,
+    fetchPage: (after) => searchPage("search_projects", params, after),
+  });
+  const allCount = remote ? Number(list.extra.all_count ?? 0) : projects.rows.length;
   return (
     <section>
-      <ListHeader summary={`${projects.rows.length} project${projects.rows.length === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> New project</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading projects" : `${allCount} project${allCount === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> New project</button>} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_220px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search project or client" />
         <select className="field" aria-label="Project status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="open">Open projects</option><option value="all">All projects</option>{(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((s) => <option key={s} value={s}>{PROJECT_STATUS[s]}</option>)}
         </select>
       </div>
-      {projects.loading ? <LoadingState /> : projects.error ? <div className="card"><ErrorState message={projects.error} onRetry={projects.reload} /></div> : projects.rows.length === 0 ? (
-        <div className="card"><EmptyState icon={FolderKanban} title="No projects yet" text="Create a project for each client job. Bill the client from it, add its expenses, and see its profit."
-          action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> Create your first project</button>} /></div>
-      ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No project matches your search or filter." /></div> : (
+      <ListBody list={list} filtered={!!q.trim() || status !== "open"}
+        empty={<EmptyState icon={FolderKanban} title={status === "open" && allCount > 0 ? "No open projects" : "No projects yet"} text={status === "open" && allCount > 0 ? "Every project is completed or cancelled. Choose All projects to see them." : "Create a project for each client job. Bill the client from it, add its expenses, and see its profit."}
+          action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> New project</button>} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No project matches your search or filter." action={<button className="btn btn-light" onClick={() => { setQ(""); setStatus("open"); }}>Clear filters</button>} />}>
         <div className="list">
-          {rows.map(({ p, s }) => (
-            <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
-              <span className="row-title">{p.name}</span>
-              <span className="row-amount">{money(s.profit)}<span className="font-normal text-slate-500"> profit</span></span>
-              <span className="row-detail">{[PROJECT_STATUS[p.status], client(p.customer_id), `billed ${money(s.billed)}${s.budgetUsed != null ? ` (${s.budgetUsed}% of budget)` : ""}`, p.due_date ? `due ${dateLabel(p.due_date)}` : null].filter(Boolean).join(", ")}</span>
-              {s.profit < 0 ? <State tone="neg" icon={TrendingDown}>Losing money</State> : s.outstanding > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>{`${money(s.outstanding)} to collect`}</State> : <span />}
-            </button>
-          ))}
+          {list.rows.map((row) => {
+            const p = row, s = remote ? statsFromTotals(p, { billed: row.billed ?? 0, collected: row.collected ?? 0, expenses: row.expenses ?? 0, salesCount: row.sales_count ?? 0 }) : projectStats(p, sales.rows, expenses.rows);
+            return (
+              <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
+                <span className="row-title">{p.name}</span>
+                <span className="row-amount">{money(s.profit)}<span className="font-normal text-slate-500"> profit</span></span>
+                <span className="row-detail">{[PROJECT_STATUS[p.status], row.customer_name ?? client(p.customer_id), `billed ${money(s.billed)}${s.budgetUsed != null ? ` (${s.budgetUsed}% of budget)` : ""}`, p.due_date ? `due ${dateLabel(p.due_date)}` : null].filter(Boolean).join(", ")}</span>
+                {s.profit < 0 ? <State tone="neg" icon={TrendingDown}>Losing money</State> : s.outstanding > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>{`${money(s.outstanding)} to collect`}</State> : <span />}
+              </button>
+            );
+          })}
         </div>
-      )}
+      </ListBody>
       {editing && <ProjectForm project={null} onClose={() => setEditing(false)} onSaved={(m, id) => { setEditing(false); notify(m); if (id) onOpen(id); }} />}
     </section>
   );
@@ -209,8 +225,8 @@ function ProjectForm({ project, onClose, onSaved }: { project: Project | null; o
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Client"><select className="field" value={f.customer_id} onChange={(e) => set("customer_id", e.target.value)}><option value="">No client</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
           <FormRow label="Status"><select className="field" value={f.status} onChange={(e) => set("status", e.target.value)}>{(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((x) => <option key={x} value={x}>{PROJECT_STATUS[x]}</option>)}</select></FormRow>
-          <FormRow label="Start date"><input className="field" type="date" value={f.start_date} onChange={(e) => set("start_date", e.target.value)} /></FormRow>
-          <FormRow label="Due date"><input className="field" type="date" value={f.due_date} min={f.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} /></FormRow>
+          <FormRow label="Start date"><DatePicker value={f.start_date} onChange={(v) => set("start_date", v)} /></FormRow>
+          <FormRow label="Due date"><DatePicker value={f.due_date} onChange={(v) => set("due_date", v)} min={f.start_date || undefined} /></FormRow>
           <FormRow label="Budget / agreed fee (PHP)" hint="Optional. Shows how much of it you have billed."><input className="field" inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} placeholder="0.00" /></FormRow>
         </div>
         <FormRow label="Description"><textarea className="field" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></FormRow>
@@ -240,7 +256,7 @@ function BillForm({ project, billed, onClose, onDone }: { project: Project; bill
         <FormRow label="What are you billing?"><input className="field" value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="e.g. 50% deposit, Phase 1, Final payment" autoFocus /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Amount (PHP) *" hint={left > 0 ? `${money(left)} of the budget is not billed yet.` : undefined}><input className="field" inputMode="decimal" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></FormRow>
-          <FormRow label="Billing date"><input className="field" type="date" value={f.date} max={today()} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Billing date"><DatePicker value={f.date} onChange={(v) => set("date", v)} max={today()} /></FormRow>
           <FormRow label="Amount received now (PHP)" hint="Leave 0 if they have not paid yet. Add payments later from Sales."><input className="field" inputMode="decimal" value={f.paid} onChange={(e) => set("paid", e.target.value)} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={f.method} onChange={(e) => set("method", e.target.value)}>{["Bank transfer", "Cash", "GCash", "Maya", "Card", "Check", "Other"].map((m) => <option key={m}>{m}</option>)}</select></FormRow>
         </div>
@@ -268,7 +284,7 @@ function ExpenseForm({ project, onClose, onDone }: { project: Project; onClose: 
         <FormRow label="Description *"><input className="field" value={f.description} onChange={(e) => set("description", e.target.value)} autoFocus placeholder="e.g. Stock photos, freelancer fee" /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Amount (PHP) *"><input className="field" inputMode="decimal" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></FormRow>
-          <FormRow label="Date"><input className="field" type="date" value={f.date} max={today()} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Date"><DatePicker value={f.date} onChange={(v) => set("date", v)} max={today()} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={f.method} onChange={(e) => set("method", e.target.value)}>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select></FormRow>
           <FormRow label="Paid to"><input className="field" value={f.vendor} onChange={(e) => set("vendor", e.target.value)} /></FormRow>
         </div>

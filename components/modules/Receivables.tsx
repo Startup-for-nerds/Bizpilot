@@ -7,7 +7,7 @@ import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import { BUCKETS, BUCKET_LABEL, type Receivables } from "@/lib/receivables";
 import type { NavFilter } from "@/lib/dashboard";
 import { dateLabel, money } from "@/lib/format";
-import { EmptyState, ErrorState, LoadingState, StatList } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { StatusBadge } from "./Sales";
 
 const BUCKET_TONE: Record<string, string> = { d0_30: "bg-slate-100 text-slate-700", d31_60: "bg-amber-50 text-amber-700", d61_90: "bg-amber-100 text-amber-800", d90_plus: "bg-rose-50 text-rose-700" };
@@ -60,7 +60,7 @@ export default function ReceivablesView({ goTo }: { goTo?: (section: string, fil
     });
   }
 
-  if (loading && !data) return <div className="card"><LoadingState /></div>;
+  if (loading && !data) return <SkeletonStats />;
   if (error) return <div className="card"><ErrorState message={error} onRetry={load} /></div>;
   if (!data) return null;
 

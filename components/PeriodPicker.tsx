@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "./DatePicker";
 import { useMemo, useState } from "react";
 import { PRESET_LABEL, rangeFor, type Preset } from "@/lib/dashboard";
 
@@ -23,8 +24,8 @@ export function PeriodPicker({ p }: { p: ReturnType<typeof usePeriod> }) {
       </label>
       {p.preset === "custom" && (
         <>
-          <label className="block text-xs font-semibold text-slate-500">From<input className="field mt-1 font-normal" type="date" value={p.customFrom} max={p.customTo || undefined} onChange={(e) => p.setCustomFrom(e.target.value)} /></label>
-          <label className="block text-xs font-semibold text-slate-500">To<input className="field mt-1 font-normal" type="date" value={p.customTo} min={p.customFrom || undefined} onChange={(e) => p.setCustomTo(e.target.value)} /></label>
+          <label className="block text-xs font-semibold text-slate-500">From<DatePicker value={p.customFrom} onChange={(v) => p.setCustomFrom(v)} max={p.customTo || undefined} className="mt-1" /></label>
+          <label className="block text-xs font-semibold text-slate-500">To<DatePicker value={p.customTo} onChange={(v) => p.setCustomTo(v)} min={p.customFrom || undefined} className="mt-1" /></label>
         </>
       )}
     </>

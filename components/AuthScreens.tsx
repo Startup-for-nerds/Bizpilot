@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import { LoadingState } from "./ui";
+import { SkeletonStats } from "./ui";
 
 const INDUSTRIES = ["Retail", "Restaurant & Cafe", "Distribution & Wholesale", "Professional Services", "Other"];
 
@@ -17,7 +17,22 @@ function Logo({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 export function FullScreenLoading() {
-  return <main className="flex min-h-screen items-center justify-center"><LoadingState label="Loading your workspace..." /></main>;
+  // A skeleton of the app frame, so the page keeps its shape while the workspace loads.
+  return (
+    <div className="min-h-screen" role="status" aria-label="Loading your workspace">
+      <aside aria-hidden className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-surface px-4 py-6 lg:block">
+        <div className="mb-8 flex items-center gap-3 px-2"><span className="skel h-9 w-9 rounded-xl" /><span className="skel h-5 w-24" /></div>
+        <div className="space-y-4 px-3">{Array.from({ length: 9 }, (_, i) => <span key={i} className="skel h-4" style={{ width: `${55 + ((i * 17) % 35)}%` }} />)}</div>
+      </aside>
+      <main className="lg:pl-64">
+        <div aria-hidden className="flex min-h-[64px] items-center border-b border-slate-200 bg-surface px-4 md:px-8"><span className="skel h-5 w-40" /></div>
+        <div className="px-4 pt-6 md:px-8 md:pt-8">
+          <span aria-hidden className="skel mb-6 h-9 w-56" />
+          <div className="max-w-3xl"><SkeletonStats rows={4} label="Loading your workspace" /></div>
+        </div>
+      </main>
+    </div>
+  );
 }
 
 export function FullScreenError({ message, onRetry, onSignOut }: { message: string; onRetry: () => void; onSignOut: () => void }) {
