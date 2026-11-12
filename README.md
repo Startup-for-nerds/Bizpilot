@@ -88,6 +88,7 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 22. `supabase/migrations/022_pins_access_log_invites_split.sql` (Build D1: 6-digit PIN on evaluation links, evaluation access log, member invite links and team list, revenue/commission split between employees). Needs 021. Client links made before this migration are switched off; make new ones.
 23. `supabase/migrations/023_evaluation_files_via_edge_function.sql` (client links open evaluation files only through the `open-shared-evaluation` Edge Function; the storage bucket is staff-only). Needs 022. **Deploy the Edge Function first** (see `docs/PROGRESS_REPORT.md`, "Your next steps").
 24. `supabase/migrations/024_member_permissions.sql` (Build D2: per-person permission switches enforced by the database, "My work" Overview, permission changes in the audit log). Needs 023. If you ever re-run an older migration, run 024 again afterwards.
+25. `supabase/migrations/025_visitor_headers_in_access_log.sql` (the evaluation access log reads the visitor's IP and browser from the headers the `open-shared-evaluation` Edge Function now sends). Needs 022. **Redeploy the `open-shared-evaluation` Edge Function too**: its old version failed every PIN check ("This link does not work").
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 
