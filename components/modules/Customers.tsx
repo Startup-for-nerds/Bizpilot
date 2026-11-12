@@ -8,29 +8,19 @@ import { useWorkspace } from "@/lib/workspace";
 import type { Customer } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
 import { dayLabel, STATUS_LABEL, STATUS_TONE, timeLabel } from "@/lib/services";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, LoadMore, Modal, SearchBox } from "../ui";
+import { usePagedList } from "@/lib/paging";
 
 export default function Customers() {
-  const { customers, sales, canDelete, notify } = useWorkspace();
+  const { customers, canDelete, notify, listCustomers, listVersion } = useWorkspace();
   const [viewing, setViewing] = useState<Customer | null>(null);
-  const stats = useMemo(() => {
-    const m = new Map<string, { count: number; spent: number; owed: number }>();
-    sales.rows.forEach((x) => {
-      if (!x.customer_id) return;
-      const e = m.get(x.customer_id) ?? { count: 0, spent: 0, owed: 0 };
-      e.count += 1; e.spent += toNumber(x.amount); e.owed += toNumber(x.amount) - toNumber(x.amount_paid);
-      m.set(x.customer_id, e);
-    });
-    return m;
-  }, [sales.rows]);
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Customer | "new" | null>(null);
   const [deleting, setDeleting] = useState<Customer | null>(null);
-
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return customers.rows.filter((c) => !term || [c.name, c.email, c.phone, c.address, c.notes].some((v) => v?.toLowerCase().includes(term)));
-  }, [customers.rows, q]);
+  // One page at a time, with each customer's sales count, total spent and amount owed worked out by the database.
+  const list = usePagedList(listCustomers, q, listVersion);
+  const rows = list.rows;
+  const count = list.totals?.count ?? null;
 
   if (viewing) {
     const cur = customers.rows.find((c) => c.id === viewing.id) ?? viewing;
@@ -45,21 +35,21 @@ export default function Customers() {
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Customers</h2><p className="mt-1 text-xs text-slate-400">{customers.rows.length} customer profiles</p></div>
+        <div><h2 className="font-bold">Customers</h2><p className="mt-1 text-xs text-slate-400">{count == null ? "…" : `${count.toLocaleString("en-PH")} ${q ? "matching" : "customer profiles"}`}</p></div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add customer</button>
       </div>
       <div className="border-b border-slate-100 p-4">
         <SearchBox className="max-w-md" value={q} onChange={setQ} placeholder="Search name, phone, email, notes" />
       </div>
 
-      {customers.loading ? <LoadingState /> : customers.error ? <ErrorState message={customers.error} onRetry={customers.reload} /> :
-        customers.rows.length === 0 ? (
+      {list.loading && rows.length === 0 ? <LoadingState /> : list.error ? <ErrorState message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 && !q ? (
           <EmptyState icon={Users} title="No customers yet" text="Save customer contact details and notes so you can link them to sales."
             action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first customer</button>} />
         ) : rows.length === 0 ? (
           <EmptyState icon={Search} title="No matches" text="No customers match your search." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${list.loading ? "opacity-60 transition-opacity" : ""}`}>
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Name</th><th className="px-5 py-3">Contact</th><th className="px-5 py-3 text-right">Sales</th><th className="px-5 py-3 text-right">Total spent</th><th className="px-5 py-3 text-right">Owes</th><th className="px-5 py-3">Notes</th><th className="px-5 py-3" /></tr></thead>
               <tbody className="divide-y divide-slate-100">
@@ -67,7 +57,7 @@ export default function Customers() {
                   <tr key={c.id}>
                     <td className="px-5 py-4 font-semibold"><button className="text-left text-blue-700 hover:underline" onClick={() => setViewing(c)}>{c.name}</button></td>
                     <td className="px-5 py-4 text-slate-500"><div>{c.phone || "—"}</div><div className="text-xs">{c.email || ""}</div></td>
-                    <td className="px-5 py-4 text-right text-slate-500">{stats.get(c.id)?.count ?? 0}</td><td className="px-5 py-4 text-right font-bold">{money(round2(stats.get(c.id)?.spent ?? 0))}</td><td className="px-5 py-4 text-right text-amber-700">{(stats.get(c.id)?.owed ?? 0) > 0.004 ? money(round2(stats.get(c.id)!.owed)) : "—"}</td>
+                    <td className="px-5 py-4 text-right text-slate-500">{c.sales_count}</td><td className="px-5 py-4 text-right font-bold">{money(toNumber(c.spent))}</td><td className="px-5 py-4 text-right text-amber-700">{toNumber(c.owed) > 0.004 ? money(toNumber(c.owed)) : "—"}</td>
                     <td className="max-w-xs truncate px-5 py-4 text-slate-500">{c.notes || "—"}</td>
                     <td className="whitespace-nowrap px-5 py-4 text-right">
                       <button aria-label={`Edit ${c.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(c)}><Pencil size={15} /></button>
@@ -77,6 +67,7 @@ export default function Customers() {
                 ))}
               </tbody>
             </table>
+            <LoadMore shown={rows.length} total={count} hasMore={list.hasMore} loading={list.loadingMore} onMore={list.loadMore} noun="customers" />
           </div>
         )}
 
@@ -121,12 +112,15 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: Customer | nul
 
 /** Everything about one customer: totals, appointments (Services module) and every sale. */
 function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack: () => void; onEdit: () => void }) {
-  const { sales, appointments, staff, business } = useWorkspace();
+  const { appointments, staff, business, listSales, listVersion } = useWorkspace();
   const servicesOn = hasModule(business, "services");
-  const mine = useMemo(() => sales.rows.filter((x) => x.customer_id === customer.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date)), [sales.rows, customer.id]);
+  // Every sale of this customer, a page at a time, with totals from the database (only the sales you may see).
+  const hist = usePagedList(listSales, { q: "", status: "all", from: "", to: "", customerId: customer.id }, listVersion);
+  const mine = hist.rows;
   const appts = useMemo(() => appointments.rows.filter((a) => a.customer_id === customer.id), [appointments.rows, customer.id]);
-  const spent = round2(mine.reduce((t, x) => t + toNumber(x.amount), 0));
-  const owed = round2(mine.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0));
+  const salesCount = hist.totals?.count ?? mine.length;
+  const spent = toNumber(hist.totals?.amount ?? 0);
+  const owed = toNumber(hist.totals?.balance ?? 0);
   const last = mine[0]?.sale_date;
   const upcoming = appts.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const past = appts.filter((a) => a.status === "done" || a.status === "cancelled").sort((a, b) => b.starts_at.localeCompare(a.starts_at));
@@ -151,8 +145,8 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
         </div>
         {customer.notes && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{customer.notes}</p>}
         <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
-          {stat("Sales", String(mine.length))}{stat("Total spent", money(spent))}{stat("Outstanding", money(owed))}
-          {stat("Average sale", mine.length ? money(round2(spent / mine.length)) : "—")}{stat("Last purchase", last ? dateLabel(last) : "—")}
+          {stat("Sales", String(salesCount))}{stat("Total spent", money(spent))}{stat("Outstanding", money(owed))}
+          {stat("Average sale", salesCount ? money(round2(spent / salesCount)) : "—")}{stat("Last purchase", last ? dateLabel(last) : "—")}
         </div>
       </section>
       {servicesOn && (
@@ -168,7 +162,7 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
       )}
       <section className="card p-5">
         <h3 className="font-bold">Sales</h3>
-        {mine.length === 0 ? <p className="mt-2 text-sm text-slate-400">No sales linked to this customer yet.</p> : (
+        {hist.loading && mine.length === 0 ? <LoadingState /> : hist.error ? <ErrorState message={hist.error} onRetry={hist.reload} /> : mine.length === 0 ? <p className="mt-2 text-sm text-slate-400">No sales linked to this customer yet.</p> : (
           <ul className="mt-2 divide-y divide-slate-100 text-sm">
             {mine.map((x) => (
               <li key={x.id} className="flex items-center justify-between gap-3 py-3">
@@ -178,6 +172,7 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
             ))}
           </ul>
         )}
+        <LoadMore shown={mine.length} total={hist.totals?.count ?? null} hasMore={hist.hasMore} loading={hist.loadingMore} onMore={hist.loadMore} noun="sales" />
       </section>
     </div>
   );

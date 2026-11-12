@@ -93,6 +93,7 @@ Run the migrations in order (001, 002, 003, 004, then 005). Each one is a separa
 27. `supabase/migrations/027_view_costs_permission.sql` (Build E: the tenth permission, "See cost prices and profit"; cost columns can no longer be read directly, costs come only through permission-checked functions). Needs 026. **Run it together with this version of the app**: older copies of the app read the cost columns directly and will show errors on Products and Stock history.
 28. `supabase/migrations/028_change_member_role.sql` (Build E: owner or admin changes a member's role; switches reset to the new role's template; audit-logged). Needs 027.
 29. `supabase/migrations/029_recurring_appointments.sql` (fixes "division by zero" when booking an appointment with no employee; adds the database side of recurring appointments, whose screens come after launch). Needs 028.
+30. `supabase/migrations/030_list_pagination.sql` (paging step 1: Sales, Expenses and Customers load 50 at a time, with search, filters and totals done by the database over every matching record). Needs 029. The app still works without it (it falls back to the old way), so it can be run before or after updating the app.
 
 If you ever ran the stray `004_expenses_upgrade.sql`, also run `004b_repair_expense_recurrence.sql` (see `supabase/_superseded/README.txt`).
 

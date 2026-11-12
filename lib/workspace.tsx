@@ -10,6 +10,7 @@ import { ALL_PERMS, roleTemplate, type PermKey, type Perms } from "./permissions
 import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
 import { explain } from "./errors";
+import { filterCustomers, filterExpenses, filterSales, localPage, PAGE_SIZE, type CustomerTotals, type CustomerWithStats, type ExpenseFilter, type ExpenseTotals, type Page, type PageResult, type SalesFilter, type SalesTotals } from "./paging";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
 import { DEMO_APPOINTMENT_STAFF,
@@ -19,7 +20,7 @@ import { extFor, prepareForUpload } from "./receipts";
 import { demoSummary, type DashboardSummary } from "./dashboard";
 import { demoProfit, type ProfitReport } from "./profit";
 import { demoReceivables, type Receivables } from "./receivables";
-import { dayKey } from "./format";
+import { dayKey, round2 } from "./format";
 import { demoReportSummary, type Frequency, type NotificationPrefs, type ReportRun, type ReportSchedule, type Section } from "./schedules";
 import { demoCashFlow, type CashFlowData, demoExpenseReport, demoSalesReport, type ExpenseReportData, type ExpenseReportFilter, type SalesReportData, type SalesReportFilter } from "./reports";
 import type { AccessLogEntry, BusinessInvite, SaleStaff, TeamMember, AppointmentStaff, Evaluation, EvaluationShare, Project, ServiceCommission, EmployeeDetail, Appointment, AppointmentStatus, StaffMember, Attachment, Business, Category, Customer, Expense, Product, RecipeLine, UnitConversion, Purchase, PurchaseItem, PurchasePayment, Role, Sale, SaleItem, SalePayment, StockMovement, StockMovementType, Supplier } from "./types";
@@ -54,6 +55,12 @@ export type PermissionLogEntry = { id: string; occurred_at: string; actor_email:
 export type RecordKind = "sale" | "expense";
 
 type Workspace = {
+  /** Long lists, one page at a time, with search/filters/totals done by the database (migration 030). */
+  listSales: (f: SalesFilter, cursor: unknown | null) => Promise<PageResult<Sale, SalesTotals>>;
+  listExpenses: (f: ExpenseFilter, cursor: unknown | null) => Promise<PageResult<Expense, ExpenseTotals>>;
+  listCustomers: (q: string, cursor: unknown | null) => Promise<PageResult<CustomerWithStats, CustomerTotals>>;
+  /** Goes up whenever sales, expenses or customers change, so paged lists know to start over. */
+  listVersion: number;
   isDemo: boolean;
   status: Status;
   error: string;
@@ -336,6 +343,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const evaluationShares = useBusinessTable<EvaluationShare>("evaluation_shares", { ...scope, enabled: on.services, seed: [], columns: "id,business_id,evaluation_id,label,expires_at,revoked_at,locked_at,failed_attempts,opened_count,last_opened_at,created_by,created_at" });
   const purchases = useBusinessTable<Purchase>("purchases", { ...scope, enabled: on.inventory, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
+
+  // ---- Paged lists (migration 030). Demo mode, and a database without 030, page through the rows already in memory.
+  const [listVersion, setListVersion] = useState(0);
+  useEffect(() => { setListVersion((v) => v + 1); }, [sales.rows, expenses.rows, customers.rows]);
+  const custName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
+  const salesTotals = (all: Sale[]): SalesTotals => ({ count: all.length, amount: round2(all.reduce((t, s) => t + Number(s.amount), 0)), balance: round2(all.reduce((t, s) => t + Number(s.amount) - Number(s.amount_paid), 0)) });
+  const listSales: Workspace["listSales"] = async (f, cursor) => {
+    const local = () => ({ error: null, data: localPage(filterSales(sales.rows, f, custName), cursor, salesTotals) });
+    if (isDemo || !supabase || !business) return local();
+    if (typeof cursor === "number") return local();
+    const { data, error: err } = await supabase.rpc("list_sales", { p_business_id: business.id, p_q: f.q || null, p_status: f.status || "all", p_from: f.from || null,
+      p_to: f.to || null, p_customer_id: f.customerId || null, p_cursor: cursor ?? null, p_limit: PAGE_SIZE });
+    if (err) return err.code === "PGRST202" ? local() : { error: explain(err) };
+    return { error: null, data: data as Page<Sale, SalesTotals> };
+  };
+  const listExpenses: Workspace["listExpenses"] = async (f, cursor) => {
+    const local = () => ({ error: null, data: localPage(filterExpenses(expenses.rows, f, categories.rows), cursor, (all: Expense[]) => ({ count: all.length, amount: round2(all.reduce((t, e) => t + Number(e.amount), 0)) })) });
+    if (isDemo || !supabase || !business) return local();
+    if (typeof cursor === "number") return local();
+    const { data, error: err } = await supabase.rpc("list_expenses", { p_business_id: business.id, p_q: f.q || null, p_category: f.category || "all", p_method: f.method || "all",
+      p_from: f.from || null, p_to: f.to || null, p_cursor: cursor ?? null, p_limit: PAGE_SIZE });
+    if (err) return err.code === "PGRST202" ? local() : { error: explain(err) };
+    return { error: null, data: data as Page<Expense, ExpenseTotals> };
+  };
+  const listCustomers: Workspace["listCustomers"] = async (q, cursor) => {
+    const local = () => ({ error: null, data: localPage(filterCustomers(customers.rows, q, sales.rows), cursor, (all: CustomerWithStats[]) => ({ count: all.length })) });
+    if (isDemo || !supabase || !business) return local();
+    if (typeof cursor === "number") return local();
+    const { data, error: err } = await supabase.rpc("list_customers", { p_business_id: business.id, p_q: q || null, p_cursor: cursor ?? null, p_limit: PAGE_SIZE });
+    if (err) return err.code === "PGRST202" ? local() : { error: explain(err) };
+    return { error: null, data: data as Page<CustomerWithStats, CustomerTotals> };
+  };
 
   // ---- Sales API. Connected mode uses database functions (totals computed server-side); demo mode keeps it in memory.
   const demoDetails = useRef(new Map<string, SaleDetail>());
@@ -1143,6 +1182,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   };
 
   const value: Workspace = {
+    listSales, listExpenses, listCustomers, listVersion,
     isDemo, status, error, user, business, role,
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,

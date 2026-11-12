@@ -305,3 +305,13 @@ You need the owner login and one staff or manager login in the same business (Se
 
 **Booking fix**
 - [ ] Services → New appointment **without ticking any employee** → it saves (before 029 it failed with "division by zero").
+
+## 25. Paging for long lists, step 1 (Sales, Expenses, Customers) — run migration 030 (after 029)
+- [ ] Sales: the header shows how many sales are recorded. At most 50 rows show at first, newest first; at the bottom "Showing 50 of N sales" and **Load more** adds the next 50. Nothing appears twice.
+- [ ] Search for an item name, a customer name and an amount (for example a total you know, written as 1,500 or ₱1500): the bar shows how many match, their **total** and what is **still owed**, counted over every matching sale, not only the 50 on screen.
+- [ ] Payment status and the From/To dates filter the same way. **Clear filters** brings the full list back.
+- [ ] Click an old sale far down the list (after Load more): its details open, and adding a payment updates it.
+- [ ] Record a new sale: it appears at the top of the list.
+- [ ] Expenses: same paging, search (description, vendor, notes, category or amount), category, payment method and dates, with the total of all matches.
+- [ ] Customers: 50 at a time in A–Z order with Load more; each row's Sales, Total spent and Owed match the customer's page. A customer's page lists their sales 50 at a time with the right totals.
+- [ ] Signed in as a staff member without "See all sales": Sales and customer figures count only their own sales.

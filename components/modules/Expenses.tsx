@@ -2,17 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { Info, Pencil, Plus, Repeat, Search, Trash2, Wallet } from "lucide-react";
-import { amountMatches } from "@/lib/search";
+import { usePagedList } from "@/lib/paging";
 import { useWorkspace } from "@/lib/workspace";
 import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import { EXPENSE_METHODS, RECURRENCE_LABEL, expenseCategory, nextDue } from "@/lib/expenses";
 import type { Expense } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, LoadMore, Modal, SearchBox } from "../ui";
 
 export default function Expenses({ initial }: { initial?: NavFilter }) {
-  const { expenses, categories, receipts, canDelete, notify } = useWorkspace();
+  const { expenses, categories, receipts, canDelete, notify, listExpenses, listVersion, can } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [cat, setCat] = useState(initial?.cat ?? "all");
   const [method, setMethod] = useState("all");
@@ -23,26 +23,18 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
 
   const expenseCats = categories.rows.filter((c) => c.kind === "expense");
 
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return expenses.rows
-      .filter((e) =>
-        (cat === "all" || (cat === "none" ? !e.category_id && !e.category : e.category_id === cat)) &&
-        (method === "all" || e.payment_method === method) &&
-        (!from || e.expense_date >= from) && (!to || e.expense_date <= to) &&
-        (!term || ([e.description, e.vendor, e.notes, expenseCategory(e, categories.rows)].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [e.amount]))))
-      .sort((a, b) => b.expense_date.localeCompare(a.expense_date) || b.created_at.localeCompare(a.created_at));
-  }, [expenses.rows, categories.rows, q, cat, method, from, to]);
-
-  const filtered = q || cat !== "all" || method !== "all" || from || to;
-  const total = round2(rows.reduce((t, e) => t + toNumber(e.amount), 0));
-  const loading = expenses.loading || categories.loading;
-  const error = expenses.error || categories.error;
+  // One page at a time; search, filters and totals are worked out by the database over every matching expense.
+  const list = usePagedList(listExpenses, { q, category: cat, method, from, to }, listVersion);
+  const rows = list.rows;
+  const filtered = !!(q || cat !== "all" || method !== "all" || from || to);
+  const count = list.totals?.count ?? null;
+  const loading = list.loading && rows.length === 0;
+  const error = list.error || categories.error;
 
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Expenses</h2><p className="mt-1 text-xs text-slate-400">{expenses.rows.length} recorded</p></div>
+        <div><h2 className="font-bold">Expenses</h2><p className="mt-1 text-xs text-slate-400">{count == null ? "…" : `${count.toLocaleString("en-PH")} ${filtered ? "matching" : "recorded"}`}{can("view_expenses") ? "" : " (yours only)"}</p></div>
         <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add expense</button>
       </div>
 
@@ -52,18 +44,18 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
         <select aria-label="Payment method filter" className="field" value={method} onChange={(e) => setMethod(e.target.value)}><option value="all">All payment methods</option>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
         <DateRange className="sm:col-span-2 lg:col-span-1" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
-      {filtered && !loading && !error && expenses.rows.length > 0 && (
+      {filtered && !list.loading && !error && list.totals && (
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-          <span>Showing {rows.length} of {expenses.rows.length}</span><span>Total of shown: <strong className="text-slate-800">{money(total)}</strong></span>
+          <span>{list.totals.count.toLocaleString("en-PH")} matching</span><span>Total: <strong className="text-slate-800">{money(toNumber(list.totals.amount))}</strong></span>
         </div>
       )}
 
-      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => { expenses.reload(); categories.reload(); }} /> :
-        expenses.rows.length === 0 ? (
+      {loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={() => { list.reload(); categories.reload(); }} /> :
+        rows.length === 0 && !filtered ? (
           <EmptyState icon={Wallet} title="No expenses yet" text="Record rent, supplies, salaries and other costs, and attach the receipt photo."
             action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add your first expense</button>} />
         ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No expenses match your search or filters." /> : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${list.loading ? "opacity-60 transition-opacity" : ""}`}>
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
                 <th className="px-5 py-3">Date</th><th className="px-5 py-3">Description</th><th className="px-5 py-3">Category</th><th className="px-5 py-3">Paid by</th><th className="px-5 py-3 text-right">Amount</th><th className="px-5 py-3" />
@@ -86,6 +78,7 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
                 ))}
               </tbody>
             </table>
+            <LoadMore shown={rows.length} total={count} hasMore={list.hasMore} loading={list.loadingMore} onMore={list.loadMore} noun="expenses" />
           </div>
         )}
 

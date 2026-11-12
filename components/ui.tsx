@@ -160,3 +160,14 @@ export function DateRange({ from, to, onFrom, onTo, className = "" }: { from: st
     </div>
   );
 }
+
+/** Footer for a paged list: how many are shown, and a button for the next page. */
+export function LoadMore({ shown, total, hasMore, loading, onMore, noun = "records" }: { shown: number; total: number | null; hasMore: boolean; loading: boolean; onMore: () => void; noun?: string }) {
+  if (!hasMore && (total == null || total <= shown)) return null;
+  return (
+    <div className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:justify-between">
+      <span>Showing {shown.toLocaleString("en-PH")}{total != null ? ` of ${total.toLocaleString("en-PH")}` : ""} {noun}, newest first</span>
+      {hasMore && <button className="btn btn-light" disabled={loading} onClick={onMore}>{loading ? "Loading…" : "Load more"}</button>}
+    </div>
+  );
+}

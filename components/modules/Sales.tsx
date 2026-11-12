@@ -3,7 +3,7 @@
 import { uid } from "@/lib/uid";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { amountMatches } from "@/lib/search";
+import { usePagedList } from "@/lib/paging";
 import { useWorkspace, type SaleDetail } from "@/lib/workspace";
 import { calcSale, statusFor, type DraftLine } from "@/lib/sales-calc";
 import { isTracked, qty, stockOf } from "@/lib/inventory";
@@ -11,7 +11,7 @@ import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, LoadMore, Modal, SearchBox } from "../ui";
 
 export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
@@ -39,29 +39,26 @@ export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleD
 };
 
 export default function Sales({ initial }: { initial?: NavFilter }) {
-  const { sales, customers, staff, can } = useWorkspace();
+  const { customers, staff, can, listSales, listVersion } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
   const [to, setTo] = useState(initial?.to ?? "");
   const [creating, setCreating] = useState(false);
-  const [viewing, setViewing] = useState<string | null>(null);
+  const [viewing, setViewing] = useState<Sale | null>(null);
 
+  // One page at a time; search, filters and totals are worked out by the database over every matching sale.
+  const list = usePagedList(listSales, { q, status, from, to }, listVersion);
+  const rows = list.rows;
+  const filtered = !!(q || status !== "all" || from || to);
+  const count = list.totals?.count ?? null;
   const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
   const staffName = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
-  const rows = useMemo(() => {
-    const term = q.trim().toLowerCase();
-    return sales.rows.filter((s) =>
-      (status === "all" || (status === "owing" ? s.payment_status !== "paid" : s.payment_status === status)) &&
-      (!from || s.sale_date >= from) && (!to || s.sale_date <= to) &&
-      (!term || s.description.toLowerCase().includes(term) || (customerName(s.customer_id) ?? "").toLowerCase().includes(term) || amountMatches(term, [s.amount, s.amount_paid, round2(toNumber(s.amount) - toNumber(s.amount_paid))])));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sales.rows, customers.rows, q, status, from, to]);
 
   return (
     <section className="card overflow-hidden">
       <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{sales.rows.length} recorded{can("view_all_sales") ? "" : " (yours only)"}</p></div>
+        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{count == null ? "…" : `${count.toLocaleString("en-PH")} ${filtered ? "matching" : "recorded"}`}{can("view_all_sales") ? "" : " (yours only)"}</p></div>
         {can("record_sales") && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>}
       </div>
       <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_auto]">
@@ -71,19 +68,19 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
         </select>
         <DateRange className="sm:col-span-2 lg:col-span-1 lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
-      {(q || status !== "all" || from || to) && !sales.loading && !sales.error && sales.rows.length > 0 && (
+      {filtered && !list.loading && !list.error && list.totals && (
         <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-          <span>Showing {rows.length} of {sales.rows.length} · Total of shown: <strong className="text-slate-800">{money(round2(rows.reduce((t, x) => t + toNumber(x.amount), 0)))}</strong></span>
+          <span>{list.totals.count.toLocaleString("en-PH")} matching · Total: <strong className="text-slate-800">{money(toNumber(list.totals.amount))}</strong>{toNumber(list.totals.balance) > 0 && <> · Still owed: <strong className="text-amber-700">{money(toNumber(list.totals.balance))}</strong></>}</span>
           <button className="font-bold text-blue-600" onClick={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }}>Clear filters</button>
         </div>
       )}
 
-      {sales.loading ? <LoadingState /> : sales.error ? <ErrorState message={sales.error} onRetry={sales.reload} /> :
-        sales.rows.length === 0 ? (
+      {list.loading && rows.length === 0 ? <LoadingState /> : list.error ? <ErrorState message={list.error} onRetry={list.reload} /> :
+        rows.length === 0 && !filtered ? (
           <EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
-            action={<button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first sale</button>} />
+            action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first sale</button> : undefined} />
         ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /> : (
-          <div className="overflow-x-auto">
+          <div className={`overflow-x-auto ${list.loading ? "opacity-60 transition-opacity" : ""}`}>
             <table className="w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
                 <th className="px-5 py-3">Date</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Customer</th><th className="px-5 py-3">Status</th>
@@ -93,7 +90,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
                 {rows.map((s) => {
                   const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
                   return (
-                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s.id)}>
+                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s)}>
                       <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(s.sale_date)}</td>
                       <td className="max-w-xs truncate px-5 py-4 font-semibold">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></td>
                       <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}{s.staff_id && staffName(s.staff_id) && <div className="text-xs text-slate-400">by {staffName(s.staff_id)}</div>}</td>
@@ -105,11 +102,12 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
                 })}
               </tbody>
             </table>
+            <LoadMore shown={rows.length} total={count} hasMore={list.hasMore} loading={list.loadingMore} onMore={list.loadMore} noun="sales" />
           </div>
         )}
 
       {creating && <NewSale onClose={() => setCreating(false)} />}
-      {viewing && <SaleDetailModal saleId={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <SaleDetailModal saleId={viewing.id} fallback={viewing} onClose={() => setViewing(null)} />}
     </section>
   );
 }
@@ -261,9 +259,10 @@ function NewSale({ onClose }: { onClose: () => void }) {
 
 /* --------------------------------------------------------------- Sale detail */
 
-function SaleDetailModal({ saleId, onClose }: { saleId: string; onClose: () => void }) {
+function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallback?: Sale; onClose: () => void }) {
   const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo, can } = useWorkspace();
-  const sale = sales.rows.find((s) => s.id === saleId) as Sale | undefined;
+  // The paged list can show sales older than the rows kept in memory, so the clicked row is the fallback.
+  const sale = (sales.rows.find((s) => s.id === saleId) ?? fallback) as Sale | undefined;
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [amount, setAmount] = useState("");

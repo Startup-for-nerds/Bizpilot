@@ -66,9 +66,10 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 |---|---|
 | Test Build D2 on the live project with a staff login (checklist section 22) | Migration 024 is on the live project (confirmed 12 Nov). **Waiting for your click-through test** |
 | Migration 026 (security advisor clean-up) | On the live project (run by the owner, confirmed 12 Nov) |
-| Build E: hide cost prices and profit, change a member's role, booking fix (migrations 027–029) | **Built 13 Nov on the `kirky-dog` working copy; tested on the scratch database and in demo mode. Not on GitHub and not on the live project** (waiting for your approval). Test: checklist section 24 |
+| Build E: hide cost prices and profit, change a member's role, booking fix (migrations 027–029) | On GitHub (`kirky-dog`, 13 Nov) and **applied to the live project on 13 Nov** (checked: cost columns no longer readable, new functions present, booking fix in place, security advisor shows no errors). **Waiting for your click-through test: checklist section 24** |
 | Recurring appointments (screens) | Database side in migration 029; screens after launch (launch focus: retail and restaurants) |
-| Security foundation part 2: pagination for long lists | **Next** |
+| Paging for long lists, step 1 (Sales, Expenses, Customers; migration 030) | **Built 13 Nov; tested on the scratch database (60,000 sales) and in demo mode (1,200 sales). Not on GitHub or live yet.** Test: checklist section 25 |
+| Paging step 2: projects, staff performance, My work, Overview tiles and export move into database functions, so nothing loads the full sales list | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
 | Reminders and online booking (need email/SMS and a public booking page) | Last in your agreed order |
@@ -83,11 +84,17 @@ Entering a correct PIN on a client link showed "This link does not work". Cause:
 ## Security advisor check on the live project, 12 Nov 2026
 Migrations 001 to 025 are on the live project (024 was confirmed there on 12 Nov; 025 and the fixed `open-shared-evaluation` function were applied on 12 Nov and a client link then opened correctly). Supabase's security advisor reports no errors. Warnings: internal trigger functions callable through the API and 12 functions without a pinned search path (both fixed by migration 026, tested on the scratch database, **not yet on live**); app functions callable by signed-in users (by design, each checks the caller's role); leaked-password protection is off (a setting under Supabase → Authentication; `Security.md` §1 asks for it to be on).
 
-## Build E, 13 Nov 2026 (not yet on GitHub or live)
+## Build E, 13 Nov 2026 (on GitHub and on the live project)
 - **See cost prices and profit** (migration 027): the tenth permission switch (managers on, staff off). Nobody reads `products.cost_price`, `sale_items.unit_cost` or `stock_movements.unit_cost` directly any more; costs come only through `cost_data`, `visible_item_costs` and the report functions, which check the switch. Without it: no cost or profit columns, no stock value, no food cost, no Menu tab (recipes are costing), no Profit & loss or Automated reports tab, and saved report history is hidden. A cost can still be typed for a new product or a stock-in; editing a product never changes its cost. Scheduled reports are unchanged. Purchase costs still follow "Purchases and suppliers".
 - **Change a member's role** (028): Settings → Team & invites drop-down; only the owner can make or change admins; the owner's role and your own cannot be changed; switches reset to the new role's template; recorded in Permission changes.
 - **Booking fix and recurring appointments** (029): an appointment with no employee no longer fails with "division by zero" (bug from 022, very likely on live). Recurring appointments are in the database only; screens after launch.
 - Tested: migrations applied twice on the scratch database; role tests for owner, manager, staff, outsider, signed-out and a scheduled job; profit totals matched an independent calculation; type-check, build, `npm test` (8 pass); owner and no-cost views in demo mode with no page errors. Not tested: the role drop-down in the browser (demo mode has no other members).
+
+## Paging step 1, 13 Nov 2026 (migration 030)
+- Sales, Expenses and Customers ask the database for 50 rows at a time (keyset paging: "the next 50 after this row", so a sale added while scrolling never appears twice). Search, filters and totals (count, total, still owed) are worked out by the database over every matching record. The functions run with the caller's own rights, so a staff member without "See all sales" still sees and counts only their own sales.
+- Search keeps the same rules as before (text, or an amount such as 1,500 / ₱1500). `%` and `_` in a search are taken literally.
+- Tested on the scratch database with 60,000 sales, 12,000 expenses and 600 customers: every filter and search walked page by page as owner and as staff matched an independent query exactly (same rows, same order, no duplicates, same totals); outsider and signed-out calls refused. First page in about 60–170 ms, searches about 85–145 ms (including connection time). Demo browser with 1,200 sales: paging, Load more, filters, totals and the customer page work with no page errors.
+- Until step 2, the app still also loads the sales list in the background for the screens listed above, so the sign-in load is not yet smaller.
 
 ## Known limitations
 - **Permissions (D2):** cost prices and profit are not hidden yet for people with limited access: someone who can open Products still sees cost prices, and their own-sales reports show profit on those sales. Someone with "Manage employees" sees each employee's commission % in the private details even without "See others' commissions and pay". Appointments (with prices) stay visible to every member so anyone can book and avoid clashes. Permission changes follow the audit log's 1-year retention rule (the clean-up job is not scheduled yet). If an older migration is re-run, run 024 again afterwards.

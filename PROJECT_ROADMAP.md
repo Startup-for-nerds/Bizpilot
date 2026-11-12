@@ -17,11 +17,11 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Evaluations, PIN links, access log, invites, split credit (migrations 021–023, 025) | ✅ Built and on the live project. A client link opened correctly on live on 12 Nov. Full click-through test still open. |
 | Per-person permissions (migration 024) and security clean-up (026) | ✅ Built and on the live project. Click-through test with a staff login still open. |
 | Security foundation part 1 (cookie sessions, security headers, audit log) and the speed pass | ✅ Built, merged into `kirky-dog`. Not fully tested live. |
-| Hide cost prices and profit (027), change a member's role (028), booking fix and recurring appointments (029) | 🟡 Built 13 Nov (screens for 027 and 028 included); tested on the scratch database and in demo mode. **Not on GitHub, not on the live project.** Recurring appointment screens wait until after launch. |
+| Hide cost prices and profit (027), change a member's role (028), booking fix and recurring appointments (029) | ✅ Built 13 Nov, on GitHub (`kirky-dog`) and applied to the live project. Click-through test (checklist section 24) still open. Recurring appointment screens wait until after launch. |
 | Email delivery | ⏸ Built, never set up. |
 
 - **Latest code:** GitHub `Startup-for-nerds/Bizpilot`, branch `kirky-dog` (includes the merge of `working`).
-- **Live database:** Supabase project in Singapore, migrations 001–026.
+- **Live database:** Supabase project in Singapore, migrations 001–029.
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 
 ---
@@ -56,13 +56,15 @@ Decisions already made that do not change: Supabase-first backend (money, stock 
 Nothing new starts until these are done, so new work does not sit on untested work.
 
 1. ⬜ **Fix Download PDF.** A bug in a feature marked done. Needs from the owner: which report, which branch, phone or desktop, and what happens.
-2. ⬜ **Fix "division by zero" when booking an appointment with no employee.** Found 12 Nov on the scratch database; comes from migration 022, so very likely on live. The one-line fix is inside migration 029.
-3. 🟡 **Build E for launch** (built 13 Nov; waiting for the owner's approval to push and for the live test, checklist section 24):
+2. ✅ **Fix "division by zero" when booking an appointment with no employee** (fixed by migration 029, live 13 Nov). Found 12 Nov on the scratch database; comes from migration 022, so very likely on live. The one-line fix is inside migration 029.
+3. ✅ **Build E for launch** (built 13 Nov, on GitHub and live; the owner's click-through test, checklist section 24, is still open):
    - **Hide cost prices and profit** (027): the tenth permission switch. Matters for launch: cashiers and crew should not see cost prices, stock value, dish costs or profit. They can type a cost when adding stock or a product but cannot read it back.
    - **Change a member's role** (028): owner or admin moves someone between staff, manager and admin; switches reset to the new role's template; audit-logged.
    - Migration 029 is still needed for launch because it carries the booking bug fix from item 2. Its **recurring appointments** screens are a services feature and move to "After launch" (section 4).
 4. ⬜ **Owner's live click-through tests:** `docs/TEST_CHECKLIST.md`. Launch-critical first: section 17 (security foundation), invites and permissions with a cashier login (sections 21 and 22), and daily actions after the speed pass (section 23), plus a full run of the retail and restaurant flows (inventory, purchases, menu, ingredient deduction). Evaluations and PIN links (sections 18 to 20) are services features and can follow.
-5. ⬜ **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
+5. 🟡 **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
+   - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
+   - ⬜ Step 2: projects, staff performance, My work, Overview tiles and CSV export move into database functions, so nothing loads the full sales list.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
@@ -171,7 +173,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 027, 028 and 029 are taken (written in one chat, not yet on GitHub). The next free number is **030**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–029 are on the live project; 030 is written (paging step 1). The next free number is **031**. Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).
