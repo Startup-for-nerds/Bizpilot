@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
 import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
@@ -22,21 +23,34 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 
 export default function Dashboard({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
-  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff, can } = useWorkspace();
+  const { dashboard, business, sales, expenses, categories, products, recipeLines, appointments, staff, projects, saleStaff, can, isDemo } = useWorkspace();
   // Without "See cost prices and profit" (migration 027): no profit rows, no food cost, no stock value. The database also leaves those figures empty.
   const costs = can("view_costs");
   const projectsOn = hasModule(business, "projects");
-  const prj = useMemo(() => {
-    const open = projects.rows.filter((p) => p.status === "active" || p.status === "planned" || p.status === "on_hold").map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
-    return { open, owed: open.reduce((t, x) => t + x.s.outstanding, 0), top: [...open].sort((a, b) => b.s.profit - a.s.profit).slice(0, 4) };
-  }, [projects.rows, sales.rows, expenses.rows]);
+  // Open projects, what is owed on them and the top 4: worked out in the database (migration 032); demo mode uses the sample rows.
+  const prjQ = useInsight<ProjectsOverview>({
+    enabled: projectsOn && !!business, isDemo, deps: [business?.id, projects.version, sales.version, expenses.version],
+    load: () => fetchProjectsOverview(business!.id),
+    demo: () => {
+      const open = projects.rows.filter((p) => p.status === "active" || p.status === "planned" || p.status === "on_hold").map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
+      return { openCount: open.length, owed: open.reduce((t, x) => t + x.s.outstanding, 0), top: [...open].sort((a, b) => b.s.profit - a.s.profit).slice(0, 4) };
+    },
+  });
+  const prj = prjQ.data ?? { openCount: 0, owed: 0, top: [] };
   const servicesOn = hasModule(business, "services");
+  const monthFrom = localDate(new Date(new Date().getFullYear(), new Date().getMonth(), 1)), todayKey = localDate(new Date());
+  // Top staff this month: database total (migration 032); demo mode uses the sample rows.
+  const perf = useInsight({
+    enabled: servicesOn && !!business, isDemo, deps: [business?.id, monthFrom, todayKey, sales.version, staff.version],
+    load: () => fetchStaffPerformance(business!.id, monthFrom, todayKey, staff.rows),
+    demo: () => staffPerformance(sales.rows, staff.rows, monthFrom, todayKey, saleStaff.rows),
+  });
   const svc = useMemo(() => {
     const now = new Date(), key = localDate(now);
     const open = appointments.rows.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
-    const month = staffPerformance(sales.rows, staff.rows, localDate(new Date(now.getFullYear(), now.getMonth(), 1)), key, saleStaff.rows).filter((r) => r.staff && r.jobs > 0);
+    const month = (perf.data ?? []).filter((r) => r.staff && r.jobs > 0);
     return { today: open.filter((a) => localDate(a.starts_at) === key).length, next: open.filter((a) => new Date(a.starts_at).getTime() >= now.getTime() - 3600000).slice(0, 4), top: month[0] ?? null };
-  }, [appointments.rows, sales.rows, staff.rows, saleStaff.rows]);
+  }, [appointments.rows, perf.data]);
   const dishes = useMemo(() => products.rows.filter((p) => p.is_dish && p.is_active).map((p) => ({ p, c: dishCost(p, recipeLines.rows, products.rows) })), [products.rows, recipeLines.rows]);
   const menuOn = hasModule(business, "menu") && dishes.length > 0;
   const withPct = dishes.filter((d) => d.c.foodCostPct != null);
@@ -232,7 +246,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             {projectsOn && (
               <Section title="Projects" action={<button className="link" onClick={() => goTo("Projects")}>View all</button>}>
                 <div className="list">
-                  <BalanceRow title="Owed on projects" amount={money(prj.owed)} detail={`${prj.open.length} open project${prj.open.length === 1 ? "" : "s"}, billed but not yet paid`} onOpen={() => goTo("Projects")}
+                  <BalanceRow title="Owed on projects" amount={money(prj.owed)} detail={`${prj.openCount} open project${prj.openCount === 1 ? "" : "s"}, billed but not yet paid`} onOpen={() => goTo("Projects")}
                     state={prj.owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>} />
                   {prj.top.map(({ p, s }) => (
                     <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{money(s.profit)}</span>

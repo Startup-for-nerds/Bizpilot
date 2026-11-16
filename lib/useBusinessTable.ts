@@ -53,6 +53,8 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     if (!supabase || !businessId || !enabled) {
       setRows([]);
       setLoading(false);
+      // Still signal "this table changed": screens that page this table in the database (migrations 030–032) refresh on it.
+      if (enabled === false && businessId) bump();
       return;
     }
     setLoading(true);

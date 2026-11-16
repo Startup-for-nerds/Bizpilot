@@ -352,3 +352,15 @@ Run `supabase/migrations/031_list_paging_step2.sql` in the Supabase SQL Editor f
 - [ ] With a **staff** login that has no extra switches: Products and Employees work; Purchases, Suppliers and Projects stay hidden or empty; no cost prices anywhere.
 - [ ] **Purchases:** "You owe suppliers" shows the same amount as before.
 - [ ] **Projects:** billed, collected and profit per project look the same as before. Opening a project from the list shows its page.
+
+## 29. Paging step 2, part 2: totals from the database, lighter sign-in — run migration 032 (after 031), BEFORE using this app version
+Run `supabase/migrations/032_totals_in_database.sql` in the Supabase SQL Editor first. Then `npm run dev` on `working` and sign in.
+- [ ] **Overview:** "Owed on projects", the top projects and "Top staff this month" show the same figures as before.
+- [ ] **Services → Staff performance:** jobs, revenue and collected per person look right for this month and for a longer date range.
+- [ ] **Projects → Profit by client** and one **project page:** billed, collected, still owed, expenses and profit look the same as before; the project's sales and expenses are listed; "Link an existing sale" offers sales.
+- [ ] **A customer's page:** total spent, owes you, number of sales and last purchase are right; the sales list pages with Previous / Next.
+- [ ] **Open a sale that is not fully paid and record a payment:** Received, Balance due and the status update in the window straight away. Do the same for a purchase.
+- [ ] **Reports → Export data:** the button shows progress ("Preparing sales…") and the CSV has every sale and expense.
+- [ ] **My work** (staff login linked to an employee): this month's sales, your share and the amount owed look right.
+- [ ] **Sign-in is lighter:** in the browser's developer tools (Network tab), signing in no longer downloads the `sales`, `expenses`, `purchases` or `sale_staff` tables.
+- [ ] Record a sale, an expense and a purchase: each list refreshes by itself.

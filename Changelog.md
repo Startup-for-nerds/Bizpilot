@@ -116,6 +116,37 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-16 — [Speed] Paging step 2, part 2: totals in the database, sign-in no longer downloads sales, expenses or purchases (migration 032)
+
+- **What changed:**
+  - New database functions (migration 032): `staff_performance`, `projects_overview`, `client_profitability`, `project_activity`, `my_sales_summary`, `export_activity` (plus a helper `project_totals` and an index on sale credits). Each follows the rules of the app code it replaces.
+  - The Overview's project and staff tiles, Services → Staff performance, Projects → Profit by client, the project page, My work and Reports → Export now use these functions. The customer history page pages through `list_sales` (migration 030) by customer.
+  - Sign-in no longer downloads sales, expenses, purchases or sale credits; saving still refreshes the lists.
+  - Appointments still download (calendar, clash checks, evaluations) but now the newest 5,000, so upcoming ones are never cut off.
+  - The sale and purchase windows work out "Received", "Balance due" and the status from the payments they load, so they are current right after a payment (they used to rely on the downloaded copy).
+- **Why:** So a business with years of history signs in quickly and every total covers every record, and so large test data can be tried (owner's request).
+- **Feature / task:** Stage 1, paging step 2, part 2. Security.md rules 4, 7, 15, 18, 28; Optimization.md rules 1, 2, 6, 8, 10, 11.
+- **Files:** `supabase/migrations/032_totals_in_database.sql`, `lib/insights.ts` (new), `lib/useBusinessTable.ts`, `lib/workspace.tsx`, `components/modules/{Dashboard,Services,MyWork,Projects,Customers,Reports,Sales,Purchases}.tsx`, `supabase/tests/06–08_*.sql`
+- **Verified on the scratch database** (test business with 60,000 sales, 10,000 expenses, 3,000 projects, 300 employees, split sale credit):
+  - 032 applies and re-applies cleanly.
+  - Staff performance matches plain SQL for every employee, including 60/40 split credit and sales with no employee.
+  - Overview project figures, profit by client (3,000 clients) and a project page match plain SQL.
+  - My work for a staff login matches plain SQL (count, share, owed).
+  - Export returns all 60,000 sales exactly once over 60 pages.
+  - Staff without the Projects switch get no project figures and cannot open a project page; staff performance only counts sales the person can see.
+  - Outsider and signed-out visitor refused; bad input refused; export pages capped at 1,000 rows.
+- **Verified in the app:** type-check, production build, `npm test` (8 passed). In demo mode: Overview tiles, Staff performance, Profit by client, a project page, a customer page with paging, Export tab, and a ₱100 payment updating Received / Balance due in the sale window (₱4,000 → ₱4,100, ₱5,200 → ₱5,100); no console errors; 360 px width.
+- **Speed (test business, owner):**
+  - Sign-in no longer sends about **9 MB** (sales 2.8 MB, expenses 2.5 MB, purchases 2.4 MB, sale credits 1.4 MB) or spends about **0.7 s** of database time on them.
+  - New functions: staff performance this month 35 ms (12 months 147 ms), projects overview 38 ms, profit by client for 3,000 clients 120 ms (568 KB, the largest), one project page 12 ms, one export page of 1,000 sales 78 ms.
+- **Not verified:**
+  - The screens against a real Supabase project: checklist section 29, after 032 is on live. Demo mode runs the screens' sample-data path, not the database calls.
+  - My work in the app, because demo mode has no staff login.
+- **Still downloaded at sign-in:** products, customers, employees, suppliers, categories, receipts list, and (with Services) appointments and their staff. These are used by pick lists and the calendar. Products and customers are capped at 5,000; a later step can page the pick lists.
+- **Found, not fixed (outside this step):** CSV exports (`csvCell` in Reports and the report screens) do not neutralise cells starting with `=`, `+`, `-` or `@`, so a typed description could act as a spreadsheet formula when opened in Excel (Security.md rule 16; the archived Security.md §7 required it).
+- **How to undo:** revert the merge of `feat/paging-step2-part2`. 032 only adds functions and an index; the previous app version works with it in place.
+- **Follow-up:** owner's OK to run 032 on live, then merge; checklist section 29; the CSV formula fix.
+
 ### 2026-11-16 — [Changed] Migration 031 applied to the live project; part 1 merged into `working`
 
 - **What changed:** With the owner's OK (16 Nov 2026), migration 031 was applied to the live Supabase project, including the three faster read rules, and `feat/paging-step2-lists` was merged into `working`.

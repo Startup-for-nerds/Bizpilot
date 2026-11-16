@@ -65,7 +65,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
 5. 🟡 **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
    - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
    - 🟡 Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) is still open.
-   - ⬜ Step 2, part 2 (migration 032): project totals, staff performance, My work, Overview tiles, customer history and CSV export move into database functions, and sales, expenses, purchases and appointments stop downloading at sign-in.
+   - 🟡 Step 2, part 2 (migration 032, built 16 Nov 2026, branch `feat/paging-step2-part2`): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database; not yet on GitHub or live.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.

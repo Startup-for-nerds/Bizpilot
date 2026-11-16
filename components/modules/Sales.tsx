@@ -298,7 +298,10 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
   }, [saleId, version]);
 
   if (!sale) return null; // deleted
-  const balance = round2(toNumber(sale.amount) - toNumber(sale.amount_paid));
+  // Received comes from the payments just loaded, so it is current after a payment even though the list row it opened
+  // from is not (sales are no longer kept on the device, migration 032).
+  const received = detail ? round2(detail.payments.reduce((t, x) => t + toNumber(x.amount), 0)) : toNumber(sale.amount_paid);
+  const balance = round2(toNumber(sale.amount) - received);
   const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? fallback?.customer_name ?? "Walk-in";
 
   async function addPayment() {
@@ -312,7 +315,7 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
 
   return (
     <Modal title="Sale details" subtitle={`${dateLabel(sale.sale_date)} · ${customer}`} onClose={onClose} wide>
-      <div className="mb-4"><StatusBadge status={sale.payment_status} saleDate={sale.sale_date} /></div>
+      <div className="mb-4"><StatusBadge status={detail ? statusFor(toNumber(sale.amount), received) : sale.payment_status} saleDate={sale.sale_date} /></div>
       {loadError ? <ErrorState message={loadError} /> : !detail ? <LoadingState /> : (
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -327,7 +330,7 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
             <Row k="Subtotal" v={money(toNumber(sale.subtotal))} />
             {toNumber(sale.discount_amount) > 0 && <Row k="Sale discount" v={`− ${money(toNumber(sale.discount_amount))}`} />}
             <Row k="Total" v={money(toNumber(sale.amount))} strong />
-            <Row k="Received" v={money(toNumber(sale.amount_paid))} />
+            <Row k="Received" v={money(received)} />
             <Row k="Balance due" v={money(balance)} strong={balance > 0} />
           </dl>
           {sale.notes && <p className="mt-3 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{sale.notes}</p>}

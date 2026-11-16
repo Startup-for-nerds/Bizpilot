@@ -4,6 +4,7 @@ import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { useWorkspace, type PurchaseDetail } from "@/lib/workspace";
+import { statusFor } from "@/lib/sales-calc";
 import { isTracked, qty } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
@@ -178,15 +179,18 @@ function PurchaseView({ id, fallback, onClose }: { id: string; fallback?: Purcha
   const [amount, setAmount] = useState("");
   const [method, setMethod] = useState("Cash");
   const [confirm, setConfirm] = useState(false);
+  const [version, setVersion] = useState(0);
 
   async function load() {
     const r = await purchasesApi.detail(id);
     if (r.error) setError(r.error); else setDetail(r.data ?? { items: [], payments: [] });
   }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  useEffect(() => { load(); }, [id, p?.amount_paid]);
+  useEffect(() => { load(); }, [id, version]);
   if (!p) return null;
-  const balance = round2(p.amount - p.amount_paid);
+  // Paid comes from the payments just loaded, so it is current after a payment (purchases are no longer kept on the device).
+  const paid = detail ? round2(detail.payments.reduce((t, x) => t + Number(x.amount), 0)) : Number(p.amount_paid);
+  const balance = round2(p.amount - paid);
 
   async function pay() {
     const a = Number(amount);
@@ -194,13 +198,13 @@ function PurchaseView({ id, fallback, onClose }: { id: string; fallback?: Purcha
     setError("");
     const r = await purchasesApi.addPayment(id, round2(a), method, dayKey(new Date()));
     if (r.error) return setError(r.error);
-    setAmount(""); notify("Payment recorded.");
+    setAmount(""); setVersion((v) => v + 1); notify("Payment recorded.");
   }
 
   return (
     <Modal title="Purchase" subtitle={`${dateLabel(p.purchase_date)} · ${suppliers.rows.find((s) => s.id === p.supplier_id)?.name ?? "No supplier"}${p.reference ? ` · Ref ${p.reference}` : ""}`} onClose={onClose}>
       <div className="space-y-4 text-sm">
-        <div className="flex items-center justify-between"><PayBadge p={p} /><span className="text-lg font-extrabold">{money(p.amount)}</span></div>
+        <div className="flex items-center justify-between"><PayBadge p={detail ? { ...p, amount_paid: paid, payment_status: statusFor(p.amount, paid) } : p} /><span className="text-lg font-extrabold">{money(p.amount)}</span></div>
         {error && <p role="alert" className="rounded-xl bg-rose-50 px-4 py-3 text-rose-700">{error}</p>}
         {!detail ? <LoadingState /> : (<>
           <table className="w-full text-left"><thead className="text-xs font-semibold text-slate-500"><tr><th className="py-2">Item</th><th className="py-2 text-right">Qty</th><th className="py-2 text-right">Cost</th><th className="py-2 text-right">Total</th></tr></thead>
