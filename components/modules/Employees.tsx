@@ -15,8 +15,8 @@ const dateText = (d: string) => new Date(d + "T00:00:00").toLocaleDateString("en
 
 /** The employee database. Every industry has it; people picked here are used on sales and appointments. */
 export default function Employees() {
-  const { staff, employeeDetails, role, isDemo, notify } = useWorkspace();
-  const canManage = isDemo || role === "owner" || role === "admin" || role === "manager";
+  const { staff, employeeDetails, notify, can } = useWorkspace();
+  const canManage = can("manage_employees");
   const [view, setView] = useState<"current" | "former" | "all">("current");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<StaffMember | "new" | null>(null);
@@ -71,7 +71,7 @@ export default function Employees() {
 }
 
 function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMember | null; canManage: boolean; onClose: () => void; onSaved: (m: string) => void }) {
-  const { staff, employeeDetails, employeeLogins, linkEmployeeLogin, role, isDemo } = useWorkspace();
+  const { staff, employeeDetails, employeeLogins, linkEmployeeLogin, role, isDemo, can } = useWorkspace();
   const isAdmin = isDemo || role === "owner" || role === "admin";
   const [login, setLogin] = useState(member ? employeeLogins[member.id] ?? "" : "");
   const det = member ? employeeDetails.rows.find((d) => d.staff_id === member.id) : undefined;
@@ -135,7 +135,7 @@ function EmployeeForm({ member, canManage, onClose, onSaved }: { member: StaffMe
               <FormRow label="Emergency contact name"><input className="field" value={f.emergency_name} onChange={(e) => set("emergency_name", e.target.value)} /></FormRow>
               <FormRow label="Emergency contact phone"><input className="field" value={f.emergency_phone} onChange={(e) => set("emergency_phone", e.target.value)} /></FormRow>
             </div>
-            <FormRow label="Commission (% of each sale)" hint="Optional. Used in Services → Commissions. A service can have its own rate that replaces this one."><input className="field" inputMode="decimal" value={f.commission} onChange={(e) => set("commission", e.target.value)} placeholder="0" /></FormRow>
+            {can("view_pay") && <FormRow label="Commission (% of each sale)" hint="Optional. Used in Services → Commissions. A service can have its own rate that replaces this one."><input className="field" inputMode="decimal" value={f.commission} onChange={(e) => set("commission", e.target.value)} placeholder="0" /></FormRow>}
             {former && <FormRow label="Reason for leaving"><input className="field" value={f.end_reason} onChange={(e) => set("end_reason", e.target.value)} /></FormRow>}
             <FormRow label="Notes"><textarea className="field" rows={2} value={f.notes} onChange={(e) => set("notes", e.target.value)} /></FormRow>
           </fieldset>

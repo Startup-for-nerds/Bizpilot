@@ -20,7 +20,9 @@ const STATUS_LABEL = { generated: "Saved", sending: "Sending", sent: "Emailed", 
 const statusText = (r: ReportRun) => (r.status === "sending" && r.attempts > 0 ? `Retrying (${r.attempts}/3)` : STATUS_LABEL[r.status]);
 
 export default function AutomatedReports() {
-  const { reportSchedules, reportRuns, notificationPrefs, generateReport, canDelete, user, business, notify } = useWorkspace();
+  const { reportSchedules, reportRuns, notificationPrefs, generateReport, canDelete, user, business, notify, can } = useWorkspace();
+  // Saved reports hold profit and every sale and expense, so saving one needs all of these (the database checks the same).
+  const canGenerate = canDelete && can("view_all_sales") && can("view_expenses") && can("view_costs");
   const [editing, setEditing] = useState<ReportSchedule | "new" | null>(null);
   const [deleting, setDeleting] = useState<ReportSchedule | null>(null);
   const [viewing, setViewing] = useState<ReportRun | null>(null);
@@ -112,7 +114,7 @@ export default function AutomatedReports() {
       <section className="card overflow-hidden">
         <div className="flex flex-col gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-end sm:justify-between">
           <div><h2 className="font-bold">Report history</h2><p className="mt-1 text-xs text-slate-400">Every report is saved as it was when generated, so old reports never change.</p></div>
-          {canDelete && (
+          {canGenerate && (
             <div className="flex items-end gap-2">
               <label className="block text-xs font-semibold text-slate-500">Generate a report now
                 <select className="field mt-1 w-56 text-sm font-normal text-slate-900" value={period} onChange={(e) => setPeriod(e.target.value)}>

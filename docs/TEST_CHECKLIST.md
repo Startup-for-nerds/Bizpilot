@@ -247,7 +247,30 @@ Set up: you need the owner login plus two more logins that are **members** of th
 - [ ] In the SQL Editor: `select has_function_privilege('anon', 'public.unlock_shared_evaluation(text,text)', 'execute');` returns **false**.
 - [ ] Supabase → Edge Functions → **open-shared-evaluation** → Logs: no errors after opening a link.
 
-## 22. Optimization pass (branch `optimization`) — no migrations
+## 22. Per-person permissions (Build D2) — run migration 024 first (after 023)
+Set up: the owner login, plus a **staff** member and a **manager** member invited from Settings → Team & invites. Link the staff member to an employee record (pick the employee when inviting, or Employees → edit → BizPilot login). Record a few sales as the owner: one with that employee chosen, one with nobody, and one appointment shared 60/40 between that employee and another.
+**As the owner**
+- [ ] Settings → Team & invites: each manager/staff member has a **Permissions** button. The owner and admins show "always have full access". A manager starts with everything On; a staff member starts with only "Record sales and take payments" On.
+- [ ] Switch "See all expenses" On for the staff member: a message confirms it, the row shows **Customized** and "changed from template". Settings → **Permission changes** lists who changed it, for whom, and Off → On.
+- [ ] You cannot change your own permissions, and a manager or staff member does not see the Permissions buttons.
+**As the staff member (default switches)**
+- [ ] Overview says "your own work": My sales this month, My share of sales, Commission earned / pending, Still owed on my sales, My recent sales, My next appointments. No business totals.
+- [ ] The menu has no **Reports** and no **Projects**. Inventory shows only Stock on hand and Stock history, with no Stock in / Adjust buttons.
+- [ ] Sales shows "(yours only)": the sale credited to them, the shared appointment sale and any sale they record themselves, but not the owner's other sale. Opening one shows its lines and payments; they can add a payment to their own sale.
+- [ ] Expenses: they can add an expense and see it, but not the owner's expenses or their receipts.
+- [ ] Services → **My commission** shows only their own figures (their share of the 60/40 sale at their own rate). There is no Staff performance tab.
+- [ ] Employees: the list is visible but there are no Add / Edit buttons.
+- [ ] Customers → a customer page shows only the sales this person may see.
+**Switches, one at a time (owner flips, staff member reloads)**
+- [ ] "Record sales and take payments" Off: no New sale button; marking an appointment done is refused with a clear message.
+- [ ] "See all sales" On: the Overview becomes the normal business Overview and Sales lists everything.
+- [ ] "See reports" On: the Reports tab appears. With "See all sales" Off, the reports total only that person's own sales (they never show hidden figures).
+- [ ] "Purchases and suppliers", "Manage stock", "Projects and billing", "Manage employees", "See others' commissions and pay": each one brings back its tab or buttons when On.
+- [ ] For the manager, switch "See all expenses" Off: they now see only expenses they entered themselves.
+**Database check (Supabase SQL Editor is not needed; this is what was tested on the scratch database)**
+- [ ] Nothing to run. If something a person should not see does appear, tell me which screen: the database rule is wrong, not just the screen.
+
+## 23. Optimization pass (branch `optimization`) — no migrations
 Speed
 - [ ] Open the app, sign in: Overview appears. Click every tab once: each opens after a short "Loading…" the first time, instantly after that.
 - [ ] Browser developer tools (F12) → Network → reload on Overview: far fewer requests to `/rest/v1/` than before; tables of modules you switched off (for example `appointments` for a retail shop) are not requested.
@@ -263,3 +286,32 @@ Errors
 Money
 - [ ] New sale with quantity 0.036 and price 136.25: the line shows ₱4.91, and after saving the sale shows ₱4.91 too.
 - [ ] In a terminal: `npm test` → 7 tests pass.
+
+## 24. Hide cost prices and profit, change a member's role, booking fix (Build E) — run migrations 027, 028 and 029 first (after 026), with this version of the app
+You need the owner login and one staff or manager login in the same business (Settings → Team & invites).
+
+**See cost prices and profit (new switch)**
+- [ ] As the owner: Settings → Team & invites → open the staff member's **Permissions**. The new switch "See cost prices and profit" is **off** for staff and **on** for managers.
+- [ ] As the owner, nothing has changed: Products shows Cost and Profit / unit, Inventory shows Stock value and the Cost column, Overview shows Gross profit and Net profit, Reports has Profit & loss and Automated reports, Menu is in the menu (restaurants).
+- [ ] Sign in as the staff member (switch off). Products: no Cost or Profit / unit columns. Edit a product: no cost field. **Add** a product: a cost field is there with a note that it is saved but cannot be seen later.
+- [ ] Inventory (if they have "Manage stock"): no Stock value, no Cost or Value columns; "Units in stock" instead. Stock in: the cost field is there with the same note. Afterwards, as the owner, the product's cost has changed to include it.
+- [ ] Overview (if they have "See all sales"): no Gross profit, Net profit, Stock value or Average food cost tiles. Menu is not in the menu. Reports (if they have "See reports"): no Profit & loss or Automated reports tab.
+- [ ] As the owner, switch it **on** for the staff member: after they reload, the cost figures appear for them. Switch it off again.
+
+**Change a member's role**
+- [ ] As the owner: Settings → Team & invites → change the staff member's role to Manager in the drop-down → confirm. They now show as Manager with the Manager template (their customized switches are cleared). Change them back to Staff.
+- [ ] As an admin (not the owner): the drop-down offers only Manager and Staff, and there is none for other admins, the owner or yourself.
+- [ ] Settings → Permission changes lists the role changes ("Role: Staff → Manager").
+
+**Booking fix**
+- [ ] Services → New appointment **without ticking any employee** → it saves (before 029 it failed with "division by zero").
+
+## 25. Paging for long lists, step 1 (Sales, Expenses, Customers) — run migration 030 (after 029)
+- [ ] Sales: the header shows how many sales are recorded. At most 50 rows show at first, newest first; at the bottom "Showing 50 of N sales" and **Load more** adds the next 50. Nothing appears twice.
+- [ ] Search for an item name, a customer name and an amount (for example a total you know, written as 1,500 or ₱1500): the bar shows how many match, their **total** and what is **still owed**, counted over every matching sale, not only the 50 on screen.
+- [ ] Payment status and the From/To dates filter the same way. **Clear filters** brings the full list back.
+- [ ] Click an old sale far down the list (after Load more): its details open, and adding a payment updates it.
+- [ ] Record a new sale: it appears at the top of the list.
+- [ ] Expenses: same paging, search (description, vendor, notes, category or amount), category, payment method and dates, with the total of all matches.
+- [ ] Customers: 50 at a time in A–Z order with Load more; each row's Sales, Total spent and Owed match the customer's page. A customer's page lists their sales 50 at a time with the right totals.
+- [ ] Signed in as a staff member without "See all sales": Sales and customer figures count only their own sales.

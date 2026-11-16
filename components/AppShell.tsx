@@ -24,6 +24,7 @@ const Services = screen(() => import("./modules/Services"));
 const Employees = screen(() => import("./modules/Employees"));
 const Projects = screen(() => import("./modules/Projects"));
 const SettingsPage = screen(() => import("./modules/Settings"));
+const MyWork = screen(() => import("./modules/MyWork"));
 
 const BASE_NAV: { name: string; icon: LucideIcon }[] = [
   { name: "Overview", icon: LayoutDashboard }, { name: "Sales", icon: ShoppingBag }, { name: "Expenses", icon: Wallet },
@@ -35,8 +36,9 @@ const BASE_NAV: { name: string; icon: LucideIcon }[] = [
 const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: boolean) => [...BASE_NAV.slice(0, 4), ...(projects ? [{ name: "Projects", icon: FolderKanban }] : []), ...(services ? [{ name: "Services", icon: CalendarClock }] : []), ...(menu ? [{ name: "Menu", icon: ChefHat }] : []), ...(inventory ? [{ name: "Inventory", icon: Boxes }] : []), ...BASE_NAV.slice(4)];
 
 export default function AppShell() {
-  const { business, user, isDemo, signOut, notice, notify } = useWorkspace();
-  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu"), hasModule(business, "services"), hasModule(business, "projects"));
+  const { business, user, isDemo, signOut, notice, notify, can } = useWorkspace();
+  // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
+  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
   const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>({ section: "Overview", n: 0 });
   const section = nav.section;
   // Every navigation remounts the target tab (new key), so dashboard filters are applied fresh.
@@ -78,19 +80,19 @@ export default function AppShell() {
           <div className="mb-7">
             <p className="mb-1 text-xs font-bold uppercase tracking-[.15em] text-blue-600">{section === "Overview" ? "Business overview" : business?.name}</p>
             <h1 className="text-2xl font-extrabold tracking-tight text-slate-900 md:text-3xl">{section === "Overview" ? greeting : section}</h1>
-            <p className="mt-1 text-sm text-slate-500">{section === "Overview" ? "Here is what is recorded in your business so far." : "Manage and review your business information."}</p>
+            <p className="mt-1 text-sm text-slate-500">{section === "Overview" ? (can("view_all_sales") ? "Here is what is recorded in your business so far." : "Here is your own work so far this month.") : "Manage and review your business information."}</p>
           </div>
 
-          {section === "Overview" ? <Dashboard goTo={setSection} /> :
+          {section === "Overview" ? (can("view_all_sales") ? <Dashboard goTo={setSection} /> : <MyWork goTo={setSection} />) :
             section === "Sales" ? <Sales key={nav.n} initial={nav.filter} /> :
             section === "Expenses" ? <Expenses key={nav.n} initial={nav.filter} /> :
             section === "Products & Services" ? <Products key={nav.n} initial={nav.filter} /> :
             section === "Customers" ? <Customers /> :
             section === "Employees" ? <Employees /> :
-            section === "Reports" ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
-            section === "Projects" && hasModule(business, "projects") ? <Projects key={nav.n} /> :
+            section === "Reports" && can("view_reports") ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
+            section === "Projects" && hasModule(business, "projects") && can("view_projects") ? <Projects key={nav.n} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
-            section === "Menu" && hasModule(business, "menu") ? <MenuPage /> :
+            section === "Menu" && hasModule(business, "menu") && can("view_costs") ? <MenuPage /> :
             section === "Inventory" && hasModule(business, "inventory") ? <Inventory key={nav.n} initial={nav.filter} goTo={setSection} /> :
             <SettingsPage />}
         </div>
