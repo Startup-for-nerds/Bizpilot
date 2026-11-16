@@ -21,7 +21,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Email delivery | ⏸ Built, never set up. |
 
 - **Latest code:** branch `working` (16 Nov 2026): `kirky-dog` (migrations 024–030) plus the new look from `abib`. `abib`'s migration 024 (list search) was not merged because it clashes with 027; see `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8.1.
-- **Live database:** Supabase project in Singapore, migrations 001–029.
+- **Live database:** Supabase project in Singapore, migrations 001–031 (030 on 15 Nov, 031 on 16 Nov 2026, checked).
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 
 ---
@@ -64,7 +64,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
 4. ⬜ **Owner's live click-through tests:** `docs/TEST_CHECKLIST.md`. Launch-critical first: section 17 (security foundation), invites and permissions with a cashier login (sections 21 and 22), and daily actions after the speed pass (section 23), plus a full run of the retail and restaurant flows (inventory, purchases, menu, ingredient deduction). Evaluations and PIN links (sections 18 to 20) are services features and can follow.
 5. 🟡 **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
    - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
-   - 🟡 Step 2, part 1 (migration 031, built 16 Nov 2026, branch `feat/paging-step2-lists`): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo); not yet on GitHub or live.
+   - 🟡 Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) is still open.
    - ⬜ Step 2, part 2 (migration 032): project totals, staff performance, My work, Overview tiles, customer history and CSV export move into database functions, and sales, expenses, purchases and appointments stop downloading at sign-in.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜

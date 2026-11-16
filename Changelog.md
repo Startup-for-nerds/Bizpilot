@@ -116,6 +116,24 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-16 — [Changed] Migration 031 applied to the live project; part 1 merged into `working`
+
+- **What changed:** With the owner's OK (16 Nov 2026), migration 031 was applied to the live Supabase project, including the three faster read rules, and `feat/paging-step2-lists` was merged into `working`.
+- **Why:** Next step of paging step 2, part 1. 031 had to be on live before the merge, or six screens would ask for a database update.
+- **Feature / task:** Stage 1, paging step 2, part 1.
+- **Files:** none changed for this step beyond docs; the migration is `supabase/migrations/031_list_paging_step2.sql`.
+- **Verified on live:**
+  - The seven functions match the tested code exactly (fingerprints compared with comments and spacing ignored).
+  - Only signed-in users can call them.
+  - The three read rules now use the once-per-query form, and every index is created.
+  - 031 is recorded in the migration history.
+  - Supabase security check: no new findings (the remaining warnings were there before).
+  - Performance check: the new indexes show as "not used yet", as expected for indexes minutes old on a small database.
+  - A count-only call as a real business owner, in a transaction that was undone: products, employees and appointments counts from the new functions match direct counts, and product rows carry no cost prices.
+- **Not verified:** the screens on live with a real sign-in (checklist section 28).
+- **How to undo:** revert the merge on `working`. The database side can stay; the previous app version works with 031 in place.
+- **Follow-up:** checklist section 28; then part 2 (migration 032).
+
 ### 2026-11-16 — [Speed] Paging step 2, part 1: seven more lists search and page in the database (migration 031)
 
 - **What changed:** Products & Services, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments now ask the database for one page at a time, with search, filters and counts over every record. New database functions `list_products`, `list_suppliers`, `list_purchases`, `list_staff`, `list_projects`, `list_appointments` (adapted from `abib`'s search functions, rewritten never to read or search cost prices), paging indexes, and one trigram index on customer names. The read rule on appointments, appointment staff and employees now checks membership once per query instead of once per row (same meaning; **not in the approved plan, needs the owner's OK before live**). The app fills in cost prices on Products and Stock on hand from the existing cost lookup, so opening and saving a product doesn't wipe its cost. A project opened from the list now falls back to the clicked row, so projects older than the downloaded copy still open.
