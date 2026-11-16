@@ -1,6 +1,8 @@
 # BizPilot
 
 Read `Agents.md` first, then follow `Security.md` and `Performance.md` on every change.
+
+**Owner's master rules (added 16 Nov 2026), for everyone working on BizPilot, people and AI alike:** read `standards/Security.md` and `standards/Optimization.md` before any planning, checking or building, and follow them on every change. They apply together with the root `Security.md` and `Performance.md`, which hold BizPilot's specific details. Where they disagree, `Agents.md` §10 says which one wins.
 Product scope: `PRD.md` · Design: `Design_System.md` · Architecture: `Architecture.md` (Supabase-first: money logic in database functions, secrets in Edge Functions, Next.js is the front end only).
 Status: `PROJECT_ROADMAP.md` and `docs/PROGRESS_REPORT.md`. Owner test steps: `docs/TEST_CHECKLIST.md`.
 
