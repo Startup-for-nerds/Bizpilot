@@ -16,7 +16,9 @@
 -- Rules touched: Security.md 4, 7, 15, 18, 28 · Optimization.md 1, 2, 8, 10.
 
 ------------------------------------------------------------------
--- 0. Index for the per-sale credits lookup (sale_staff by sale)
+-- 0. Index for the per-sale credits lookup. It also covers the foreign key sale_staff(business_id, sale_id), which the
+--    Supabase performance advisor lists as unindexed. (The unique index on (sale_id, staff_id) can find a sale's credits
+--    too, but not the business-scoped foreign key.)
 ------------------------------------------------------------------
 create index if not exists sale_staff_sale_idx on public.sale_staff (business_id, sale_id);
 

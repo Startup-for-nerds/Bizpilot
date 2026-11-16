@@ -8,7 +8,7 @@ import { creditsOf, dayLabel, localDate, staffIdsOf, timeLabel } from "@/lib/ser
 import { hasModule } from "@/lib/modules";
 import type { CommissionRow } from "@/lib/commissions";
 import { fetchMySales, useInsight, type MySales } from "@/lib/insights";
-import { EmptyState, LoadingState } from "../ui";
+import { EmptyState, ErrorState, LoadingState } from "../ui";
 
 /**
  * Overview for people who do not see the whole business (no "See all sales" permission): only their own work.
@@ -59,6 +59,7 @@ export default function MyWork({ goTo }: { goTo: (section: string) => void }) {
   );
 
   if (monthQ.loading) return <LoadingState />;
+  if (monthQ.error) return <ErrorState message={monthQ.error} onRetry={monthQ.reload} />;
   return (
     <div className="space-y-6">
       <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">This is <strong>your own work</strong> this month: sales you recorded or share the credit for. The owner decides what else each person can see.</p>

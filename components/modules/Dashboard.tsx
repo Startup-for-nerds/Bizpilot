@@ -245,6 +245,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
           <div className="min-w-0 space-y-8">
             {projectsOn && (
               <Section title="Projects" action={<button className="link" onClick={() => goTo("Projects")}>View all</button>}>
+                {prjQ.loading ? <SkeletonRows rows={3} /> : prjQ.error ? <ErrorState message={prjQ.error} onRetry={prjQ.reload} /> :
                 <div className="list">
                   <BalanceRow title="Owed on projects" amount={money(prj.owed)} detail={`${prj.openCount} open project${prj.openCount === 1 ? "" : "s"}, billed but not yet paid`} onOpen={() => goTo("Projects")}
                     state={prj.owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>} />
@@ -253,7 +254,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                       <span className="row-detail">{PROJECT_STATUS[p.status]}, profit so far</span>{s.profit < 0 ? <State tone="neg" icon={ArrowDownRight}>Losing money</State> : <span />}</div>
                   ))}
                   {prj.top.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">No open projects. Create one in Projects.</p>}
-                </div>
+                </div>}
               </Section>
             )}
 
@@ -261,7 +262,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               <Section title="Appointments" action={<button className="link" onClick={() => goTo("Services")}>View all</button>}>
                 <div className="list">
                   <BalanceRow title="Today" amount={String(svc.today)} detail="Booked or in progress" onOpen={() => goTo("Services")} />
-                  <BalanceRow title="Top staff this month" amount={svc.top?.staff?.name ?? "None yet"} detail={svc.top ? `${money(svc.top.revenue)} from ${svc.top.jobs} job${svc.top.jobs === 1 ? "" : "s"}` : "Assign staff to sales or appointments to see this"} onOpen={() => goTo("Services", { tab: "performance" })} />
+                  <BalanceRow title="Top staff this month" amount={perf.loading ? "…" : perf.error ? "Could not load" : svc.top?.staff?.name ?? "None yet"} detail={svc.top ? `${money(svc.top.revenue)} from ${svc.top.jobs} job${svc.top.jobs === 1 ? "" : "s"}` : "Assign staff to sales or appointments to see this"} onOpen={() => goTo("Services", { tab: "performance" })} />
                   {svc.next.map((a) => (
                     <div key={a.id} className="row"><span className="row-title truncate">{a.service_name}</span><span className="row-amount font-normal text-slate-600">{timeLabel(a.starts_at)}</span>
                       <span className="row-detail">{dayLabel(a.starts_at)}</span><span /></div>

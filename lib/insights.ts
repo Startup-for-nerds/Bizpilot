@@ -52,7 +52,9 @@ export function useInsight<T>(opts: { enabled: boolean; isDemo: boolean; demo: (
   // eslint-disable-next-line react-hooks/exhaustive-deps
   useEffect(() => { reload(); }, [reload, ...opts.deps]);
   if (isDemo) return { data: demoValue, loading: false, error: null, reload };
-  return { data, loading: loading && data === null, error, reload };
+  // Before the first answer the screen must show loading, not an empty state ("Project not found", zero totals).
+  const waiting = enabled && data === null && error === null;
+  return { data, loading: waiting || (loading && data === null), error, reload };
 }
 
 /** Services → Staff performance and "Top staff this month": same shape as lib/services.ts staffPerformance. */

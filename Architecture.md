@@ -30,7 +30,7 @@ Why: database functions already give one-transaction safety and are built and te
 | Styling / UI | Tailwind CSS → shadcn/ui, lucide-react, Recharts, Sonner | 🟡 | See `Design_System.md` |
 | Sessions | `@supabase/ssr` + Next.js middleware | ✅ | Cookie sessions + CSP nonce (security foundation part 1) |
 | Auth | Supabase Auth (email + password) | ✅ | Google OAuth 📋, MFA/TOTP 📋 (dashboard settings + DB checks) |
-| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–023 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit; 023 = evaluation files via Edge Function) |
+| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–032 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit; 023 = evaluation files via Edge Function; 024 = per-person permissions; 027 = hidden cost prices; 030–031 = lists paged in the database; 032 = totals in the database). The live project has 001–031; see `docs/PROGRESS_REPORT.md` |
 | Business logic | Postgres functions (RPC) | ✅ | Money, stock, reports |
 | Server-side jobs and integrations | Supabase Edge Functions (Deno, TypeScript) | 🟡 | 1 built (report email, paused); others planned |
 | Scheduler | Supabase Cron (`pg_cron`) calling Edge Functions or DB functions | ⏸ | Report schedules |
@@ -59,7 +59,7 @@ lib/
   validation/              zod schemas for forms (UX only)
 middleware.ts              session refresh + CSP nonce ✅
 supabase/
-  migrations/              001 … 019 SQL, each safe to re-run (next: 020)
+  migrations/              001 … 032 SQL, each safe to re-run except 001 (next: 033)
   functions/
     _shared/               ✅ http.ts (serve wrapper), cors.ts, auth.ts (user client from JWT), validate.ts, log.ts; 📋 redis.ts, ratelimit.ts
     send-scheduled-reports/  ⏸ existing email function
@@ -91,7 +91,7 @@ Browser state: one workspace context (user, business, role, modules) and a gener
 ```
 Browser ──(supabase-js, user JWT)──▶ PostgREST ──▶ Postgres + RLS ──▶ this business's rows only
 ```
-Lists currently load up to 5,000 rows; moving to server-side filtering + keyset pagination via DB functions ⬜ (Optimization.md rule 8).
+Lists ask database functions for one page at a time, with search, filters and totals over every record (`list_*`, migrations 030–031; keyset paging, Optimization.md rule 8). Totals such as staff performance and project profit are database functions too (032). Sales, expenses and purchases are never downloaded whole; pick lists (products, customers, employees, suppliers) and, with Services, appointments still load up to 5,000 rows.
 
 ### 5.2 Writes (money and stock)
 ```
@@ -184,13 +184,13 @@ Keys: the Supabase URL and anon/publishable key are public by design (safe only 
 
 ## 9. Scalability notes (measured)
 - 535,000 sales / 100 businesses: old per-row access rule made totals ~17× slower (278 ms vs 16 ms); migration 005 fixed it (~19 ms) with isolation unchanged.
-- Still to do: pagination, business switcher, Redis where measured, isolation test suite, load tests.
+- Pagination done (030–032; measured on a scratch test business with 60,000 sales: a list page 2–49 ms, totals 12–147 ms). Still to do: paged pick lists, business switcher, Redis where measured, isolation test suite, load tests.
 
 ## 10. Known gaps before real users (in order)
 1. Live Supabase test of migrations 001–016 and Storage ✅ (owner, 11 Nov 2026); email function still paused
 2. `@supabase/ssr` cookie sessions + `middleware.ts` ✅ (live test pending)
 3. Security headers + CSP ✅ (live test pending)
-4. Server-side pagination ⬜ (part 2, next)
+4. Server-side pagination ✅ 030–031 live; 032 (totals) built, not yet live
 5. Rate limiting in Edge Functions (Upstash) ⬜
 6. Audit log table ✅ migration 019 (live test pending)
 7. Vercel private preview ⬜

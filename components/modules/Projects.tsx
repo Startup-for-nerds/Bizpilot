@@ -199,6 +199,7 @@ function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project;
             ))}
           </div>
         )}
+        {act.data.salesCount > mySales.length && <p className="mt-2 text-sm text-slate-500">Showing the newest {mySales.length} of {act.data.salesCount.toLocaleString("en-PH")} sales on this project. The totals above include all of them.</p>}
         {linkable.length > 0 && (
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
             <select className="field sm:max-w-md" aria-label="Link an existing sale" value={link} onChange={(e) => setLink(e.target.value)}>
@@ -218,6 +219,7 @@ function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project;
             ))}
           </div>
         )}
+        {act.data.expensesCount > myExpenses.length && <p className="mt-2 text-sm text-slate-500">Showing the newest {myExpenses.length} of {act.data.expensesCount.toLocaleString("en-PH")} expenses on this project. The totals above include all of them.</p>}
       </section>
 
       {editing && <ProjectForm project={p} onClose={() => setEditing(false)} onSaved={(m) => { setEditing(false); notify(m); }} />}
