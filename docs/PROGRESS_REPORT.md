@@ -79,7 +79,8 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Recurring appointments (screens) | Database side in migration 029; screens after launch (launch focus: retail and restaurants) |
 | Paging for long lists, step 1 (Sales, Expenses, Customers; migration 030) | **Built 13 Nov; tested on the scratch database (60,000 sales) and in demo mode (1,200 sales). Not on GitHub or live yet.** Test: checklist section 25 |
 | Branches merged into `working` (16 Nov 2026): `kirky-dog` (024–030) + the new look from `abib` | Sales, Expenses and Customers page in the database (030, on live since 15 Nov). Products, Stock, Suppliers, Purchases, Employees, Projects and Appointments page through rows already loaded until a new migration (031 or later) moves them into the database. `abib`'s 024 not merged (reads hidden cost prices). Verified: type-check, production build, `npm test`, every screen and report tab in demo mode, paging with 1,200 sample sales, 360 px width. **Not yet tested signed in on the live project:** checklist sections 26 and 27 |
-| Paging step 2: projects, staff performance, My work, Overview tiles and export move into database functions, so nothing loads the full sales list | **Next** |
+| Paging step 2, part 1 (migration 031): the other seven lists page and search in the database | **Built 16 Nov 2026, not on GitHub or live yet.** Tested on the scratch database; checklist section 28 |
+| Paging step 2, part 2 (migration 032): project totals, staff performance, My work, Overview tiles, customer history and export in the database; stop the sign-in downloads | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
 | Reminders and online booking (need email/SMS and a public booking page) | Last in your agreed order |

@@ -70,6 +70,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-09 | 2026-11-16 | The owner's `Security.md` and `Optimization.md` replace BizPilot's old `Security.md` and `Performance.md` (archived in `docs/archive/`) | Owner wants one rule set across projects; exceptions in `Agents.md` §10 | Yes |
 | D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
 | D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
+| D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
 
 ## Mistakes and lessons
 
@@ -114,6 +115,18 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-16 — [Speed] Paging step 2, part 1: seven more lists search and page in the database (migration 031)
+
+- **What changed:** Products & Services, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments now ask the database for one page at a time, with search, filters and counts over every record. New database functions `list_products`, `list_suppliers`, `list_purchases`, `list_staff`, `list_projects`, `list_appointments` (adapted from `abib`'s search functions, rewritten never to read or search cost prices), trigram search indexes, and paging indexes. The read rule on appointments, appointment staff and employees now checks membership once per query instead of once per row (same meaning). The app fills in cost prices from the existing cost lookup for people allowed to see them, so opening and saving a product never wipes its cost.
+- **Why:** These screens searched a downloaded copy of at most 5,000 rows, so older records could not be found. Appointments downloaded the oldest 5,000, so a busy business would not see its upcoming appointments at all.
+- **Feature / task:** Stage 1, paging step 2, part 1. Security.md rules 4, 7, 14, 15, 18, 28; Optimization.md rules 1, 2, 6, 8, 10.
+- **Files:** `supabase/migrations/031_list_paging_step2.sql`, `lib/search-api.ts`, `lib/workspace.tsx`, `components/modules/Products.tsx`, `components/modules/Inventory.tsx`, `supabase/tests/00–05_*.sql`
+- **Verified (scratch database, PostgreSQL 17, test business with 6,000 products, 20,000 purchases, 30,000 appointments, 60,000 sales):** 031 applies and re-applies cleanly; every list returns every row exactly once across all pages; counts, purchase totals, amount owed and project billed / collected / expenses match plain SQL to the centavo; cost prices never returned; owner, admin, manager without cost access, staff with and without the Purchases and Projects switches, outsider and signed-out visitor all get exactly what they should, including reading the three changed tables directly; bad input refused; page size capped at 100; `%` and `_` in searches are literal. App: type-check, production build, `npm test` (8 passed), every screen and Inventory tab in demo mode with no console errors, product cost shown and kept on edit.
+- **Speed (same test business, owner, per page):** before, the six lists sent about **9.5 MB** and took about **610 ms** of database time at sign-in, with **41,000 rows** never downloaded and unsearchable. After: one page is about **4–7 KB**; first pages take 1–67 ms (products 12 ms, purchases 67 ms, appointments 38 ms); a page after row 25,000 of appointments takes 31 ms. Appointments took 506 ms per page before the read-rule fix.
+- **Not verified:** the screens calling these functions on a real Supabase project (the scratch database has no Supabase API in front of it); that is checklist section 28. The sign-in downloads are unchanged until part 2.
+- **How to undo:** revert the merge of `feat/paging-step2-lists`. On the database, 031 only adds functions and indexes and swaps three read rules for equivalent ones; the old app keeps working with it in place.
+- **Follow-up:** run 031 on live (owner's OK), checklist section 28, then part 2 (migration 032). Three other tables still use the slow per-row read rule (stock history, recipe lines, unit conversions).
 
 ### 2026-11-16 — [Scope] Changelog.md started
 

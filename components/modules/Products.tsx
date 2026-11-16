@@ -30,7 +30,7 @@ const durationFields = (m: number | null | undefined): { duration: string; durUn
   !m ? { duration: "", durUnit: "min" } : m % 60 === 0 ? { duration: String(m / 60), durUnit: "hr" } : { duration: String(m), durUnit: "min" };
 
 export default function Products({ initial }: { initial?: NavFilter }) {
-  const { products, categories, canDelete, notify, business, isDemo, can } = useWorkspace();
+  const { products, productCost, categories, canDelete, notify, business, isDemo, can } = useWorkspace();
   const costs = can("view_costs"); // without it: no cost prices and no profit per unit
   const remote = !isDemo && !!business && onServer("search_products");
   const inv = hasModule(business, "inventory");
@@ -60,6 +60,8 @@ export default function Products({ initial }: { initial?: NavFilter }) {
     query: JSON.stringify(params), version: products.version, remote, demoRows,
     fetchPage: (after) => searchPage("search_products", params, after),
   });
+  // Database pages never carry cost prices (migration 031); add them for people allowed to see costs.
+  const rows = useMemo(() => (remote ? list.rows.map((p) => ({ ...p, cost_price: productCost(p.id) })) : list.rows), [remote, list.rows, productCost]);
   const count = list.total ?? list.rows.length;
   const clear = () => { setQ(""); setType("all"); setStatus("all"); setCat("all"); };
 
@@ -81,7 +83,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
           action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add your first item</button>} />}
         noMatch={<EmptyState icon={Search} title="No matches" text="No items match your search or filters." action={<button className="btn btn-light" onClick={clear}>Clear filters</button>} />}>
           <div className="list">
-            {list.rows.map((p) => {
+            {rows.map((p) => {
               const unitProfit = p.cost_price != null ? round2(p.selling_price - p.cost_price) : null;
               const margin = p.cost_price != null && p.selling_price > 0 ? Math.round(((p.selling_price - p.cost_price) / p.selling_price) * 100) : null;
               const tracked = inv && isTracked(p);
