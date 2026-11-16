@@ -70,6 +70,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-09 | 2026-11-16 | The owner's `Security.md` and `Optimization.md` replace BizPilot's old `Security.md` and `Performance.md` (archived in `docs/archive/`) | Owner wants one rule set across projects; exceptions in `Agents.md` §10 | Yes |
 | D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
 | D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
+| D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
 
 ## Mistakes and lessons
 
@@ -114,6 +115,52 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-16 — [Changed] Migration 031 applied to the live project; part 1 merged into `working`
+
+- **What changed:** With the owner's OK (16 Nov 2026), migration 031 was applied to the live Supabase project, including the three faster read rules, and `feat/paging-step2-lists` was merged into `working`.
+- **Why:** Next step of paging step 2, part 1. 031 had to be on live before the merge, or six screens would ask for a database update.
+- **Feature / task:** Stage 1, paging step 2, part 1.
+- **Files:** none changed for this step beyond docs; the migration is `supabase/migrations/031_list_paging_step2.sql`.
+- **Verified on live:**
+  - The seven functions match the tested code exactly (fingerprints compared with comments and spacing ignored).
+  - Only signed-in users can call them.
+  - The three read rules now use the once-per-query form, and every index is created.
+  - 031 is recorded in the migration history.
+  - Supabase security check: no new findings (the remaining warnings were there before).
+  - Performance check: the new indexes show as "not used yet", as expected for indexes minutes old on a small database.
+  - A count-only call as a real business owner, in a transaction that was undone: products, employees and appointments counts from the new functions match direct counts, and product rows carry no cost prices.
+- **Not verified:** the screens on live with a real sign-in (checklist section 28).
+- **How to undo:** revert the merge on `working`. The database side can stay; the previous app version works with 031 in place.
+- **Follow-up:** checklist section 28; then part 2 (migration 032).
+
+### 2026-11-16 — [Speed] Paging step 2, part 1: seven more lists search and page in the database (migration 031)
+
+- **What changed:** Products & Services, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments now ask the database for one page at a time, with search, filters and counts over every record. New database functions `list_products`, `list_suppliers`, `list_purchases`, `list_staff`, `list_projects`, `list_appointments` (adapted from `abib`'s search functions, rewritten never to read or search cost prices), paging indexes, and one trigram index on customer names. The read rule on appointments, appointment staff and employees now checks membership once per query instead of once per row (same meaning; **not in the approved plan, needs the owner's OK before live**). The app fills in cost prices on Products and Stock on hand from the existing cost lookup, so opening and saving a product doesn't wipe its cost. A project opened from the list now falls back to the clicked row, so projects older than the downloaded copy still open.
+- **Why:** These screens searched a downloaded copy of at most 5,000 rows, so older records could not be found. Appointments downloaded the oldest 5,000, so a busy business would not see its upcoming appointments at all.
+- **Feature / task:** Stage 1, paging step 2, part 1. Security.md rules 4, 7, 14, 15, 18, 28; Optimization.md rules 1, 2, 6, 8, 10.
+- **Files:** `supabase/migrations/031_list_paging_step2.sql`, `lib/search-api.ts`, `lib/workspace.tsx`, `components/modules/Products.tsx`, `components/modules/Inventory.tsx`, `components/modules/Projects.tsx`, `supabase/tests/00–05_*.sql`
+- **Verified on the scratch database** (PostgreSQL 17, test business with 6,000 products, 20,000 purchases, 30,000 appointments, 60,000 sales):
+  - 031 applies and re-applies cleanly.
+  - Every list returns every row exactly once across all pages.
+  - Counts, purchase totals, amount owed and project billed / collected / expenses match plain SQL to the centavo.
+  - Cost prices are never returned.
+  - Owner, admin, manager without cost access, staff with and without the Purchases and Projects switches, outsider and signed-out visitor each get exactly what they should, including when reading the three changed tables directly.
+  - Bad input is refused, page size is capped at 100, and `%` and `_` in searches are taken literally.
+  - Query plans (EXPLAIN ANALYZE): first and deep pages walk the paging index and stop after one page. Searches read the business's rows (they check several columns), and page-one totals add up all rows by design.
+- **Verified in the app:** type-check, production build, `npm test` (8 passed), every screen and Inventory tab in demo mode with no console errors.
+- **Speed (same test business, owner, one 10-row page):** before, the six lists sent about **9.5 MB** and took about **610 ms** of database time at sign-in, with **41,000 rows** never downloaded and unsearchable. After, one page is about **4–7 KB**:
+  - first pages take 1–34 ms;
+  - searches take 11–49 ms;
+  - a page deep into a list (after row 5,000 to 25,000) takes 2–3 ms.
+  Appointments took 506 ms per page before the read-rule change.
+- **Not verified:**
+  - **The screens calling these functions on a real Supabase project.** The scratch database has no Supabase API in front of it, and demo mode pages through sample data in memory. So the cost fill-in on Products and Stock on hand, and the clicked-row fallback on Projects, have **not run yet**; they are type-checked only. That is checklist section 28.
+  - Name ordering on the live database's `en_US.UTF-8` collation (the scratch database uses `C`).
+  - The sign-in downloads are unchanged until part 2.
+- **Order on live:** run 031 on live first (owner's OK), then the Supabase security and performance advisors, then merge this branch into `working`. Merging first would show "needs the latest database update" on six screens for anyone using `working` with the live project.
+- **How to undo:** revert the merge of `feat/paging-step2-lists`. On the database, 031 only adds functions and indexes and swaps three read rules for equivalent ones; the old app keeps working with it in place.
+- **Follow-up:** checklist section 28, then part 2 (migration 032). Three other tables still use the slow per-row read rule (stock history, recipe lines, unit conversions). Edit forms that read appointment staff shares still use the downloaded copy (part 2).
 
 ### 2026-11-16 — [Scope] Changelog.md started
 

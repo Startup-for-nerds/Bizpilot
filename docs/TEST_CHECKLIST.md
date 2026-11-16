@@ -343,3 +343,12 @@ Run `npm run dev` on `working`. Check on a phone (or the browser's phone view at
 - [ ] On a phone the calendar slides up from the bottom. Long forms (New sale) can be scrolled all the way to the top on a phone.
 - [ ] A Staff account sees only what it saw before (search runs with the same access rules).
 
+## 28. Paging step 2, part 1: the other seven lists search the database — run migration 031 (after 030), BEFORE using this app version
+Run `supabase/migrations/031_list_paging_step2.sql` in the Supabase SQL Editor first. Then `npm run dev` on `working` and sign in. If a list says "This list needs the latest database update", 031 has not been run yet.
+- [ ] **Products & Services, Stock on hand, Suppliers, Purchases, Employees, Projects, Appointments** each show 10 rows a page with Previous / Next, and a count of every match.
+- [ ] Search finds an old record: an old purchase by its reference or supplier, a product near the end of the alphabet, a past appointment by customer name.
+- [ ] **Appointments → Upcoming** starts with the next appointment, soonest first. **Done** and **Cancelled** start with the most recent.
+- [ ] **Products:** cost and profit per unit still show for you (owner). Open a product and save it without changes: its cost price is unchanged.
+- [ ] With a **staff** login that has no extra switches: Products and Employees work; Purchases, Suppliers and Projects stay hidden or empty; no cost prices anywhere.
+- [ ] **Purchases:** "You owe suppliers" shows the same amount as before.
+- [ ] **Projects:** billed, collected and profit per project look the same as before. Opening a project from the list shows its page.

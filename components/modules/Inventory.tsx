@@ -53,7 +53,7 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
 const STATE_LINE = { out: <State tone="neg" icon={AlertTriangle}>Out of stock</State>, low: <State tone="warn" icon={AlertTriangle}>Running low</State>, ok: <State tone="muted">In stock</State> };
 
 function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
-  const { products, canDelete, notify, business, isDemo, can } = useWorkspace();
+  const { products, productCost, canDelete, notify, business, isDemo, can } = useWorkspace();
   const costs = can("view_costs");
   const stockOk = can("manage_stock");
   const goToProducts = () => goTo("Products & Services");
@@ -74,6 +74,8 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
   const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_tracked: true, p_stock: opt(filter) };
   const list = useServerList<Product>({ query: JSON.stringify(params), version: products.version, remote, demoRows,
     fetchPage: (after) => searchPage<Product>("search_products", params, after) });
+  // Database pages never carry cost prices (migration 031); add them for people allowed to see costs.
+  const rows = useMemo(() => (remote ? list.rows.map((p) => ({ ...p, cost_price: productCost(p.id) })) : list.rows), [remote, list.rows, productCost]);
 
   return (
     <section>
@@ -88,7 +90,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
           action={<button className="btn btn-primary" onClick={goToProducts}>Go to Products &amp; Services</button>} /></div>}
         noMatch={<div className="card"><EmptyState icon={Search} title="No matches" text="No tracked product matches your search or filter." /></div>}>
         <div className="list">
-          {list.rows.map((p) => (
+          {rows.map((p) => (
             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center">
               <div className="row flex-1">
                 <span className="row-title">{p.name}</span>

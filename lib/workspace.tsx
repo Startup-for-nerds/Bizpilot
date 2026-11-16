@@ -113,6 +113,9 @@ type Workspace = {
   };
   categories: TableState<Category>;
   products: TableState<Product>;
+  /** A product's cost price, or null when it has none or the person may not see costs (migration 027). Lists paged in the
+   *  database (migration 031) never carry costs, so screens fill them in from here. */
+  productCost: (productId: string) => number | null;
   customers: TableState<Customer>;
   /** Phase 0.5 (Retail): optional modules, suppliers and the stock ledger. */
   suppliers: TableState<Supplier>;
@@ -326,6 +329,9 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     ...productsRaw,
     rows: productsRaw.rows.map((r) => ({ ...r, cost_price: costs.products[r.id] ?? null })),
   }), [isDemo, productsRaw, costs]);
+  const productCost = useCallback((id: string): number | null => (isDemo
+    ? productsRaw.rows.find((r) => r.id === id)?.cost_price ?? null
+    : costs.products[id] ?? null), [isDemo, productsRaw.rows, costs]);
   const reportSchedules = useBusinessTable<ReportSchedule>("report_schedules", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
   const reportRuns = useBusinessTable<ReportRun>("report_runs", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
   const notificationPrefs = useBusinessTable<NotificationPrefs>("notification_preferences", { ...scope, enabled: reportTablesOn, seed: [], orderBy: "created_at" });
@@ -1187,7 +1193,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
+    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, productCost, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
