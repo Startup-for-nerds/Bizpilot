@@ -1,3 +1,5 @@
+> **Archived 16 Nov 2026. This file is no longer the speed rule file.** The owner replaced it with the root `Optimization.md` (the owner's own rules). It is kept as reference for BizPilot-specific details the new file does not spell out: the speed budgets, the 535,000-sale benchmark dataset, RLS speed rules, Redis caching design, receipt compression. **Where this file and the root `Optimization.md` disagree, the root file wins** (exceptions are listed in `Agents.md` §10). Older documents and code comments that cite "Performance.md §N" mean a section of this archived file.
+
 # BizPilot — Performance & Optimization Rules
 
 _Version 1.1 · 10 Nov 2026 · Applies to every change, like `Security.md`. Stack: **Supabase-first** (Postgres functions + Edge Functions) · Next.js front end (Vercel, not set up yet) · Upstash Redis (planned, from Edge Functions) · users mostly on phones and mobile data in Davao City._

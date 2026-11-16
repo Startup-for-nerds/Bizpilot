@@ -4,15 +4,14 @@ _For any AI coding assistant (Claude, Claude Code, Cursor, Copilot …) or devel
 
 ## 0. Read first, every session
 1. `Agents.md` (this file)
-2. `standards/Security.md` and `standards/Optimization.md` — the owner's master rules, applied to every plan, check and change (see §10)
-3. `Security.md` — applies to every change, always
-4. `Performance.md` — budgets and optimization rules, applies to every change
-5. `PRD.md` — what we are building and the business rules
-6. `Architecture.md` — stack, data flow, boundaries
-7. `Design_System.md` — tokens, layout, components
-8. `PROJECT_ROADMAP.md` and `PROGRESS_REPORT.md` — current status and what's next
+2. `Security.md` — the owner's security rules and attack tests; applies to every plan, check and change, always (see §10)
+3. `Optimization.md` — the owner's speed rules; applies to anything that reads or writes data or loads a page (see §10)
+4. `PRD.md` — what we are building and the business rules
+5. `Architecture.md` — stack, data flow, boundaries
+6. `Design_System.md` — tokens, layout, components
+7. `PROJECT_ROADMAP.md` and `PROGRESS_REPORT.md` — current status and what's next
 
-If these files conflict, the order of authority is: **Security (`standards/Security.md` and `Security.md`) → owner's latest instruction → PRD.md → Performance (`standards/Optimization.md` and `Performance.md`) → Architecture.md → Design_System.md → this file**. Security always beats speed. Point out the conflict to the owner rather than guessing.
+If these files conflict, the order of authority is: **Security.md → owner's latest instruction → PRD.md → Optimization.md → Architecture.md → Design_System.md → this file**. Security always beats speed. Point out the conflict to the owner rather than guessing.
 
 ## 1. Working with the owner
 - The owner decides scope and priority. Work only on the step that was assigned; don't start the next phase or a "quick extra".
@@ -22,7 +21,7 @@ If these files conflict, the order of authority is: **Security (`standards/Secur
 - Report honestly what is not done and what could break.
 
 ## 2. Non-negotiable rules
-1. **Security.md is always on.** Every change is checked against its 27 sections. If a change can't meet one, stop and explain.
+1. **Security.md is always on.** Every change is checked against the rules it touches (name them by number). If a change can't meet one, stop and explain.
 2. **RLS is never disabled**, weakened, or bypassed in app code. New tables ship with RLS and policies in the same migration.
 3. **No secrets in code, commits, logs or chat.** Service role key only on the server.
 4. **Money, prices, stock and permissions are decided in Postgres functions**, not in React. Sales and payments are written only through `create_sale` / `add_sale_payment` (and similar functions for new features).
@@ -61,10 +60,8 @@ If these files conflict, the order of authority is: **Security (`standards/Secur
 
 ## 7. Definition of done (every step)
 - [ ] Feature matches the PRD spec and the owner's instruction
-- [ ] Security.md sections relevant to the change checked; nothing weakened
-- [ ] `standards/Security.md`: the rules this change touches are named and their checks run; applicable attack tests run on a test copy (§10)
-- [ ] Performance.md §10 checklist passed; budgets in §1 still met
-- [ ] `standards/Optimization.md`: no N+1 queries, searched columns indexed, only needed columns fetched; speed changes measured before and after
+- [ ] `Security.md`: the rules this change touches are named and their checks run; nothing weakened; applicable attack tests run on a test copy (§10)
+- [ ] `Optimization.md`: no N+1 queries, searched columns indexed, only needed columns fetched, page-speed targets (rule 7) still met; speed changes measured before and after
 - [ ] `npm run build` and type-check pass, no lint errors
 - [ ] Migrations tested on scratch Postgres (apply, re-run, RLS per role, totals match independent SQL)
 - [ ] UI tested in demo/preview mode, mobile and desktop, empty/loading/error states
@@ -81,29 +78,31 @@ If these files conflict, the order of authority is: **Security (`standards/Secur
 ## 9. When something goes wrong
 - If a test fails, say so and fix it before marking done.
 - If you discover a security problem in existing code, report it to the owner immediately with severity and a proposed fix, even if it's outside the current step.
-- If a secret might have leaked, follow `Security.md` §25.
+- If a secret might have leaked, follow `Security.md` rule 2 (rotate first); the step-by-step runbook is §25 of `docs/archive/Security_BizPilot_v1.1.md`.
 
-## 10. Owner's master rules: `standards/Security.md` and `standards/Optimization.md`
-Added 16 Nov 2026 by the owner. They are the same rule files the owner uses on every project, copied here unchanged; the master copies live outside this repo. Use them for every plan, check and build, together with the root `Security.md` and `Performance.md`:
-- **When planning a feature:** name the `standards/Security.md` rule numbers it touches (e.g. "rules 4, 7, 15") and the `standards/Optimization.md` rules it must meet.
+## 10. The owner's rule files: `Security.md` and `Optimization.md`
+Since 16 Nov 2026 the root `Security.md` and `Optimization.md` are the owner's own rule files, the same ones the owner uses on every project, copied in unchanged (the master copies live outside this repo). They replaced BizPilot's earlier `Security.md` (v1.1) and `Performance.md` (v1.1), which are kept in `docs/archive/` only as reference for BizPilot-specific details: Supabase and Edge Function checklists, the exact Content-Security-Policy, upload limits, the leaked-key runbook, Redis rules, the speed budgets and the benchmark dataset. Where an archived file disagrees with the owner's files, the owner's files win.
+- **When planning a feature:** name the `Security.md` rule numbers it touches (e.g. "rules 4, 7, 15") and the `Optimization.md` rules it must meet.
 - **Before calling work done:** run the "Check" of every rule that applies and say which were verified and which were not.
-- **Attack tests** (`standards/Security.md`, 15 tests): run the ones that apply on a scratch database or demo/preview copy only, never on the live project.
+- **Attack tests** (`Security.md`, 15 tests): run the ones that apply on a scratch database or demo/preview copy only, never on the live project.
 - **Speed work:** measure before and after, and report both numbers.
-- **The root files stay** because they hold BizPilot's specifics (Supabase, RLS, Edge Functions, CSP, Redis, budgets, the benchmark dataset). Section numbers like "Security.md §12" in older docs refer to the root file.
+- Older documents and code comments that cite "Security.md §N" or "Performance.md §N" mean the archived files.
+- `PRD.md`, `Architecture.md`, `Design_System.md`, this file and the roadmap are still BizPilot's own and still apply.
+- The owner's files mention `Changelog.md` and "`Design_System.md`, items 6, 7 and 19". Those point at the owner's general templates, not at BizPilot's files: BizPilot's `Design_System.md` has no numbered items. The ideas themselves (stale-while-revalidate, pre-rendering, idempotency keys) are explained in `Optimization.md` rules 5, 16 and 17. Where to record results is an open point in the table below.
 
-**Where the two sets disagree (decided 16 Nov 2026 unless marked open):**
+**Exceptions and open points (16 Nov 2026):**
 
-| Topic | `standards/` says | BizPilot does | Which wins |
+| Topic | The owner's files say | BizPilot does | Which wins |
 |---|---|---|---|
 | Numbers (Security rule 34) | Quantities and amounts are whole numbers, at least 1; decimals refused | Quantities can be fractional (0.036 kg, ½ cup) and money has centavos | **BizPilot**, keeping the rest of rule 34: no negatives where not allowed, an upper limit, checked in the database. Up to 3 decimals for quantities, 2 for money |
-| Session cookies (rule 9) | `HttpOnly` | Supabase SSR session cookies are readable by JavaScript by design (root `Security.md` §15) | **Allowed, as rule 9 itself permits:** the CSP (root §14) and escaping (root §7) are mandatory and stay on |
+| Session cookies (rule 9) | `HttpOnly` | Supabase SSR session cookies are readable by JavaScript by design (archived `Security.md` §15) | **Allowed, as rule 9 itself permits:** the Content-Security-Policy and escaping (rules 16 and 19) are mandatory and stay on |
 | Where results are recorded | `Changelog.md` (Speed, Security entries, attack-test table) | `docs/PROGRESS_REPORT.md`, `docs/SECURITY_REPORT_*.md`, `docs/PERFORMANCE_REPORT_*.md`; there is no `Changelog.md` | **Open, owner to decide.** Until then, record in the BizPilot files |
-| Rate limits (rule 12) | Every public endpoint, including search and exports | Database functions called straight from the browser (lists, search) have no rate limit; Edge Functions will (root §12) | **Open gap.** Covered by the rate-limiting stage before the Vercel preview |
-| Caching (Optimization rules 3, 17) | Cache rarely-changing data; stale-while-revalidate | Cache only after measuring (root Performance §6.3); no SWR library | **Both:** measure first (Optimization rule 6 agrees). A new library such as TanStack Query needs owner approval (§5) |
+| Rate limits (rule 12) | Every public endpoint, including search and exports | Database functions called straight from the browser (lists, search) have no rate limit; Edge Functions will | **Open gap.** Covered by the rate-limiting stage before the Vercel preview |
+| Caching (Optimization rules 3, 17) | Cache rarely-changing data; stale-while-revalidate | Cache only after measuring (archived Performance.md §6.3); no SWR library | **Both:** measure first (Optimization rule 6 agrees). A new library such as TanStack Query needs owner approval (§5) |
 
-**Rules in `standards/` that BizPilot does not meet yet** (not conflicts; to plan in, not to fix unasked):
+**Rules in `Security.md` and `Optimization.md` that BizPilot does not meet yet** (not conflicts; to plan in, not to fix unasked):
 - Rule 13 bot protection (CAPTCHA and honeypot on sign-up, sign-in, reset).
 - Rule 35 idempotency keys: a double-tapped save is only stopped by the disabled button, not on the server.
 - Rule 18 / Optimization rule 8: some lists still load whole tables (`useBusinessTable`, up to 5,000 rows) and some functions return whole rows. Paging step 2 fixes the lists.
 - Rule 5 field-level encryption: confidential evaluations and employee private details are protected by access rules only.
-- Rule 2 / root §24: no `gitleaks` scan of the full history yet.
+- Rule 2: no `gitleaks` scan of the full history yet.
