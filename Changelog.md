@@ -1,0 +1,156 @@
+# Changelog.md — Everything That Changed, and Why
+
+**Read this when:** starting a session (the latest entries), before changing something that was changed before, and whenever the owner asks what was done or wants to revisit a decision or a mistake.
+
+**Write to this after every piece of work,** in the same turn as the work itself. A change that is not logged here is not finished. This is where `Security.md` and `Optimization.md` results go (Security, Speed and attack-test entries).
+
+**Started 16 Nov 2026.** Work before that date is recorded in `docs/PROGRESS_REPORT.md`, `PROJECT_ROADMAP.md` and the git history; it is not copied here. `docs/PROGRESS_REPORT.md` stays the short status summary for the owner; this file is the detailed log.
+
+---
+
+## Rules for writing entries
+
+1. **Newest at the top** of the Entries section.
+2. **One entry per piece of work,** not one per file.
+3. **Plain words.** The owner should be able to read an entry and know what changed without reading code.
+4. **Always say why.** The reason is what makes it possible to revisit a decision later.
+5. **Always say how to undo it:** the commit, or the steps.
+6. **Never edit or delete an old entry.** If something is reversed or corrected, write a new entry that points back to the old one.
+7. **Log failures too.** Things that were tried and did not work belong here, so they are not tried again.
+8. **Never write a secret, key or password here.**
+9. **Be honest about checks.** "Verified" means it was actually run or looked at. Otherwise write what was not checked.
+
+**Entry types**
+
+| Type | Use for |
+| --- | --- |
+| Added | A new feature or capability |
+| Changed | Existing behaviour now works differently |
+| Fixed | A bug repaired |
+| Removed | Something taken out |
+| Security | Anything from `Security.md`, including attack-test results |
+| Speed | Anything from `Optimization.md` |
+| Design | Anything from `Design_System.md` |
+| Decision | A choice made, with the alternatives that were turned down |
+| Scope | A change to `PRD.md` or `PROJECT_ROADMAP.md` |
+| Mistake | Something that went wrong, and what was learned |
+
+**Entry template**
+
+```markdown
+### YYYY-MM-DD — [Type] Short title
+
+- **What changed:** plain words.
+- **Why:** the reason, or the request that led to it.
+- **Feature / task:** roadmap stage or step
+- **Files:** the main files touched.
+- **Verified:** what was run or looked at, and the result. What was not checked.
+- **How to undo:** commit `abc1234`, or the steps.
+- **Follow-up:** anything left to do, or "none".
+```
+
+When the file grows long, move entries older than the last release into `Changelog-archive.md` and leave a line here saying so. Keep the Decisions and Mistakes tables in this file.
+
+---
+
+## Decisions
+
+A short index of every choice worth remembering. The full reasoning is in the matching entry below or in the document named.
+
+| # | Date | Decision | Why | Still stands? |
+| --- | --- | --- | --- | --- |
+| D-01 | 2026-11-13 | Analytics is the product; launch focus is retail and restaurants/cafes | Owner decision; see `PROJECT_ROADMAP.md` | Yes |
+| D-02 | 2026-11-16 | Paging base is `kirky-dog`'s migration 030; `abib`'s migration 024 (list search) is not merged | 024's product search reads cost prices that migration 027 hides; 030 is already on the live project | Yes |
+| D-03 | 2026-11-16 | `abib`'s new look (design system v2) goes into `working` | Approved by the owner | Yes |
+| D-04 | 2026-11-16 | Forecasts show "not enough data yet" under 4 weeks of history (or under 3 of the weekday); stock run-out needs 14 days of sales | Owner accepted the suggested rule; `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8 | Yes |
+| D-05 | 2026-11-16 | Forecasts live on the Overview and in a new Insights tab; a time-of-sale field may be added | Owner's answers; §8 of the notes | Yes |
+| D-06 | 2026-11-16 | File import is CSV only at first; stock deduction chosen per import (off for history, on for regular POS imports) | Owner's answers; §8 of the notes | Yes |
+| D-07 | 2026-11-16 | POS connection: fetch and show first, saving to BizPilot is optional; one documented format so any POS can connect | Owner's answer; `docs/POS_CONNECTION_SPEC.md` | Yes |
+| D-08 | 2026-11-16 | Overview show/hide switches apply to the whole business; a new business sees a blank Overview whose sections appear once data exists | Owner's answers; §8 of the notes | Yes |
+| D-09 | 2026-11-16 | The owner's `Security.md` and `Optimization.md` replace BizPilot's old `Security.md` and `Performance.md` (archived in `docs/archive/`) | Owner wants one rule set across projects; exceptions in `Agents.md` §10 | Yes |
+| D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
+| D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
+
+## Mistakes and lessons
+
+Things that went wrong, so they are not repeated. Add a line here whenever a Mistake entry is written.
+
+| Date | What went wrong | Cause | What to do differently | Fixed in |
+| --- | --- | --- | --- | --- |
+| 2026-11-16 | Planned and merged without first reading `PRD.md`, `Design_System.md` and `Performance.md`, although `Agents.md` says to read them every session | The assistant read only the roadmap and progress files | Read every rule file listed in `Agents.md` §0 before planning or building | Rule files now point at the owner's files; memory note added |
+| 2026-11-16 | `npx tsc` downloaded an unrelated, deprecated npm package called `tsc` before dependencies were installed | `node_modules` was missing, so `npx` fetched a package of that name | Run `npm ci` first and call `node_modules/.bin/tsc`; never `npx` a tool the project should already have | Nothing was added to the project; only npm's cache |
+| 2026-11-16 | `abib` and `kirky-dog` both created a migration numbered 024 for different changes | Two branches built in parallel without agreeing the next number | Agree the next migration number on `working` before starting a database change | `abib`'s 024 was not merged (D-02) |
+
+## Attack-test results
+
+The latest result of each test in `Security.md`. Update the row each time a test is re-run. Run them on a scratch database or demo/preview copy only, never on the live project.
+
+| # | Test | Result (passed / failed and fixed / does not apply) | Date | Notes |
+| --- | --- | --- | --- | --- |
+| 1 | Script in username | Not run yet | — | |
+| 2 | Change the URL id | Not run yet | — | Cross-business access was tested per migration on scratch databases before 16 Nov (see `docs/PROGRESS_REPORT.md`) but not as this test |
+| 3 | Typed /admin | Not run yet | — | |
+| 4 | API key in browser | Not run yet | — | |
+| 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
+| 6 | Admin at sign-up | Not run yet | — | |
+| 7 | Edited the price | Not run yet | — | `create_sale` sets prices in the database |
+| 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
+| 9 | Redeem ×100 | Not run yet | — | Applies to invite links and client PIN links |
+| 10 | Ordered −1 items | Not run yet | — | Decimals are allowed by decision D-10 |
+| 11 | Guessed login code | Not run yet | — | Applies to sign-in and the 6-digit PIN on client links |
+| 12 | Not-a-photo upload | Not run yet | — | Receipts and evaluation files |
+| 13 | .env in git | Not run yet | — | No `gitleaks` scan of the full history yet |
+| 14 | AI endpoint ×10k | Does not apply | 2026-11-16 | No AI feature yet |
+| 15 | Queried the DB | Not run yet | — | |
+
+---
+
+## Releases
+
+| Version | Date | What a user would notice |
+| --- | --- | --- |
+| — | — | Not released to real users yet |
+
+---
+
+## Entries
+
+### 2026-11-16 — [Scope] Changelog.md started
+
+- **What changed:** Added this file, with the decisions and lessons from 16 Nov and the attack-test table. `Agents.md` and `CLAUDE.md` now say to read it at the start of a session and write to it after every piece of work.
+- **Why:** The owner chose to record results here, as the owner's `Security.md` and `Optimization.md` expect.
+- **Feature / task:** Rule files
+- **Files:** `Changelog.md`, `Agents.md`, `CLAUDE.md`
+- **Verified:** Read through the file. No code changed.
+- **How to undo:** revert the commit that added this file.
+- **Follow-up:** Run the attack tests that apply before the Vercel preview.
+
+### 2026-11-16 — [Decision] The owner's Security.md and Optimization.md became the rule files
+
+- **What changed:** The owner's own `Security.md` and `Optimization.md` are now the root rule files. BizPilot's old `Security.md` and `Performance.md` moved to `docs/archive/` as reference for BizPilot-specific details, each with a note that the owner's files win. `CLAUDE.md`, `Agents.md`, `PRD.md`, `Architecture.md` and `Design_System.md` point at the new files and rule numbers. `Agents.md` §10 lists the exceptions.
+- **Why:** The owner wants one rule set across projects, used by every developer and AI assistant.
+- **Feature / task:** Rule files (decisions D-09, D-10)
+- **Files:** `Security.md`, `Optimization.md`, `docs/archive/*`, `CLAUDE.md`, `Agents.md`, `PRD.md`, `Architecture.md`, `Design_System.md`
+- **Verified:** Every rule file was searched for leftover links to the old section numbers. No code changed.
+- **How to undo:** revert merge `6f1e396` on `working`.
+- **Follow-up:** Plan in the rules BizPilot does not meet yet (listed in `Agents.md` §10).
+
+### 2026-11-16 — [Changed] `kirky-dog` and `abib`'s new look merged into `working`
+
+- **What changed:** `kirky-dog` (migrations 024–030: per-person permissions, hidden cost prices, role change, recurring appointments, paging step 1) merged into `working`. `abib`'s new look went on top, keeping `kirky-dog`'s permission and cost rules on every screen. Sales, Expenses and Customers page through the live `list_*` functions (migration 030); the other lists page through rows already loaded until a later migration.
+- **Why:** Step 0 of the plan: one branch with everything, before new work starts.
+- **Feature / task:** Stage 1, Step 0 (decisions D-02, D-03)
+- **Files:** 41 files, mainly `components/modules/*`, `lib/search-api.ts`, `lib/useServerList.ts`, `components/ui.tsx`
+- **Verified:** type-check, production build, `npm test` (8 passed), every screen and report tab in demo mode with no console errors, paging with 1,200 sample sales, 360 px width with no sideways scrolling. Migration 030 confirmed on the live project. **Not verified:** signed in on the live project (checklist sections 26 and 27); lint is not set up in the project.
+- **How to undo:** reset `working` to `8ffba8b` (needs a force-push; ask the owner first).
+- **Follow-up:** Owner's live test; paging step 2 and migration 031.
+
+### 2026-11-16 — [Decision] Owner's answers on analytics, import and the POS connection
+
+- **What changed:** Recorded the owner's answers in `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8 and wrote `docs/POS_CONNECTION_SPEC.md`, a build brief for the POS connection.
+- **Why:** Planning after the professors' feedback; the second professor's voice message was transcribed on this PC.
+- **Feature / task:** Stages 2, 3, 5 and 6 (decisions D-04 to D-08)
+- **Files:** `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md`, `docs/POS_CONNECTION_SPEC.md`
+- **Verified:** The transcript is a rough machine transcription of Bisaya and English; the owner confirmed the key point (saving is optional).
+- **How to undo:** revert commit `183dc30`.
+- **Follow-up:** none

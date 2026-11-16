@@ -6,6 +6,7 @@ _For any AI coding assistant (Claude, Claude Code, Cursor, Copilot …) or devel
 1. `Agents.md` (this file)
 2. `Security.md` — the owner's security rules and attack tests; applies to every plan, check and change, always (see §10)
 3. `Optimization.md` — the owner's speed rules; applies to anything that reads or writes data or loads a page (see §10)
+   - `Changelog.md` — read the Decisions and Mistakes tables and the newest entries before starting
 4. `PRD.md` — what we are building and the business rules
 5. `Architecture.md` — stack, data flow, boundaries
 6. `Design_System.md` — tokens, layout, components
@@ -66,6 +67,7 @@ If these files conflict, the order of authority is: **Security.md → owner's la
 - [ ] Migrations tested on scratch Postgres (apply, re-run, RLS per role, totals match independent SQL)
 - [ ] UI tested in demo/preview mode, mobile and desktop, empty/loading/error states
 - [ ] `PROJECT_ROADMAP.md` updated (✅ / 🟡 / ⬜, with what was verified and what wasn't)
+- [ ] `Changelog.md` entry added (what changed, why, what was verified, how to undo); attack-test table updated if tests were run
 - [ ] `PROGRESS_REPORT.md` updated (summary, migrations list, known limitations, next steps)
 - [ ] `docs/TEST_CHECKLIST.md` has steps for the owner to test the new feature on live Supabase
 - [ ] Delivered with a list of changed files and any migrations to run, in order
@@ -96,7 +98,7 @@ Since 16 Nov 2026 the root `Security.md` and `Optimization.md` are the owner's o
 |---|---|---|---|
 | Numbers (Security rule 34) | Quantities and amounts are whole numbers, at least 1; decimals refused | Quantities can be fractional (0.036 kg, ½ cup) and money has centavos | **BizPilot**, keeping the rest of rule 34: no negatives where not allowed, an upper limit, checked in the database. Up to 3 decimals for quantities, 2 for money |
 | Session cookies (rule 9) | `HttpOnly` | Supabase SSR session cookies are readable by JavaScript by design (archived `Security.md` §15) | **Allowed, as rule 9 itself permits:** the Content-Security-Policy and escaping (rules 16 and 19) are mandatory and stay on |
-| Where results are recorded | `Changelog.md` (Speed, Security entries, attack-test table) | `docs/PROGRESS_REPORT.md`, `docs/SECURITY_REPORT_*.md`, `docs/PERFORMANCE_REPORT_*.md`; there is no `Changelog.md` | **Open, owner to decide.** Until then, record in the BizPilot files |
+| Where results are recorded | `Changelog.md` (Speed, Security entries, attack-test table) | `docs/PROGRESS_REPORT.md` and dated report files | **`Changelog.md`** (owner, 16 Nov 2026). `docs/PROGRESS_REPORT.md` stays the short status summary |
 | Rate limits (rule 12) | Every public endpoint, including search and exports | Database functions called straight from the browser (lists, search) have no rate limit; Edge Functions will | **Open gap.** Covered by the rate-limiting stage before the Vercel preview |
 | Caching (Optimization rules 3, 17) | Cache rarely-changing data; stale-while-revalidate | Cache only after measuring (archived Performance.md §6.3); no SWR library | **Both:** measure first (Optimization rule 6 agrees). A new library such as TanStack Query needs owner approval (§5) |
 

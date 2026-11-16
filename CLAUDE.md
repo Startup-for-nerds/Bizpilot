@@ -3,6 +3,7 @@
 Read `Agents.md` first, then follow `Security.md` and `Optimization.md` on every plan, check and change. These two are the owner's own rule files (16 Nov 2026) and apply to everyone working on BizPilot, people and AI alike. They replaced the old `Security.md` and `Performance.md`, which are kept in `docs/archive/` only as reference for BizPilot-specific details; `Agents.md` §10 lists the few exceptions.
 Product scope: `PRD.md` · Design: `Design_System.md` · Architecture: `Architecture.md` (Supabase-first: money logic in database functions, secrets in Edge Functions, Next.js is the front end only).
 Status: `PROJECT_ROADMAP.md` and `docs/PROGRESS_REPORT.md`. Owner test steps: `docs/TEST_CHECKLIST.md`.
+Log: `Changelog.md`. Read its Decisions and Mistakes tables and newest entries at the start of a session; add an entry after every piece of work.
 
 ## Workflow (set by the owner)
 - Plan first. Don't start coding until the owner says "Go".
