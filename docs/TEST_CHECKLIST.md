@@ -351,4 +351,4 @@ Run `supabase/migrations/031_list_paging_step2.sql` in the Supabase SQL Editor f
 - [ ] **Products:** cost and profit per unit still show for you (owner). Open a product and save it without changes: its cost price is unchanged.
 - [ ] With a **staff** login that has no extra switches: Products and Employees work; Purchases, Suppliers and Projects stay hidden or empty; no cost prices anywhere.
 - [ ] **Purchases:** "You owe suppliers" shows the same amount as before.
-- [ ] **Projects:** billed, collected and profit per project look the same as before.
+- [ ] **Projects:** billed, collected and profit per project look the same as before. Opening a project from the list shows its page.

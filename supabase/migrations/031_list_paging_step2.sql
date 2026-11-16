@@ -11,12 +11,16 @@
 --     migration 024 still applies (Suppliers and Purchases need "Purchases and suppliers", Projects need "Projects").
 --   * Products never return or search cost prices (migration 027 hides them); the app adds costs for people allowed to see them.
 --   * Rows carry only the columns the screens use (Security.md rule 18).
---   * Text search uses trigram indexes (pg_trgm) so "contains" searches stay fast on large tables (Optimization.md rule 2).
+--   * A trigram index (pg_trgm) keeps the customer-name lookups fast; other searches scan the business's own rows.
 --
 -- Each function returns { rows, next_cursor (null on the last page), totals (first page only) }, like list_sales in 030.
 -- Search text: at most 100 characters. Page size: 1 to 100 (default 50).
 --
 -- Rules touched: Security.md 4, 7, 14, 15, 18, 28 · Optimization.md 1, 2, 8, 10.
+--
+-- IMPORTANT: this migration also replaces the read rule on appointments, appointment_staff and staff_members with a faster
+-- form of the same rule (section 1b). If an older migration that creates those policies (016, 021) is ever re-run, run
+-- 031 again afterwards, or the slow per-row rule comes back.
 
 ------------------------------------------------------------------
 -- 1. Text search extension and indexes
@@ -31,14 +35,17 @@ create index if not exists purchases_page_idx on public.purchases (business_id, 
 create index if not exists projects_page_idx on public.projects (business_id, created_at desc, id desc);
 create index if not exists appointments_page_idx on public.appointments (business_id, starts_at, id);
 
--- "Contains" search on the large tables (small ones such as suppliers and employees don't need it).
-create index if not exists products_name_trgm_idx on public.products using gin (name extensions.gin_trgm_ops);
+-- "Contains" search on customer names, which the Projects and Appointments searches look up on their own.
+-- Other searches combine several columns with OR, so a trigram index on one of them would never be used
+-- (checked with EXPLAIN ANALYZE); they scan the business's rows instead. Optimization.md rule 2: no unused indexes.
 create index if not exists customers_name_trgm_idx on public.customers using gin (name extensions.gin_trgm_ops);
-create index if not exists purchases_description_trgm_idx on public.purchases using gin (description extensions.gin_trgm_ops);
-create index if not exists appointments_service_trgm_idx on public.appointments using gin (service_name extensions.gin_trgm_ops);
-create index if not exists projects_name_trgm_idx on public.projects using gin (name extensions.gin_trgm_ops);
+-- Earlier drafts of this migration created these; drop them if present.
+drop index if exists public.products_name_trgm_idx;
+drop index if exists public.purchases_description_trgm_idx;
+drop index if exists public.appointments_service_trgm_idx;
+drop index if exists public.projects_name_trgm_idx;
 
--- Faster read rule for the three tables these lists read that still checked membership once PER ROW
+-- 1b. Faster read rule for the three tables these lists read that still checked membership once PER ROW
 -- (is_business_member(business_id)). Same meaning (you must belong to the business), written the way migration 005
 -- fixed sales, products and customers: the membership list is worked out once per query. Measured on 30,000 appointments:
 -- counting the upcoming ones took 338 ms with the old rule. Other tables with the old form (stock_movements, recipe_lines,
@@ -92,8 +99,9 @@ begin
   end if;
   if nullif(trim(coalesce(p_q, '')), '') is not null then v_pat := public.like_pattern(p_q); v_amt := public.search_amount_term(p_q); end if;
 
-  -- One statement: f = every match (id and sort key only), pick = this page. Totals only for the first page.
-  with f as (
+  -- One statement: f = every match (id and sort key only), pick = this page, count only on the first page. NOT MATERIALIZED
+  -- lets Postgres fold f into each use, so the page walks products_page_idx and stops after one page.
+  with f as not materialized (
   select p.id, p.name from public.products p
    where p.business_id = p_business_id
      and (p_type is null or p.item_type = p_type)
@@ -187,7 +195,7 @@ begin
     v_sup := array(select s.id from public.suppliers s where s.business_id = p_business_id and s.name ilike v_pat);
   end if;
 
-  with f as (
+  with f as not materialized (
   select p.id, p.purchase_date, p.amount from public.purchases p
    where p.business_id = p_business_id
      and (p_status is null or p.payment_status = p_status)
@@ -339,7 +347,7 @@ declare
   v_filter text := coalesce(p_filter, 'upcoming');
   v_desc boolean := coalesce(p_filter, 'upcoming') in ('done', 'cancelled');
   v_day timestamptz := date_trunc('day', now() at time zone 'Asia/Manila') at time zone 'Asia/Manila';
-  v_pat text; v_cust uuid[]; v_staff uuid[];
+  v_pat text; v_cust uuid[]; v_staff uuid[]; v_ids uuid[];
   c_ts timestamptz := (p_cursor ->> 't')::timestamptz; c_id uuid := (p_cursor ->> 'id')::uuid;
   v_rows jsonb; v_next jsonb; v_totals jsonb;
 begin
@@ -350,33 +358,54 @@ begin
     v_staff := array(select m.id from public.staff_members m where m.business_id = p_business_id and m.name ilike v_pat);
   end if;
 
-  with f as (
-  select a.id, a.starts_at from public.appointments a
-   where a.business_id = p_business_id
-     and (v_filter = 'all'
-          or (v_filter = 'upcoming' and a.status in ('booked', 'in_progress'))
-          or (v_filter = 'today' and a.status <> 'cancelled' and a.starts_at >= v_day and a.starts_at < v_day + interval '1 day')
-          or (v_filter in ('done', 'cancelled') and a.status = v_filter))
-     and (v_pat is null or a.service_name ilike v_pat or a.customer_id = any (v_cust) or a.staff_id = any (v_staff)
-          or exists (select 1 from public.appointment_staff l
-                      where l.appointment_id = a.id and l.business_id = a.business_id and l.staff_id = any (v_staff)))),
-  page as (select f.id, f.starts_at from f
-            where p_cursor is null
-               or (v_desc and (f.starts_at, f.id) < (c_ts, c_id))
-               or (not v_desc and (f.starts_at, f.id) > (c_ts, c_id))
-            order by case when v_desc then f.starts_at end desc, case when v_desc then f.id end desc,
-                     case when not v_desc then f.starts_at end, case when not v_desc then f.id end
-            limit v_limit + 1),
-  pick as (select page.id, row_number() over (order by case when v_desc then page.starts_at end desc, case when v_desc then page.id end desc,
-                                                       case when not v_desc then page.starts_at end, case when not v_desc then page.id end) as ord
-             from page)
+  -- The page: ids in display order. Done and cancelled are newest first, the rest soonest first; each direction has its own
+  -- query so it can walk appointments_page_idx and stop after one page.
+  if v_desc then
+    select array_agg(x.id order by x.starts_at desc, x.id desc) into v_ids from (
+      select a.id, a.starts_at from public.appointments a
+     where a.business_id = p_business_id
+       and (v_filter = 'all'
+            or (v_filter = 'upcoming' and a.status in ('booked', 'in_progress'))
+            or (v_filter = 'today' and a.status <> 'cancelled' and a.starts_at >= v_day and a.starts_at < v_day + interval '1 day')
+            or (v_filter in ('done', 'cancelled') and a.status = v_filter))
+       and (v_pat is null or a.service_name ilike v_pat or a.customer_id = any (v_cust) or a.staff_id = any (v_staff)
+            or exists (select 1 from public.appointment_staff l
+                        where l.appointment_id = a.id and l.business_id = a.business_id and l.staff_id = any (v_staff)))
+         and (p_cursor is null or (a.starts_at, a.id) < (c_ts, c_id))
+       order by a.starts_at desc, a.id desc limit v_limit + 1) x;
+  else
+    select array_agg(x.id order by x.starts_at, x.id) into v_ids from (
+      select a.id, a.starts_at from public.appointments a
+     where a.business_id = p_business_id
+       and (v_filter = 'all'
+            or (v_filter = 'upcoming' and a.status in ('booked', 'in_progress'))
+            or (v_filter = 'today' and a.status <> 'cancelled' and a.starts_at >= v_day and a.starts_at < v_day + interval '1 day')
+            or (v_filter in ('done', 'cancelled') and a.status = v_filter))
+       and (v_pat is null or a.service_name ilike v_pat or a.customer_id = any (v_cust) or a.staff_id = any (v_staff)
+            or exists (select 1 from public.appointment_staff l
+                        where l.appointment_id = a.id and l.business_id = a.business_id and l.staff_id = any (v_staff)))
+         and (p_cursor is null or (a.starts_at, a.id) > (c_ts, c_id))
+       order by a.starts_at, a.id limit v_limit + 1) x;
+  end if;
+  if p_cursor is null then
+    select jsonb_build_object('count', count(*)) into v_totals from public.appointments a
+     where a.business_id = p_business_id
+       and (v_filter = 'all'
+            or (v_filter = 'upcoming' and a.status in ('booked', 'in_progress'))
+            or (v_filter = 'today' and a.status <> 'cancelled' and a.starts_at >= v_day and a.starts_at < v_day + interval '1 day')
+            or (v_filter in ('done', 'cancelled') and a.status = v_filter))
+       and (v_pat is null or a.service_name ilike v_pat or a.customer_id = any (v_cust) or a.staff_id = any (v_staff)
+            or exists (select 1 from public.appointment_staff l
+                        where l.appointment_id = a.id and l.business_id = a.business_id and l.staff_id = any (v_staff)));
+  end if;
+
   select (select coalesce(jsonb_agg(jsonb_build_object(
            'id', a.id, 'business_id', a.business_id, 'customer_id', a.customer_id, 'customer_name', c.name, 'staff_id', a.staff_id,
            'staff_label', coalesce(sl.label, 'Unassigned'), 'product_id', a.product_id, 'service_name', a.service_name, 'price', a.price,
            'starts_at', a.starts_at, 'duration_minutes', a.duration_minutes, 'status', a.status, 'notes', a.notes, 'sale_id', a.sale_id,
            'series_id', a.series_id, 'created_by', a.created_by, 'created_at', a.created_at, 'updated_at', a.updated_at)
            order by pick.ord), '[]'::jsonb)
-            from pick
+            from unnest(coalesce(v_ids, '{}'::uuid[])) with ordinality pick(id, ord)
             join public.appointments a on a.id = pick.id
             left join public.customers c on c.id = a.customer_id and c.business_id = a.business_id
             left join lateral (
@@ -389,9 +418,8 @@ begin
                               select l2.staff_id, false from public.appointment_staff l2
                                where l2.appointment_id = a.id and l2.business_id = a.business_id and l2.staff_id is distinct from a.staff_id) ids
                         left join public.appointment_staff l on l.appointment_id = a.id and l.staff_id = ids.staff_id) x
-                left join public.staff_members m on m.id = x.staff_id and m.business_id = a.business_id) sl on true),
-         case when p_cursor is null then (select jsonb_build_object('count', count(*)) from f) end
-    into v_rows, v_totals;
+                left join public.staff_members m on m.id = x.staff_id and m.business_id = a.business_id) sl on true)
+    into v_rows;
 
   if p_cursor is null then
     select v_totals || jsonb_build_object('upcoming', count(*)) into v_totals

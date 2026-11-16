@@ -18,21 +18,22 @@ const profitTone = (n: number) => (n < 0 ? "text-rose-600" : "text-ink");
 
 export default function Projects() {
   const [tab, setTab] = useState<"projects" | "clients">("projects");
-  const [viewing, setViewing] = useState<string | null>(null);
-  if (viewing) return <ProjectPage id={viewing} onBack={() => setViewing(null)} />;
+  // The clicked row travels with the id: a project paged in from the database may be older than the copy kept in memory.
+  const [viewing, setViewing] = useState<{ id: string; fallback?: Project } | null>(null);
+  if (viewing) return <ProjectPage id={viewing.id} fallback={viewing.fallback} onBack={() => setViewing(null)} />;
   return (
     <div className="space-y-6">
       <div role="tablist" aria-label="Projects views" className="seg max-w-full overflow-x-auto">
         {([["projects", "Projects"], ["clients", "Profit by client"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
-      {tab === "projects" ? <ProjectList onOpen={setViewing} /> : <ClientProfit />}
+      {tab === "projects" ? <ProjectList onOpen={(id, fallback) => setViewing({ id, fallback })} /> : <ClientProfit />}
     </div>
   );
 }
 
 type ProjectRow = Project & { customer_name?: string | null; billed?: number; collected?: number; expenses?: number; sales_count?: number };
 
-function ProjectList({ onOpen }: { onOpen: (id: string) => void }) {
+function ProjectList({ onOpen }: { onOpen: (id: string, fallback?: Project) => void }) {
   const { projects, sales, expenses, customers, notify, business, isDemo } = useWorkspace();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("open");
@@ -70,7 +71,7 @@ function ProjectList({ onOpen }: { onOpen: (id: string) => void }) {
           {list.rows.map((row) => {
             const p = row, s = remote ? statsFromTotals(p, { billed: row.billed ?? 0, collected: row.collected ?? 0, expenses: row.expenses ?? 0, salesCount: row.sales_count ?? 0 }) : projectStats(p, sales.rows, expenses.rows);
             return (
-              <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
+              <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id, p)}>
                 <span className="row-title">{p.name}</span>
                 <span className="row-amount">{money(s.profit)}<span className="font-normal text-slate-500"> profit</span></span>
                 <span className="row-detail">{[PROJECT_STATUS[p.status], row.customer_name ?? client(p.customer_id), `billed ${money(s.billed)}${s.budgetUsed != null ? ` (${s.budgetUsed}% of budget)` : ""}`, p.due_date ? `due ${dateLabel(p.due_date)}` : null].filter(Boolean).join(", ")}</span>
@@ -109,9 +110,9 @@ function ClientProfit() {
 }
 
 /* ---------------------------------------------------------------- One project */
-function ProjectPage({ id, onBack }: { id: string; onBack: () => void }) {
+function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project; onBack: () => void }) {
   const { projects, sales, expenses, customers, projectsApi, canDelete, notify } = useWorkspace();
-  const p = projects.rows.find((x) => x.id === id);
+  const p = projects.rows.find((x) => x.id === id) ?? fallback;
   const [editing, setEditing] = useState(false);
   const [billing, setBilling] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
