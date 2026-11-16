@@ -7,6 +7,8 @@ import { explain } from "./errors";
 
 export type TableState<T> = {
   rows: T[];
+  /** Goes up every time the rows change (load, create, update, delete), so server-side lists know to refresh. */
+  version: number;
   loading: boolean;
   error: string | null;
   reload: () => Promise<void>;
@@ -42,6 +44,8 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
   const [rows, setRows] = useState<T[]>(demo ? opts.seed : []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [version, setVersion] = useState(0);
+  const bump = () => setVersion((v) => v + 1);
 
   const reload = useCallback(async () => {
     if (demo) return;
@@ -65,6 +69,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       setRows([]);
     } else setRows((data ?? []) as unknown as T[]);
     setLoading(false);
+    bump();
   }, [demo, businessId, table, orderBy, ascending, columns, enabled]);
 
   useEffect(() => {
@@ -85,7 +90,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
   const create: TableState<T>["create"] = async (values) => {
     if (demo) {
       const row = { id: uid(), created_at: new Date().toISOString(), ...values } as unknown as T;
-      setRows((r) => [row, ...r]);
+      setRows((r) => [row, ...r]); bump();
       return { error: null, row };
     }
     if (!supabase || !businessId || !userId) return { error: "No active business workspace." };
@@ -101,7 +106,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
 
   const update: TableState<T>["update"] = async (id, values) => {
     if (demo) {
-      setRows((r) => r.map((x) => (x.id === id ? ({ ...x, ...values } as T) : x)));
+      setRows((r) => r.map((x) => (x.id === id ? ({ ...x, ...values } as T) : x))); bump();
       return { error: null };
     }
     if (!supabase || !businessId) return { error: "No active business workspace." };
@@ -119,7 +124,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
 
   const remove: TableState<T>["remove"] = async (id) => {
     if (demo) {
-      setRows((r) => r.filter((x) => x.id !== id));
+      setRows((r) => r.filter((x) => x.id !== id)); bump();
       return { error: null };
     }
     if (!supabase || !businessId) return { error: "No active business workspace." };
@@ -135,5 +140,5 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     return { error: null };
   };
 
-  return { rows, loading, error, reload, create, update, remove };
+  return { rows, version, loading, error, reload, create, update, remove };
 }

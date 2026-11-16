@@ -45,9 +45,9 @@ export default function Reports({ initial, goTo }: { initial?: NavFilter; goTo?:
   }
 
   const tabs = (
-    <div className="mb-6 flex max-w-full flex-wrap gap-1 rounded-xl bg-slate-100 p-1 text-sm font-bold sm:inline-flex print:hidden" role="tablist">
+    <div className="seg mb-6 max-w-full overflow-x-auto print:hidden" role="tablist" aria-label="Reports">
       {([...(costs ? [["profit", "Profit & loss"]] as const : []), ["sales", "Sales"], ["expenses", "Expenses"], ["cashflow", "Cash flow"], ["receivables", "Who owes you"], ...(costs ? [["automated", "Automated reports"]] as const : []), ["export", "Export data"]] as const).map(([k, label]) => (
-        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-800"}`}>{label}</button>
+        <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>
       ))}
     </div>
   );

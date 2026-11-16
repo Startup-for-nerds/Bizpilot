@@ -1,23 +1,27 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Banknote, Download, FileDown, Printer } from "lucide-react";
+import { ArrowDownLeft, ArrowUpRight, Banknote, Download, FileDown, Info, Printer } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Legend, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import type { CashFlowData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
 };
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
-const tone = (n: number) => (n < 0 ? "text-rose-600" : "text-emerald-700");
+const tone = (n: number) => (n < 0 ? "text-rose-600" : "");
 
 export default function CashFlowView() {
+  const chart = useThemeColors();
+  const tip = tooltipStyle(chart);
+  const tick = { fill: chart.tick, fontSize: 13 };
   const { cashFlow, business, sales, expenses } = useWorkspace();
   const period = usePeriod("month");
   const { range, valid } = period;
@@ -78,32 +82,35 @@ export default function CashFlowView() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between print:hidden">
         <div className="flex flex-wrap items-end gap-3"><PeriodPicker p={period} /></div>
-        <div className="flex gap-2">
-          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={15} /> Print</button>
-          <button className="btn btn-light" onClick={exportPDF} disabled={!data}><FileDown size={15} /> Download PDF</button>
-          <button className="btn btn-light" onClick={exportCSV} disabled={!data}><Download size={15} /> Export CSV</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={16} /> Print</button>
+          <button className="btn btn-light" onClick={exportPDF} disabled={!data}><FileDown size={16} /> Download PDF</button>
+          <button className="btn btn-light" onClick={exportCSV} disabled={!data}><Download size={16} /> Export CSV</button>
         </div>
       </div>
 
       {!valid ? <div className="card"><EmptyState icon={Banknote} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !data ? <div className="card"><LoadingState /></div> :
+        loading && !data ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>
-          <p className="text-xs text-slate-500">{dateLabel(range.from)} – {dateLabel(range.to)}. Money in is counted on the day a payment was received; money out on the expense date.</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Money in</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(s.cash_in)}</div><div className="mt-1 text-xs text-slate-400">{s.payments_count} payment{s.payments_count === 1 ? "" : "s"} received</div></div>
-            <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Money out</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{money(s.cash_out)}</div><div className="mt-1 text-xs text-slate-400">{s.expenses_count} expense{s.expenses_count === 1 ? "" : "s"}{!!s.supplier_payments && ` + ${money(s.supplier_payments)} paid to suppliers`}</div></div>
-            <div className="card p-5"><div className="text-sm font-semibold text-slate-500">Net cash flow</div><div className={`mt-3 text-2xl font-extrabold tracking-tight ${tone(s.net_cash_flow)}`}>{money(s.net_cash_flow)}</div><div className="mt-1 text-xs text-slate-400">Money in minus money out</div></div>
-          </div>
+          <section>
+            <div className="text-base text-slate-500">Net cash flow, {dateLabel(range.from)} to {dateLabel(range.to)}</div>
+            <div className={`mt-1 text-4xl font-bold tabular ${tone(s.net_cash_flow)}`}>{money(s.net_cash_flow)}</div>
+            <p className="mt-2 text-sm text-slate-500">Money in is counted on the day a payment was received; money out on the expense date.</p>
+            <StatList className="mt-5" items={[
+              { label: "Money in", value: money(s.cash_in), note: `${s.payments_count} payment${s.payments_count === 1 ? "" : "s"} received`, state: <State tone="pos" icon={ArrowDownLeft}>In</State> },
+              { label: "Money out", value: money(s.cash_out), note: `${s.expenses_count} expense${s.expenses_count === 1 ? "" : "s"}${s.supplier_payments ? `, plus ${money(s.supplier_payments)} paid to suppliers` : ""}`, state: <State tone="neg" icon={ArrowUpRight}>Out</State> },
+            ]} />
+          </section>
           {!!data.purchases_on_credit && data.purchases_on_credit > 0 && (
-            <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
-              {money(data.purchases_on_credit)} of the supplier purchases made in this period has not been paid yet, so it is not in money out. Supplier payments count on the day you pay.
+            <p className="flex items-start gap-2 text-sm text-slate-600"><Info size={16} className="mt-0.5 shrink-0 text-blue-600" /><span>
+              {money(data.purchases_on_credit)} of the supplier purchases made in this period has not been paid yet, so it is not in money out. Supplier payments count on the day you pay.</span>
             </p>
           )}
           {data.sales_on_credit > 0 && (
-            <p className="rounded-lg bg-slate-100 px-3 py-2 text-xs text-slate-600">
-              {money(data.sales_on_credit)} of the sales made in this period has not been paid yet, so it is not in money in. See &ldquo;Who owes you&rdquo;.
+            <p className="flex items-start gap-2 text-sm text-slate-600"><Info size={16} className="mt-0.5 shrink-0 text-blue-600" /><span>
+              {money(data.sales_on_credit)} of the sales made in this period has not been paid yet, so it is not in money in. See &ldquo;Who owes you&rdquo;.</span>
             </p>
           )}
 
@@ -115,14 +122,14 @@ export default function CashFlowView() {
                 <div className="h-[280px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <ComposedChart data={data.series} margin={{ left: -10, right: 8, top: 10, bottom: 0 }}>
-                      <CartesianGrid stroke="#edf1f6" vertical={false} />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={{ fill: "#9aa5b5", fontSize: 11 }} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 10 }} tickFormatter={(v) => moneyShort(Number(v))} />
-                      <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <Legend />
-                      <Bar dataKey="cash_in" name="Money in" fill="#059669" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                      <Bar dataKey="cash_out" name="Money out" fill="#f59e0b" radius={[4, 4, 0, 0]} maxBarSize={40} />
-                      <Line type="monotone" dataKey="running_net" name="Running net" stroke="#315de8" strokeWidth={2.5} dot={false} />
+                      <CartesianGrid stroke={chart.grid} vertical={false} />
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={tick} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <YAxis axisLine={false} tickLine={false} width={64} tick={tick} tickFormatter={(v) => moneyShort(Number(v))} />
+                      <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <Legend wrapperStyle={{ fontSize: 15, color: chart.ink }} />
+                      <Bar dataKey="cash_in" name="Money in" fill={chart.moneyIn} radius={[4, 4, 0, 0]} maxBarSize={40} />
+                      <Bar dataKey="cash_out" name="Money out" fill={chart.moneyOut} radius={[4, 4, 0, 0]} maxBarSize={40} />
+                      <Line type="monotone" dataKey="running_net" name="Running net" stroke={chart.profit} strokeWidth={2.5} dot={false} />
                     </ComposedChart>
                   </ResponsiveContainer>
                 </div>
@@ -132,7 +139,7 @@ export default function CashFlowView() {
                 <div className="border-b border-slate-100 p-5"><h2 className="font-bold">By payment method</h2><p className="mt-1 text-xs text-slate-400">Where the money came in and went out (cash, GCash, bank, and so on)</p></div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Method</th><th className="px-5 py-3 text-right">Money in</th><th className="px-5 py-3 text-right">Money out</th><th className="px-5 py-3 text-right">Net</th></tr></thead>
+                    <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-5 py-3">Method</th><th className="px-5 py-3 text-right">Money in</th><th className="px-5 py-3 text-right">Money out</th><th className="px-5 py-3 text-right">Net</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">
                       {data.by_method.map((m) => (
                         <tr key={m.method}><td className="px-5 py-3 font-semibold">{m.method}</td><td className="px-5 py-3 text-right">{money(m.cash_in)}</td><td className="px-5 py-3 text-right text-slate-500">{money(m.cash_out)}</td>

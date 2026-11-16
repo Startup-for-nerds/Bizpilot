@@ -43,7 +43,7 @@ export default function JoinInvite({ token, onCancel }: { token: string; onCance
   return (
     <main className="flex min-h-screen items-center justify-center p-5">
       <div className="card w-full max-w-md p-8">
-        <div className="mb-5 w-fit rounded-2xl bg-blue-50 p-4 text-blue-600"><UserPlus size={24} /></div>
+        <UserPlus size={28} strokeWidth={1.75} className="mb-4 text-emerald-700" aria-hidden />
         {p === undefined ? <p className="text-sm text-slate-500" role="status">Checking the invite…</p> : p === null ? (
           <div role="alert">
             <h1 className="text-xl font-extrabold">This invite does not work</h1>
@@ -55,7 +55,7 @@ export default function JoinInvite({ token, onCancel }: { token: string; onCance
             <h1 className="text-xl font-extrabold">Join {p.business_name}</h1>
             <p className="mt-2 text-sm leading-6 text-slate-600">{inviteSentence(p)}</p>
             <p className="mt-2 text-xs text-slate-500">Signed in as <strong>{user?.email}</strong>.{p.email_required ? " This invite only works for the email address it was sent to." : ""}</p>
-            {status === "ready" && business && <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs leading-5 text-amber-800">You already belong to {business.name}. BizPilot opens the first business you joined; switching between businesses is not available yet. To use {p.business_name}, join with a different account.</p>}
+            {status === "ready" && business && <p className="mt-3 rounded-xl bg-amber-50 p-3 text-sm text-ink">You already belong to {business.name}. BizPilot opens the first business you joined; switching between businesses is not available yet. To use {p.business_name}, join with a different account.</p>}
             {msg && <p role="alert" className="mt-3 text-sm text-rose-600">{msg}</p>}
             <div className="mt-5 flex flex-wrap gap-2">
               <button className="btn btn-primary" disabled={busy} onClick={join}>{busy ? "Joining…" : `Join ${p.business_name}`}</button>

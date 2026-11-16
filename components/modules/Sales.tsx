@@ -1,17 +1,20 @@
 "use client";
 
-import { uid } from "@/lib/uid";
+import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
-import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
-import { usePagedList } from "@/lib/paging";
+import { ArrowUpRight, Check, CircleDashed, Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
+import { amountMatches } from "@/lib/search";
 import { useWorkspace, type SaleDetail } from "@/lib/workspace";
+import { uid } from "@/lib/uid";
 import { calcSale, statusFor, type DraftLine } from "@/lib/sales-calc";
 import { isTracked, qty, stockOf } from "@/lib/inventory";
 import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, LoadingState, LoadMore, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { opt, searchPage } from "@/lib/search-api";
 
 export const PAYMENT_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 const STATUS_LABEL: Record<PaymentStatus, string> = { paid: "Paid", partial: "Partially paid", unpaid: "Unpaid" };
@@ -38,73 +41,87 @@ export const StatusBadge = ({ status, saleDate }: { status: PaymentStatus; saleD
   );
 };
 
+/** Payment status as a state line for list rows: an icon and words, coloured by meaning. Shows the balance when given. */
+export function PayState({ status, balance }: { status: PaymentStatus; saleDate?: string; balance?: number }) {
+  if (status === "paid") return <State tone="pos" icon={Check}>Paid</State>;
+  const owed = balance != null && balance > 0.004 ? money(balance) : "";
+  return status === "partial"
+    ? <State tone="warn" icon={CircleDashed}>{owed ? `Owes ${owed}` : "Part paid"}</State>
+    : <State tone="neg" icon={ArrowUpRight}>{`Unpaid${owed ? ` ${owed}` : ""}`}</State>;
+}
+
+/** "2 days unpaid" for a sale that still has a balance. BizPilot has no due dates, so age counts from the sale date. */
+export const unpaidAge = (status: PaymentStatus, saleDate: string) => {
+  const d = status === "paid" ? 0 : daysSince(saleDate);
+  return d > 0 ? `${d} ${d === 1 ? "day" : "days"} unpaid` : "";
+};
+
+type SaleRow = Sale & { customer_name?: string | null };
+
 export default function Sales({ initial }: { initial?: NavFilter }) {
-  const { customers, staff, can, listSales, listVersion } = useWorkspace();
+  const { sales, customers, staff, business, isDemo, can } = useWorkspace();
   const [q, setQ] = useState(initial?.q ?? "");
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
   const [to, setTo] = useState(initial?.to ?? "");
   const [creating, setCreating] = useState(false);
-  const [viewing, setViewing] = useState<Sale | null>(null);
+  const [viewing, setViewing] = useState<SaleRow | null>(null);
 
-  // One page at a time; search, filters and totals are worked out by the database over every matching sale.
-  const list = usePagedList(listSales, { q, status, from, to }, listVersion);
-  const rows = list.rows;
-  const filtered = !!(q || status !== "all" || from || to);
-  const count = list.totals?.count ?? null;
-  const customerName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
-  const staffName = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
+  const customerName = (s: SaleRow) => s.customer_name ?? customers.rows.find((c) => c.id === s.customer_id)?.name ?? null;
+  const staffName = (id: string | null | undefined) => staff.rows.find((m) => m.id === id)?.name ?? null;
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (!isDemo) return [];
+    const term = q.trim().toLowerCase();
+    return sales.rows.filter((s) =>
+      (status === "all" || (status === "owing" ? s.payment_status !== "paid" : s.payment_status === status)) &&
+      (!from || s.sale_date >= from) && (!to || s.sale_date <= to) &&
+      (!term || s.description.toLowerCase().includes(term) || (customerName(s) ?? "").toLowerCase().includes(term) || amountMatches(term, [s.amount, s.amount_paid, round2(toNumber(s.amount) - toNumber(s.amount_paid))])));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isDemo, sales.rows, customers.rows, q, status, from, to]);
 
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_status: opt(status), p_from: from || null, p_to: to || null };
+  const list = useServerList<SaleRow>({
+    query: JSON.stringify(params), version: sales.version, remote: !isDemo && !!business, demoRows,
+    fetchPage: (after) => searchPage<SaleRow>("search_sales", params, after),
+  });
+
+  const filtered = !!(q.trim() || status !== "all" || from || to);
+  const count = list.total ?? list.rows.length;
+  const clear = () => { setQ(""); setStatus("all"); setFrom(""); setTo(""); };
   return (
-    <section className="card overflow-hidden">
-      <div className="flex flex-col justify-between gap-3 border-b border-slate-100 p-5 sm:flex-row sm:items-center">
-        <div><h2 className="font-bold">Sales</h2><p className="mt-1 text-xs text-slate-400">{count == null ? "…" : `${count.toLocaleString("en-PH")} ${filtered ? "matching" : "recorded"}`}{can("view_all_sales") ? "" : " (yours only)"}</p></div>
-        {can("record_sales") && <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> New sale</button>}
-      </div>
-      <div className="grid gap-3 border-b border-slate-100 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_210px_auto]">
+    <section>
+      <ListHeader summary={list.status === "loading" ? "Loading sales" : filtered ? "Filtered sales" : `${count} sale${count === 1 ? "" : "s"} recorded${can("view_all_sales") ? "" : " (yours only)"}`} action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button> : undefined} />
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
-        <select className="field" value={status} onChange={(e) => setStatus(e.target.value)}>
-          <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid + partial</option>}<option value="paid">Paid</option><option value="partial">Partially paid</option><option value="unpaid">Unpaid</option>
+        <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="all">All payment statuses</option>{status === "owing" && <option value="owing">Unpaid and part paid</option>}<option value="paid">Paid</option><option value="partial">Part paid</option><option value="unpaid">Unpaid</option>
         </select>
         <DateRange className="sm:col-span-2 lg:col-span-1 lg:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
       </div>
-      {filtered && !list.loading && !list.error && list.totals && (
-        <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-5 py-2 text-xs text-slate-500">
-          <span>{list.totals.count.toLocaleString("en-PH")} matching · Total: <strong className="text-slate-800">{money(toNumber(list.totals.amount))}</strong>{toNumber(list.totals.balance) > 0 && <> · Still owed: <strong className="text-amber-700">{money(toNumber(list.totals.balance))}</strong></>}</span>
-          <button className="font-bold text-blue-600" onClick={() => { setQ(""); setStatus("all"); setFrom(""); setTo(""); }}>Clear filters</button>
-        </div>
+      {filtered && list.status === "ready" && (
+        <FilterSummary shown={count} total={isDemo ? sales.rows.length : null} amount={money(list.amount ?? round2(list.rows.reduce((t, x) => t + toNumber(x.amount), 0)))} onClear={clear} />
       )}
 
-      {list.loading && rows.length === 0 ? <LoadingState /> : list.error ? <ErrorState message={list.error} onRetry={list.reload} /> :
-        rows.length === 0 && !filtered ? (
-          <EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
-            action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={15} /> Record your first sale</button> : undefined} />
-        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No sales match your search or filter." /> : (
-          <div className={`overflow-x-auto ${list.loading ? "opacity-60 transition-opacity" : ""}`}>
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
-                <th className="px-5 py-3">Date</th><th className="px-5 py-3">Items</th><th className="px-5 py-3">Customer</th><th className="px-5 py-3">Status</th>
-                <th className="px-5 py-3 text-right">Total</th><th className="px-5 py-3 text-right">Balance</th>
-              </tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map((s) => {
-                  const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
-                  return (
-                    <tr key={s.id} className="cursor-pointer hover:bg-slate-50" onClick={() => setViewing(s)}>
-                      <td className="whitespace-nowrap px-5 py-4 text-slate-500">{dateLabel(s.sale_date)}</td>
-                      <td className="max-w-xs truncate px-5 py-4 font-semibold">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></td>
-                      <td className="px-5 py-4 text-slate-500">{customerName(s.customer_id) ?? "Walk-in"}{s.staff_id && staffName(s.staff_id) && <div className="text-xs text-slate-400">by {staffName(s.staff_id)}</div>}</td>
-                      <td className="px-5 py-4"><StatusBadge status={s.payment_status} saleDate={s.sale_date} /></td>
-                      <td className="px-5 py-4 text-right font-bold">{money(toNumber(s.amount))}</td>
-                      <td className={`px-5 py-4 text-right ${balance > 0 ? "font-semibold text-amber-700" : "text-slate-400"}`}>{balance > 0 ? money(balance) : "—"}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-            <LoadMore shown={rows.length} total={count} hasMore={list.hasMore} loading={list.loadingMore} onMore={list.loadMore} noun="sales" />
-          </div>
-        )}
+      <ListBody list={list} filtered={filtered}
+        empty={<EmptyState icon={ShoppingBag} title="No sales yet" text="Record a sale with one or more items, an optional customer and how much was paid."
+          action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> Record your first sale</button> : undefined} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No sales match your search or filter." action={<button className="btn btn-light" onClick={clear}>Clear filters</button>} />}>
+        <div className="list">
+          {list.rows.map((s) => {
+            const balance = round2(toNumber(s.amount) - toNumber(s.amount_paid));
+            const who = [customerName(s) ?? "Walk-in", s.staff_id && staffName(s.staff_id) ? `by ${staffName(s.staff_id)}` : ""].filter(Boolean).join(" ");
+            return (
+              <button key={s.id} type="button" className="row" onClick={() => setViewing(s)}>
+                <span className="row-title">{s.description}<ReceiptBadge kind="sale" recordId={s.id} /></span>
+                <span className="row-amount">{money(toNumber(s.amount))}</span>
+                <span className="row-detail">{[dateLabel(s.sale_date), who, unpaidAge(s.payment_status, s.sale_date)].filter(Boolean).join(", ")}</span>
+                <PayState status={s.payment_status} saleDate={s.sale_date} balance={balance} />
+              </button>
+            );
+          })}
+        </div>
+      </ListBody>
 
       {creating && <NewSale onClose={() => setCreating(false)} />}
       {viewing && <SaleDetailModal saleId={viewing.id} fallback={viewing} onClose={() => setViewing(null)} />}
@@ -175,7 +192,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
     <Modal title="New sale" subtitle="Add items, apply a discount if any, and record payment." onClose={onClose} wide>
       <Form onSubmit={save} error={error} submitLabel="Save sale" onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Sale date"><input className="field" type="date" value={date} max={today()} onChange={(e) => setDate(e.target.value)} /></FormRow>
+          <FormRow label="Sale date"><DatePicker value={date} onChange={(v) => setDate(v)} max={today()} /></FormRow>
           <FormRow label="Customer (optional)">
             <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
               <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -215,15 +232,15 @@ function NewSale({ onClose }: { onClose: () => void }) {
                         {qty(stockOf(p))} {p.unit} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
                     })()}
                   </div>
-                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 text-sm font-normal text-slate-900" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 font-normal" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
                   <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="justify-self-end self-end rounded-lg p-3 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>
                 </div>
                 <div className="mt-2 text-right text-xs text-slate-500">Line total: <strong>{money(totals.lineTotals[i] ?? 0)}</strong></div>
               </div>
             ))}
           </div>
-          <button type="button" className="btn btn-light mt-3" onClick={() => setLines((ls) => [...ls, newLine()])}><Plus size={14} /> Add line</button>
+          <button type="button" className="btn btn-light mt-3" onClick={() => setLines((ls) => [...ls, newLine()])}><Plus size={16} /> Add line</button>
           {active.length === 0 && <p className="mt-2 text-xs text-slate-400">Tip: add products or services in the catalog to pick them here. You can still use custom items.</p>}
         </div>
 
@@ -259,10 +276,11 @@ function NewSale({ onClose }: { onClose: () => void }) {
 
 /* --------------------------------------------------------------- Sale detail */
 
-function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallback?: Sale; onClose: () => void }) {
+function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallback?: Sale & { customer_name?: string | null }; onClose: () => void }) {
   const { sales, customers, salesApi, receipts, canDelete, notify, products, isDemo, can } = useWorkspace();
-  // The paged list can show sales older than the rows kept in memory, so the clicked row is the fallback.
-  const sale = (sales.rows.find((s) => s.id === saleId) ?? fallback) as Sale | undefined;
+  // Older sales may not be among the rows kept on the device; the row the list showed fills in until it is refreshed.
+  const [deleted, setDeleted] = useState(false);
+  const sale = deleted ? undefined : ((sales.rows.find((s) => s.id === saleId) as Sale | undefined) ?? fallback);
   const [detail, setDetail] = useState<SaleDetail | null>(null);
   const [loadError, setLoadError] = useState("");
   const [amount, setAmount] = useState("");
@@ -281,7 +299,7 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
 
   if (!sale) return null; // deleted
   const balance = round2(toNumber(sale.amount) - toNumber(sale.amount_paid));
-  const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? "Walk-in";
+  const customer = customers.rows.find((c) => c.id === sale.customer_id)?.name ?? fallback?.customer_name ?? "Walk-in";
 
   async function addPayment() {
     const value = round2(Number(amount));
@@ -299,7 +317,7 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
         <>
           <div className="overflow-x-auto rounded-xl border border-slate-200">
             <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-4 py-2">Item</th><th className="px-4 py-2 text-right">Qty</th><th className="px-4 py-2 text-right">Price</th>{detail.items.some((i) => toNumber(i.discount_amount) > 0) && <th className="px-4 py-2 text-right">Disc.</th>}<th className="px-4 py-2 text-right">Total</th></tr></thead>
+              <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-4 py-2">Item</th><th className="px-4 py-2 text-right">Qty</th><th className="px-4 py-2 text-right">Price</th>{detail.items.some((i) => toNumber(i.discount_amount) > 0) && <th className="px-4 py-2 text-right">Disc.</th>}<th className="px-4 py-2 text-right">Total</th></tr></thead>
               <tbody className="divide-y divide-slate-100">
                 {detail.items.map((i) => <tr key={i.id}><td className="px-4 py-2 font-semibold">{i.item_name}</td><td className="px-4 py-2 text-right">{toNumber(i.quantity)}</td><td className="px-4 py-2 text-right">{money(toNumber(i.unit_price))}</td>{detail.items.some((x) => toNumber(x.discount_amount) > 0) && <td className="px-4 py-2 text-right text-slate-500">{toNumber(i.discount_amount) ? money(toNumber(i.discount_amount)) : "—"}</td>}<td className="px-4 py-2 text-right font-bold">{money(toNumber(i.line_total))}</td></tr>)}
               </tbody>
@@ -329,23 +347,23 @@ function SaleDetailModal({ saleId, fallback, onClose }: { saleId: string; fallba
               <div className="grid gap-2 sm:grid-cols-[1fr_1fr_1fr_auto]">
                 <input aria-label="Payment amount" className="field" type="number" min="0" step="0.01" placeholder={`Up to ${balance}`} value={amount} onChange={(e) => setAmount(e.target.value)} />
                 <select aria-label="Payment method" className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{PAYMENT_METHODS.map((m) => <option key={m}>{m}</option>)}</select>
-                <input aria-label="Payment date" className="field" type="date" value={paidAt} max={today()} onChange={(e) => setPaidAt(e.target.value)} />
+                <DatePicker value={paidAt} onChange={(v) => setPaidAt(v)} max={today()} label="Payment date" />
                 <button className="btn btn-primary">Add payment</button>
               </div>
-              <button type="button" className="mt-2 text-xs font-semibold text-blue-600" onClick={() => setAmount(String(balance))}>Pay full balance</button>
+              <button type="button" className="mt-2 link text-sm" onClick={() => setAmount(String(balance))}>Pay full balance</button>
               {payError && <p className="mt-2 text-sm text-rose-600">{payError}</p>}
             </form>
           )}
         </>
       )}
       <div className="mt-6 flex justify-between">
-        {canDelete ? <button className="btn btn-light text-rose-600" onClick={() => setConfirmDelete(true)}><Trash2 size={14} /> Delete sale</button> : <span />}
+        {canDelete ? <button className="btn btn-danger-soft" onClick={() => setConfirmDelete(true)}><Trash2 size={16} /> Delete sale</button> : <span />}
         <button className="btn btn-light" onClick={onClose}>Close</button>
       </div>
       {confirmDelete && (
         <ConfirmDialog title="Delete this sale?" message="The sale, its items, payments and receipt photos will be permanently removed and totals will change. Only do this to correct a mistake."
           onCancel={() => setConfirmDelete(false)}
-          onConfirm={async () => { const cleared = await receipts.removeAllFor("sale", saleId); if (cleared.error) { setConfirmDelete(false); notify(cleared.error); return; } const r = await sales.remove(saleId); setConfirmDelete(false); if (r.error) notify(r.error); else { if (!isDemo) products.reload(); /* stock is put back by the database */ notify("Sale deleted."); onClose(); } }} />
+          onConfirm={async () => { const cleared = await receipts.removeAllFor("sale", saleId); if (cleared.error) { setConfirmDelete(false); notify(cleared.error); return; } const r = await sales.remove(saleId); setConfirmDelete(false); if (r.error) notify(r.error); else { setDeleted(true); if (!isDemo) products.reload(); /* stock is put back by the database */ notify("Sale deleted."); onClose(); } }} />
       )}
     </Modal>
   );

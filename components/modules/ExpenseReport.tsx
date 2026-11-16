@@ -4,12 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { Download, FileDown, Printer, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import { EXPENSE_METHODS } from "@/lib/expenses";
 import type { ExpenseReportData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
-import { EmptyState, ErrorState, LoadingState } from "../ui";
+import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { Breakdown } from "./SalesReport";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
@@ -19,6 +20,9 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function ExpenseReportView() {
+  const chart = useThemeColors();
+  const tip = tooltipStyle(chart);
+  const tick = { fill: chart.tick, fontSize: 13 };
   const { expenseReport, business, categories } = useWorkspace();
   const period = usePeriod("month");
   const [category, setCategory] = useState("");
@@ -85,33 +89,29 @@ export default function ExpenseReportView() {
         <div className="flex flex-wrap items-end gap-3">
           <PeriodPicker p={period} />
           <label className="block text-xs font-semibold text-slate-500">Category
-            <select className="field mt-1 w-48 text-sm font-normal text-slate-900" value={category} onChange={(e) => setCategory(e.target.value)}>
+            <select className="field mt-1 w-48 font-normal" value={category} onChange={(e) => setCategory(e.target.value)}>
               <option value="">All categories</option><option value="none">Uncategorized</option>
               {categories.rows.filter((c) => c.kind === "expense").map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></label>
           <label className="block text-xs font-semibold text-slate-500">Payment method
-            <select className="field mt-1 w-44 text-sm font-normal text-slate-900" value={method} onChange={(e) => setMethod(e.target.value)}>
+            <select className="field mt-1 w-44 font-normal" value={method} onChange={(e) => setMethod(e.target.value)}>
               <option value="">All methods</option>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}
             </select></label>
         </div>
-        <div className="flex gap-2">
-          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={15} /> Print</button>
-          <button className="btn btn-light" onClick={exportPDF} disabled={!data || exporting}><FileDown size={15} /> Download PDF</button>
-          <button className="btn btn-light" onClick={exportCSV} disabled={!data || exporting}><Download size={15} /> {exporting ? "Preparing…" : "Export CSV"}</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn btn-light" onClick={() => window.print()} disabled={!data}><Printer size={16} /> Print</button>
+          <button className="btn btn-light" onClick={exportPDF} disabled={!data || exporting}><FileDown size={16} /> Download PDF</button>
+          <button className="btn btn-light" onClick={exportCSV} disabled={!data || exporting}><Download size={16} /> {exporting ? "Preparing…" : "Export CSV"}</button>
         </div>
       </div>
 
       {!valid ? <div className="card"><EmptyState icon={Wallet} title="Choose a valid date range" text="The From date must be on or before the To date." /></div> :
-        loading && !data ? <div className="card"><LoadingState /></div> :
+        loading && !data ? <SkeletonStats /> :
         error ? <div className="card"><ErrorState message={error} onRetry={load} /></div> :
         !data || !s ? null : (
         <>
-          <p className="text-xs text-slate-500">{dateLabel(range.from)} – {dateLabel(range.to)}</p>
-          <div className="grid gap-4 sm:grid-cols-3">
-            {[["Total expenses", money(s.total), `${s.count} expense${s.count === 1 ? "" : "s"}`], ["Average expense", money(s.average), "Per recorded expense"], ["Largest expense", money(s.largest), "Single biggest entry"]].map(([l, v, n]) => (
-              <div key={l} className="card p-5"><div className="text-sm font-semibold text-slate-500">{l}</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{v}</div><div className="mt-1 text-xs text-slate-400">{n}</div></div>
-            ))}
-          </div>
+          <p className="text-sm text-slate-500">Report for {dateLabel(range.from)} to {dateLabel(range.to)}</p>
+          <StatList items={[["Total expenses", money(s.total), `${s.count} expense${s.count === 1 ? "" : "s"}`], ["Average expense", money(s.average), "Per recorded expense"], ["Largest expense", money(s.largest), "Single biggest entry"]].map(([l, v, n]) => ({ label: l, value: v, note: n }))} />
 
           {s.count === 0 ? <div className="card"><EmptyState icon={Wallet} title="No expenses match" text="Try a different period or clear a filter." /></div> : (
             <>
@@ -120,11 +120,11 @@ export default function ExpenseReportView() {
                 <div className="mt-4 h-[250px] w-full">
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={data.series} margin={{ left: -10, right: 8, top: 10, bottom: 0 }}>
-                      <CartesianGrid stroke="#edf1f6" vertical={false} />
-                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={{ fill: "#9aa5b5", fontSize: 11 }} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <YAxis axisLine={false} tickLine={false} tick={{ fill: "#9aa5b5", fontSize: 10 }} tickFormatter={(v) => moneyShort(Number(v))} />
-                      <Tooltip formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
-                      <Bar dataKey="expenses" name="Expenses" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={48} />
+                      <CartesianGrid stroke={chart.grid} vertical={false} />
+                      <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={24} tick={tick} dy={10} tickFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <YAxis axisLine={false} tickLine={false} width={64} tick={tick} tickFormatter={(v) => moneyShort(Number(v))} />
+                      <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), data.granularity)} />
+                      <Bar dataKey="expenses" name="Expenses" fill={chart.moneyOut} radius={[6, 6, 0, 0]} maxBarSize={48} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -141,7 +141,7 @@ export default function ExpenseReportView() {
                   {s.count > data.rows.length && <p className="mt-1 text-xs text-slate-400">Showing the latest {data.rows.length} of {s.count}. Export CSV includes all of them.</p>}</div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-sm">
-                    <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr>
+                    <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr>
                       <th className="px-5 py-3">Date</th><th className="px-5 py-3">Description</th><th className="px-5 py-3">Vendor</th><th className="px-5 py-3">Category</th>
                       <th className="px-5 py-3">Method</th><th className="px-5 py-3 text-right">Amount</th></tr></thead>
                     <tbody className="divide-y divide-slate-100">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ChefHat, Pencil, Plus, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Check, ChefHat, Plus, Search, Trash2, X } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { qty } from "@/lib/inventory";
@@ -9,7 +9,7 @@ import { normUnit, unitFactor, unitOptions } from "@/lib/units";
 import { money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { Product } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, StatList, State } from "../ui";
 
 const BAND = { healthy: <Badge tone="green">Healthy</Badge>, watch: <Badge tone="amber">Watch</Badge>, high: <Badge tone="rose">High</Badge>, unknown: <Badge tone="slate">—</Badge> };
 
@@ -32,48 +32,39 @@ export default function Menu() {
 
   return (
     <div className="space-y-6">
-      <div className="grid gap-4 sm:grid-cols-3">
-        {[["Dishes on the menu", String(active.length), "With a recipe"], ["Average food cost", avgPct != null ? `${avgPct}%` : "—", "Cost of ingredients ÷ selling price"], ["Dishes with high food cost", String(high), "Above 40% of the selling price"]].map(([l, v, n]) => (
-          <div key={l} className="card p-5"><div className="text-sm font-semibold text-slate-500">{l}</div><div className="mt-3 text-2xl font-extrabold tracking-tight">{v}</div><div className="mt-1 text-xs text-slate-400">{n}</div></div>
-        ))}
-      </div>
+      <StatList items={[["Dishes on the menu", String(active.length), "With a recipe"], ["Average food cost", avgPct != null ? `${avgPct}%` : "—", "Cost of ingredients ÷ selling price"], ["Dishes with high food cost", String(high), "Above 40% of the selling price"]].map(([l, v, n]) => ({ label: l, value: v, note: n }))} />
 
-      <section className="card overflow-hidden">
-        <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_200px_auto]">
+      <section>
+        <ListHeader summary={`${dishes.length} dish${dishes.length === 1 ? "" : "es"} with a recipe`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> New dish</button>} />
+        <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_220px]">
           <SearchBox value={q} onChange={setQ} placeholder="Search dish or price" />
-          <select className="field" aria-label="Food cost filter" value={band} onChange={(e) => setBand(e.target.value)}>
+          <select className="field" aria-label="Food cost" value={band} onChange={(e) => setBand(e.target.value)}>
             <option value="all">All dishes</option><option value="high">High food cost</option><option value="watch">Watch</option><option value="healthy">Healthy</option>
           </select>
-          <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> New dish</button>
         </div>
-        {loading ? <LoadingState /> : recipeLines.error ? <ErrorState message={recipeLines.error} onRetry={recipeLines.reload} /> : dishes.length === 0 ? (
-          <EmptyState icon={ChefHat} title="No dishes yet" text="Add your ingredients in Products & Services (with their cost), then build a dish from them. BizPilot works out the cost of one serving."
-            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Create your first dish</button>} />
-        ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No dish matches your search or filter." /> : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Dish</th><th className="px-5 py-3 text-right">Price</th><th className="px-5 py-3 text-right">Cost / serving</th><th className="px-5 py-3 text-right">Profit / serving</th><th className="px-5 py-3 text-right">Food cost</th><th className="px-5 py-3">Rating</th><th className="px-5 py-3" /></tr></thead>
-              <tbody className="divide-y divide-slate-100">
-                {rows.map(({ p, c }) => (
-                  <tr key={p.id} className={p.is_active ? "" : "opacity-60"}>
-                    <td className="px-5 py-4"><div className="font-semibold">{p.name}</div><div className="text-xs text-slate-400">{c.lines} ingredient{c.lines === 1 ? "" : "s"}{Number(p.recipe_yield ?? 1) !== 1 ? ` · batch makes ${qty(Number(p.recipe_yield))}` : ""}{!p.is_active ? " · inactive" : ""}</div>
-                      {c.missingCost.length > 0 && <div className="mt-1 text-xs text-amber-600">No cost price for {c.missingCost.join(", ")}, so the cost is understated.</div>}</td>
-                    <td className="px-5 py-4 text-right font-bold">{money(p.selling_price)}</td>
-                    <td className="px-5 py-4 text-right text-slate-600">{money(c.perServing)}</td>
-                    <td className={`px-5 py-4 text-right font-bold ${c.profit < 0 ? "text-rose-600" : "text-emerald-700"}`}>{money(c.profit)}</td>
-                    <td className="px-5 py-4 text-right">{c.foodCostPct != null ? `${c.foodCostPct}%` : "—"}</td>
-                    <td className="px-5 py-4">{BAND[foodCostBand(c.foodCostPct)]}</td>
-                    <td className="whitespace-nowrap px-5 py-4 text-right">
-                      <button aria-label={`Edit ${p.name}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(p)}><Pencil size={15} /></button>
-                      {canDelete && <button aria-label={`Remove recipe of ${p.name}`} title="Remove recipe" className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(p)}><Trash2 size={15} /></button>}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        {loading ? <LoadingState /> : recipeLines.error ? <div className="card"><ErrorState message={recipeLines.error} onRetry={recipeLines.reload} /></div> : dishes.length === 0 ? (
+          <div className="card"><EmptyState icon={ChefHat} title="No dishes yet" text="Add your ingredients in Products & Services (with their cost), then build a dish from them. BizPilot works out the cost of one serving."
+            action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Create your first dish</button>} /></div>
+        ) : rows.length === 0 ? <div className="card"><EmptyState icon={Search} title="No matches" text="No dish matches your search or filter." /></div> : (
+          <div className="list">
+            {rows.map(({ p, c }) => {
+              const band = foodCostBand(c.foodCostPct);
+              return (
+                <div key={p.id} className={`flex items-center pr-2 ${p.is_active ? "" : "opacity-70"}`}>
+                  <button type="button" className="row flex-1" onClick={() => setEditing(p)} aria-label={`Edit ${p.name}`}>
+                    <span className="row-title">{p.name}</span>
+                    <span className="row-amount">{money(p.selling_price)}</span>
+                    <span className="row-detail">{`cost ${money(c.perServing)} a serving, ${c.profit < 0 ? "loses" : "makes"} ${money(Math.abs(c.profit))}, ${c.lines} ingredient${c.lines === 1 ? "" : "s"}${Number(p.recipe_yield ?? 1) !== 1 ? `, batch makes ${qty(Number(p.recipe_yield))}` : ""}${!p.is_active ? ", inactive" : ""}`}
+                      {c.missingCost.length > 0 && <span className="mt-0.5 block text-amber-600">No cost price for {c.missingCost.join(", ")}, so the cost is understated.</span>}</span>
+                    {c.foodCostPct == null ? <State tone="muted">No food cost yet</State> : band === "high" ? <State tone="neg" icon={AlertTriangle}>{`${c.foodCostPct}% food cost`}</State> : band === "watch" ? <State tone="warn" icon={AlertTriangle}>{`${c.foodCostPct}% food cost`}</State> : <State tone="pos" icon={Check}>{`${c.foodCostPct}% food cost`}</State>}
+                  </button>
+                  {canDelete && <IconButton label={`Remove the recipe of ${p.name}`} tone="danger" onClick={() => setDeleting(p)}><Trash2 size={18} /></IconButton>}
+                </div>
+              );
+            })}
           </div>
         )}
-        <p className="border-t border-slate-100 px-5 py-3 text-xs text-slate-400">Food cost % is a guideline: about 30% or less is healthy for most restaurants and cafes; above 40% usually means the price is too low or the portion too big. Selling a dish takes its ingredients out of stock (for ingredients with Track stock on).</p>
+        <p className="mt-4 max-w-3xl text-sm text-slate-500">Food cost is a guideline: about 30% or less is healthy for most restaurants and cafes; above 40% usually means the price is too low or the portion too big. Selling a dish takes its ingredients out of stock (for ingredients with Track stock on).</p>
       </section>
       {editing && <RecipeForm dish={editing === "new" ? null : editing} onClose={() => setEditing(null)} onSaved={(m) => { setEditing(null); notify(m); }} />}
       {deleting && <ConfirmDialog title="Remove this recipe?" message={`"${deleting.name}" stays in Products & Services as an ordinary item, but it will no longer have a recipe. Its current cost price is kept.`}
@@ -154,14 +145,14 @@ function RecipeForm({ dish, onClose, onSaved }: { dish: Product | null; onClose:
   return (
     <Modal title={dish ? "Edit dish" : "New dish"} subtitle="Use any unit you like. BizPilot converts it to the ingredient's stock unit" onClose={onClose}>
       <Form onSubmit={save} error={error} submitLabel={saving ? "Saving…" : "Save dish"} onCancel={onClose}>
-        {ingredients.length === 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">No ingredients yet. Add them first in Products &amp; Services (type Product, with a cost price and unit such as kg or L), then come back.</p> : (<>
+        {ingredients.length === 0 ? <p className="rounded-xl bg-amber-50 p-3 text-sm text-ink">No ingredients yet. Add them first in Products &amp; Services (type Product, with a cost price and unit such as kg or L), then come back.</p> : (<>
           <div className="grid gap-4 sm:grid-cols-3">
             <FormRow label="Dish name *"><input className="field" value={name} onChange={(e) => setName(e.target.value)} autoFocus /></FormRow>
             <FormRow label="Selling price (PHP) *"><input className="field" type="number" min="0" step="0.01" value={price} onChange={(e) => setPrice(e.target.value)} /></FormRow>
             <FormRow label="Servings per batch" hint="1 if the quantities below are for one serving."><input className="field" type="number" min="0" step="any" value={servings} onChange={(e) => setServings(e.target.value)} /></FormRow>
           </div>
           <div className="space-y-3">
-            <div className="text-xs font-bold uppercase text-slate-400">Ingredients for one batch</div>
+            <div className="text-xs font-bold text-slate-400">Ingredients for one batch</div>
             {resolved.map(({ l, ing, u, factor, needsConversion }, i) => {
               const opts = ing ? unitOptions(ing.unit, convOf(ing.id)) : [];
               return (
@@ -176,7 +167,7 @@ function RecipeForm({ dish, onClose, onSaved }: { dish: Product | null; onClose:
                   </div>
                   {l.unit === OTHER && <input aria-label={`Other unit ${i + 1}`} className="field sm:w-56" placeholder="Unit name, e.g. sack, can, scoop" value={l.other} onChange={(e) => setLine(l.key, { other: e.target.value, factor: "" })} />}
                   {ing && needsConversion && u && (
-                    <div className="flex flex-wrap items-center gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                    <div className="flex flex-wrap items-center gap-2 rounded-xl bg-amber-50 px-4 py-3 text-sm text-ink">
                       <span>BizPilot needs to know once: 1 {u} of {ing.name} =</span>
                       <input aria-label={`Conversion for ${u}`} className="field w-28" type="number" min="0" step="any" value={l.factor} onChange={(e) => setLine(l.key, { factor: e.target.value })} />
                       <span>{ing.unit}</span>
@@ -188,7 +179,7 @@ function RecipeForm({ dish, onClose, onSaved }: { dish: Product | null; onClose:
                 </div>
               );
             })}
-            <button type="button" className="btn btn-light" onClick={() => setLines((ls) => [...ls, { key: Math.max(...ls.map((x) => x.key)) + 1, ingredient: "", qty: "", unit: "", other: "", factor: "" }])}><Plus size={14} /> Add ingredient</button>
+            <button type="button" className="btn btn-light" onClick={() => setLines((ls) => [...ls, { key: Math.max(...ls.map((x) => x.key)) + 1, ingredient: "", qty: "", unit: "", other: "", factor: "" }])}><Plus size={16} /> Add ingredient</button>
           </div>
           <div className="rounded-xl bg-slate-50 p-4 text-sm">
             <div className="flex justify-between"><span>Cost of the batch</span><span>{money(batch)}</span></div>

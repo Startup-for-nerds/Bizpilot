@@ -7,7 +7,8 @@ import { MODULES, hasModule } from "@/lib/modules";
 import { PERMISSIONS, roleTemplate, type PermKey } from "@/lib/permissions";
 import type { PermissionLogEntry } from "@/lib/workspace";
 import type { AccessLogEntry, BusinessInvite, TeamMember } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, FormRow, LoadingState, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, EmptyState, ErrorState, FormRow, LoadingState, SearchBox, Segmented } from "../ui";
+import { THEMES, currentTheme, setTheme, type Theme } from "@/lib/theme";
 
 /** One collapsible block so the Settings page stays short. */
 function Section({ title, subtitle, defaultOpen = false, onOpen, children }: { title: string; subtitle?: string; defaultOpen?: boolean; onOpen?: () => void; children: ReactNode }) {
@@ -15,9 +16,9 @@ function Section({ title, subtitle, defaultOpen = false, onOpen, children }: { t
   const id = `sec-${title.replace(/\W+/g, "-").toLowerCase()}`;
   return (
     <section className="card overflow-hidden">
-      <button type="button" aria-expanded={open} aria-controls={id} className="flex w-full items-center justify-between gap-3 p-5 text-left hover:bg-slate-50"
+      <button type="button" aria-expanded={open} aria-controls={id} className="flex min-h-[64px] w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-slate-50"
         onClick={() => { setOpen((o) => !o); if (!open && onOpen) onOpen(); }}>
-        <span><span className="block font-bold">{title}</span>{subtitle && <span className="mt-0.5 block text-xs text-slate-500">{subtitle}</span>}</span>
+        <span><span className="block text-base font-semibold">{title}</span>{subtitle && <span className="mt-0.5 block text-sm text-slate-500">{subtitle}</span>}</span>
         <ChevronDown size={18} className={`shrink-0 text-slate-400 transition ${open ? "rotate-180" : ""}`} aria-hidden />
       </button>
       {open && <div id={id} className="border-t border-slate-100">{children}</div>}
@@ -29,14 +30,22 @@ export default function Settings() {
   const { business, role, isDemo } = useWorkspace();
   const isAdmin = isDemo || role === "owner" || role === "admin";
   const [logKey, setLogKey] = useState(0);
+  const [theme, setThemeState] = useState<Theme>("light");
+  useEffect(() => { setThemeState(currentTheme()); }, []);
   return (
     <div className="space-y-4">
-      <Section title="Business" subtitle={`${business?.name ?? ""} · ${business?.industry ?? ""}`} defaultOpen>
+      <Section title="Business" subtitle={`${business?.name ?? ""}, ${business?.industry ?? ""}`} defaultOpen>
         <dl className="grid gap-3 p-5 text-sm sm:grid-cols-2">
           <div><dt className="text-xs font-semibold text-slate-500">Name</dt><dd className="mt-1 font-semibold">{business?.name}</dd></div>
           <div><dt className="text-xs font-semibold text-slate-500">Industry</dt><dd className="mt-1 font-semibold">{business?.industry}</dd></div>
           <div><dt className="text-xs font-semibold text-slate-500">Your role</dt><dd className="mt-1 font-semibold capitalize">{role ?? "owner"}</dd></div>
         </dl>
+      </Section>
+      <Section title="Appearance" subtitle={THEMES.find((t) => t.value === theme)?.label} defaultOpen>
+        <div className="p-5">
+          <Segmented label="Appearance" value={theme} onChange={(t) => { setThemeState(t); setTheme(t); }} options={THEMES.map((t) => [t.value, t.label] as const)} />
+          <p className="mt-3 text-sm text-slate-500">Light is the default. This is saved on this device only.</p>
+        </div>
       </Section>
       <Section title="Modules" subtitle={`${MODULES.filter((m) => hasModule(business, m.key)).length} of ${MODULES.length} turned on`}><Modules /></Section>
       <Section title="Team & invites" subtitle="People who can log in, their roles, and invite links"><Team /></Section>
@@ -60,7 +69,7 @@ function Modules() {
   }
   return (
     <div>
-      <p className="px-5 pt-4 text-xs text-slate-500">Turn on only what your business needs. The menu and the Overview adapt. Turning a module off hides it but never deletes your data.</p>
+      <p className="px-5 pt-4 text-sm text-slate-500">Turn on only what your business needs. The menu and the Overview adapt. Turning a module off hides it but never deletes your data.</p>
       <ul className="divide-y divide-slate-100">
         {MODULES.map((m) => {
           const on = hasModule(business, m.key);
@@ -69,12 +78,12 @@ function Modules() {
               <div className="flex items-center justify-between gap-3">
                 <button type="button" aria-expanded={info === m.key} className="flex min-w-0 items-center gap-2 text-left" onClick={() => setInfo(info === m.key ? null : m.key)}>
                   <ChevronDown size={15} className={`shrink-0 text-slate-400 transition ${info === m.key ? "rotate-180" : ""}`} aria-hidden />
-                  <span className="truncate text-sm font-semibold">{m.label}</span>
+                  <span className="truncate text-base font-semibold">{m.label}</span>
                   {m.industries.includes(business?.industry ?? "") && <Badge tone="blue">Suggested</Badge>}
                 </button>
                 <label className="flex shrink-0 items-center gap-2 text-sm font-semibold">
                   <input type="checkbox" role="switch" aria-label={`${m.label} module`} checked={on} disabled={!canEdit || busy === m.key} onChange={(e) => toggle(m.key, e.target.checked)} />
-                  <span className="w-7">{on ? "On" : "Off"}</span>
+                  <span className="w-7 text-slate-600">{on ? "On" : "Off"}</span>
                 </label>
               </div>
               {info === m.key && <p className="mt-2 pl-6 text-sm text-slate-500">{m.description}</p>}
@@ -192,7 +201,7 @@ function Team() {
         {made ? (
           <div className="mt-2 space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <p className="text-sm font-semibold text-emerald-900">Invite link created. It is shown only now, so copy it and send it{made.email ? ` to ${made.email}` : ""}.</p>
-            <div className="flex gap-2"><input readOnly aria-label="Invite link" className="field text-xs" value={made.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn btn-primary" onClick={copy}><Copy size={14} /> Copy</button></div>
+            <div className="flex gap-2"><input readOnly aria-label="Invite link" className="field" value={made.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn btn-primary" onClick={copy}><Copy size={16} /> Copy</button></div>
             <p className="text-xs leading-5 text-emerald-800">The person opens it, signs in or creates an account{made.email ? " with that email" : ""}, and joins. It works once{made.expires ? `, until ${when(made.expires)}` : ""}. Sending invites by email will be added when email delivery is set up.</p>
             <button type="button" className="text-xs font-semibold text-emerald-900 underline" onClick={() => setMade(null)}>Invite someone else</button>
           </div>
@@ -312,7 +321,7 @@ function AccessLog() {
       {rows === null ? <LoadingState /> : error ? <ErrorState message={error} /> : list.length === 0 ? <EmptyState icon={ShieldAlert} title="Nothing to show" text="Opens, links, wrong PINs and blocked attempts on evaluations will appear here." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Who</th><th className="px-4 py-2">What</th><th className="px-4 py-2">Evaluation</th><th className="px-4 py-2">Details</th></tr></thead>
+            <thead className="bg-slate-50 text-left text-sm font-semibold text-slate-500"><tr><th className="px-4 py-2">When</th><th className="px-4 py-2">Who</th><th className="px-4 py-2">What</th><th className="px-4 py-2">Evaluation</th><th className="px-4 py-2">Details</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {list.map((r) => { const [label, tone] = ACTION[r.action] ?? [r.action, "slate"]; return (
                 <tr key={r.id}>

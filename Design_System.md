@@ -1,213 +1,172 @@
 # BizPilot — Design System
 
-_Version 1.0 · 10 Nov 2026 · Target: **shadcn/ui on Tailwind CSS**. The app today uses hand-written Tailwind classes; new and touched screens move to these tokens and components (roadmap Phase 0, "shadcn/ui adoption")._
+_Version 2.1 · 12 Nov 2026 · Built with Tailwind CSS on CSS-variable tokens (`app/globals.css`, `tailwind.config.ts`). Palette: **Midnight Emerald** (Deep Pine, Emerald Mint, Elegant Gold on near-black pine), with a matching light theme._
 
-**Rule for every screen:** use tokens and components from this file. No raw hex colors, no one-off font sizes, no new component when a listed one fits. If something is missing, add it here first.
+**Rule for every screen:** use the tokens, classes and components in this file. No raw hex colours, no font sizes below 13 px, no new component when a listed one fits. If something is missing, add it here first.
 
 ---
 
 ## 1. Principles
-1. **Phone first.** Most owners and cashiers use a phone. Design at 360 px, then scale up.
-2. **Numbers are the product.** Money and quantities are large, aligned and easy to compare.
-3. **Plain words.** "Who owes you", not "Accounts receivable". Explain a term once in helper text if needed.
-4. **Every number leads somewhere.** Tiles, chart points and list rows are tappable and open the filtered detail.
-5. **Calm, not flashy.** Neutral surfaces, one brand color, status colors only for meaning.
+1. **Easy to read comes first.** Body text is 17 px on phones. Nothing is smaller than 13 px. Secondary text holds at least 5:1 contrast.
+2. **Numbers are the product.** One headline amount per screen; every amount right-aligned, tabular, two decimals, in the main text colour. Only negative amounts turn red, with a minus sign.
+3. **Lists, not cards.** Related figures and records sit in one grouped list with hairline dividers. No grids of stat boxes, no icon tiles, no shadows.
+4. **Colour never works alone.** Every state is an icon plus words ("Owes ₱5,200.00", "Running low").
+5. **Plain words.** "Customers owe you", not "Accounts receivable". Sentence case everywhere, never uppercase labels.
+6. **Phone first.** Design at 390 px; nothing may scroll sideways at 320 px except a table inside its own scroller.
 
 ---
 
-## 2. Design tokens
+## 2. Tokens
 
-Tokens are CSS variables in `app/globals.css`, mapped to Tailwind through the shadcn theme. Values below are given in hex for clarity; store them in the format your Tailwind version uses (HSL channels for Tailwind v3 shadcn, `oklch()` for Tailwind v4 shadcn).
+All colours are CSS variables stored as `r g b` channels, so Tailwind opacity modifiers work (`bg-black/40`). Light is the default theme. Dark applies when the owner picks it in **Settings → Appearance** (`<html data-theme="dark">`), or picks *Match this device* (`data-theme="system"`) and the device is dark. The choice is a cookie (`bp-theme`, `lib/theme.ts`) read by `app/layout.tsx`, so the page never flashes the wrong theme.
 
-### 2.1 Color — light theme
-| Token | Hex | Use |
+### 2.1 Brand colours (one job each)
+| Colour | Value | Token / class | Job |
+|---|---|---|---|
+| Midnight Emerald | `#0C1514` page, `#122120` surface | `page`, `surface` | Dark backgrounds: near-black with a pine tint |
+| Deep Pine | `#123D3D` | `pine`, `emerald-50` (dark), `emerald-900` (light) | Light-theme primary button and logo; dark-theme active menu item and success grounds |
+| Emerald Mint | `#3CD98E` | `mint`, `emerald-600` (dark) | Dark-theme primary button and logo; links, money in, success, the money-in chart |
+| Elegant Gold | `#D4AF37` | `gold`, `blue-*` | Highlights: the active menu marker and icon, picked chips, info, the money-out chart, the dark focus ring |
+
+### 2.2 Palette mapping
+Tailwind's palette names are kept so classes stay familiar, but each now means one thing and is defined for both themes:
+
+| Palette | Means | Typical classes |
 |---|---|---|
-| `--background` | `#FFFFFF` | Page background |
-| `--foreground` | `#0F172A` | Main text |
-| `--muted` | `#F1F5F9` | Subtle backgrounds, table header |
-| `--muted-foreground` | `#64748B` | Secondary text, labels |
-| `--card` | `#FFFFFF` | Cards |
-| `--card-foreground` | `#0F172A` | Card text |
-| `--border` | `#E2E8F0` | Borders, dividers |
-| `--input` | `#CBD5E1` | Input borders |
-| `--ring` | `#0F766E` | Focus ring |
-| `--primary` | `#0F766E` (teal 700) | Main actions, active nav, links |
-| `--primary-foreground` | `#FFFFFF` | Text on primary |
-| `--secondary` | `#F1F5F9` | Secondary buttons |
-| `--secondary-foreground` | `#0F172A` | |
-| `--accent` | `#CCFBF1` (teal 100) | Hover/selected rows, highlights |
-| `--accent-foreground` | `#134E4A` | |
-| `--destructive` | `#DC2626` | Delete, errors |
-| `--destructive-foreground` | `#FFFFFF` | |
+| `slate` | Neutrals with a pine tint | `text-slate-500` secondary text, `text-slate-400` captions, `border-slate-200` hairlines, `bg-slate-50/100` fills |
+| `emerald` | Deep Pine to Emerald Mint: brand, links, money in, success | `text-emerald-700`, `bg-emerald-50` |
+| `blue` | **Elegant Gold** (the name is historical) | `text-blue-600` gold ink, `bg-blue-50` gold tint, `bg-blue-500` gold bars |
+| `amber` | Warning orange: low stock, part paid, preview mode | `text-amber-600`, `bg-amber-50` |
+| `rose` | Negative, unpaid, errors, delete | `text-rose-600`, `bg-rose-50` |
+| `white` | **The surface colour** (white in light, `#122120` in dark) | `bg-white` = `bg-surface` |
 
-### 2.2 Color — dark theme
-| Token | Hex |
-|---|---|
-| `--background` | `#0B1120` |
-| `--foreground` | `#F1F5F9` |
-| `--muted` | `#1E293B` |
-| `--muted-foreground` | `#94A3B8` |
-| `--card` | `#111827` |
-| `--border` | `#1F2937` |
-| `--input` | `#334155` |
-| `--ring` | `#2DD4BF` |
-| `--primary` | `#14B8A6` |
-| `--primary-foreground` | `#042F2E` |
-| `--accent` | `#134E4A` |
-| `--accent-foreground` | `#CCFBF1` |
-| `--destructive` | `#EF4444` |
+Semantic tokens: `page`, `surface`, `ink` (main text), `brand`, `brand-edge`, `on-brand`, `danger`, `on-danger`, `focus`, `mint`, `pine`, `gold`. There are no `gray`, `red`, `green`, `violet`, `indigo` or `orange` classes; Tailwind will not generate them.
 
-### 2.3 Status colors (meaning only)
-Each status has a background, text and dot color. Never use color alone: always pair with a word.
-
-| Status token | Light bg / text | Used for |
+### 2.3 Key values
+| Token | Light | Dark |
 |---|---|---|
-| `--success` | `#DCFCE7` / `#166534` | Paid, In stock, Healthy food cost, profit up |
-| `--warning` | `#FEF3C7` / `#92400E` | Partial, Low stock, Watch food cost, cost-coverage warning |
-| `--danger` | `#FEE2E2` / `#991B1B` | Unpaid, Out of stock, High food cost, loss, negative stock |
-| `--info` | `#DBEAFE` / `#1E40AF` | Neutral notices, scheduled, demo mode |
-| `--neutral` | `#F1F5F9` / `#334155` | Draft, untracked, paused |
+| `page` | `#F3F6F5` | `#0C1514` |
+| `surface` | `#FFFFFF` | `#122120` |
+| `ink` | `#0E1A19` | `#E8EEEC` |
+| `slate-500` (secondary) | `#3A4D4A` | `#AEBFBB` |
+| `slate-400` (captions) | `#536663` | `#8FA39F` |
+| `slate-300` (control outlines) | `#7F918E` | `#557070` |
+| `slate-200` (hairlines) | `#CDD9D6` | `#253A38` |
+| `brand` (primary button) | `#123D3D` Deep Pine, text `#F2FBF7` | `#3CD98E` Emerald Mint, text `#0B1413` |
+| `emerald-700` (links, money in) | `#126B4B` | `#5FE3A5` |
+| `blue-600` (gold ink) | `#86690F` | `#D4AF37` |
+| `amber-600` (warning) | `#A04D0C` | `#FF9F5A` |
+| `rose-600` | `#B8321F` | `#FF7A6B` |
+| `focus` | `#123D3D` | `#D4AF37` |
 
-### 2.4 Chart colors
-`--chart-1 #0F766E` (sales / money in) · `--chart-2 #F59E0B` (expenses / money out) · `--chart-3 #6366F1` (profit) · `--chart-4 #EC4899` · `--chart-5 #64748B` (previous period, dashed). Money in is always chart-1 and money out chart-2 across every chart.
+Measured contrast (both themes): main text ≥ 14:1, secondary ≥ 8.7:1, captions ≥ 5.4:1, links ≥ 5.7:1, gold ink ≥ 4.8:1, state colours ≥ 5:1 on their grounds, control outlines ≥ 3:1, button text ≥ 10:1.
+
+### 2.4 Charts
+Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs plain colour strings, and the hook re-reads them when the theme changes. Money in = `moneyIn` (Emerald Mint), money out = `moneyOut` (Elegant Gold), profit and running lines = `profit` (neutral slate). Use `tooltipStyle(colors)` for tooltips and 13 px ticks.
 
 ### 2.5 Typography
-- **Font:** Inter (via `next/font`), fallback `system-ui, sans-serif`.
-- **Numbers:** `font-variant-numeric: tabular-nums` (`tabular-nums` class) on every amount, quantity, date and percentage.
+- **Font:** the system font (SF Pro on Apple devices, Segoe UI or Roboto elsewhere). No web font download.
+- **Sizes** (Tailwind classes are remapped): `text-xs` 13/18 · `text-sm` 15/21 · `text-base` 17/24 · `text-lg` 20/26 · `text-xl` 24/30 · `text-2xl` 28/34 · `text-3xl` 32/38 (page title) · `text-4xl` 44/48 (the one headline amount). Large sizes are tracked tighter automatically.
+- `font-extrabold` renders as 700. Use weight and size together for hierarchy.
+- Every table and `.tabular` element uses tabular figures.
+- Inputs are 17 px on phones so iOS does not zoom.
 
-| Token | Size / line height | Weight | Use |
-|---|---|---|---|
-| `text-display` | 30 / 36 | 700 | KPI values on Overview |
-| `text-h1` | 24 / 32 | 700 | Page title |
-| `text-h2` | 20 / 28 | 600 | Section title, dialog title |
-| `text-h3` | 16 / 24 | 600 | Card title |
-| `text-body` | 14 / 20 | 400 | Default text, table cells |
-| `text-small` | 12 / 16 | 500 | Labels, badges, helper text |
-
-Inputs use 16 px text on mobile so iOS does not zoom.
-
-### 2.6 Spacing, radius, shadow, motion
-- **Spacing scale:** Tailwind 4 px scale; use 1, 2, 3, 4, 6, 8, 12 (4–48 px). Card padding `p-4` mobile, `p-6` desktop. Gap between cards `gap-4`.
-- **Radius:** `--radius: 0.75rem` (cards, dialogs); inputs and buttons `rounded-md` (0.5rem); badges `rounded-full`.
-- **Shadow:** cards `shadow-sm`; popovers/dialogs `shadow-lg`. No other shadows.
-- **Motion:** 150 ms ease-out for hover/press, 200 ms for dialogs and sheets. Respect `prefers-reduced-motion`.
-- **Z-index:** nav 40, sheet/dialog 50, toast 100.
+### 2.6 Spacing, radius, elevation, motion
+- **Spacing:** Tailwind 4 px scale. Screen gutter 16 px on phones, 32 px on desktop. 24–32 px between sections.
+- **Radius:** `rounded-md` 8 (tags) · `rounded-lg` 10 · `rounded-xl` 14 (inputs, buttons, notes) · `rounded-2xl` 20 (sheets) · lists and cards 16.
+- **Elevation:** none. `shadow-*` classes are switched off. Layers are separated by hairline outlines; anything floating (toasts, sheets) gets a `slate-300` outline.
+- **Motion:** buttons scale to 0.97 on press (160 ms, `cubic-bezier(0.23, 1, 0.32, 1)`); sheets and toasts rise 16 px and fade in over 200 ms. Nothing bounces, lists and amounts never animate, and reduced motion swaps movement for a short fade.
 
 ---
 
 ## 3. Formatting rules
 | Data | Format | Example |
 |---|---|---|
-| Money | `Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })` | ₱1,234.50 |
-| Negative money | Minus sign + danger color | −₱1,200.00 |
-| Large KPI | Full value; compact (`₱1.2M`) only in chart axes | ₱1,250,000.00 |
+| Money | `money()` in `lib/format.ts` (`Intl.NumberFormat('en-PH', { style: 'currency', currency: 'PHP' })`) | ₱1,234.50 |
+| Negative money | Minus sign + `text-rose-600` | −₱1,200.00 |
+| Large amount | Full value; compact (`₱1.2M`) only on chart axes | ₱1,250,000.00 |
 | Percentage | 1 decimal | 32.5% |
-| Change vs previous | Arrow + % + word | ▲ 12.4% vs last month |
-| Date | `d MMM yyyy`, Asia/Manila | 10 Nov 2026 |
-| Date + time | `d MMM yyyy, h:mm a` | 10 Nov 2026, 3:05 PM |
-| Quantity | Up to 2 decimals, trim zeros | 2.5 kg |
-| Age | `Unpaid (40 days)` | |
-
-Use one shared formatter module (`lib/format.ts`); never format money inline.
+| Change vs previous | Trend icon + "Up 12%" / "Down 5%" | Up 12% |
+| Date | `dateLabel()`, Asia/Manila | Nov 12, 2026 |
+| Joining facts | Commas, never middle dots | Nov 12, 2026, Maria Santos |
+| Age of a balance | "2 days unpaid" in the detail line | |
 
 ---
 
-## 4. Layout rules
+## 4. Layout
 
-### 4.1 Breakpoints
-`sm 640` · `md 768` · `lg 1024` · `xl 1280`. Design at 360 px first.
+### 4.1 App frame (`components/AppShell.tsx`)
+- **Desktop (≥ 1024 px):** fixed left sidebar 256 px on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). The active item has a Deep Pine fill (`emerald-50`), `ink` text, a gold icon and a gold marker on its right edge.
+- **Phone and tablet:** a header with the business name, and a horizontal tab strip of the same menu under it. There is no bottom navigation bar and no floating add button.
+- Content fills the width beside the sidebar (16 px gutter on phones, 32 px on desktop, 40 px from 1536 px). Only running paragraphs keep a reading width. The page title (`text-3xl`) is the only title; screens do not repeat it inside a box.
 
-### 4.2 App shell
-- **Desktop (≥ lg):** fixed left sidebar 240 px (business name, menu built from enabled modules, user menu at bottom); top bar with page title, period selector and primary action.
-- **Mobile (< lg):** top bar (title + menu button) and a bottom navigation with up to 5 items: Overview, Sales, **New sale** (center, primary), Products/Inventory, More. "More" opens a sheet with the rest of the menu.
-- The menu is generated from `lib/modules.ts`; never hard-code module tabs.
-- Content max width 1280 px, centered; page padding `px-4` mobile, `px-6`–`px-8` desktop.
+### 4.2 List screen anatomy
+1. `ListHeader`: record count on the left, the main action on the right (full width on phones).
+2. Filter grid: `SearchBox` first, then selects and `DateRange`. Always `grid-cols-1` on phones.
+3. `FilterSummary` while filters are on: "Showing 3 of 12, totalling ₱9,200.00" and Clear filters. Counts and totals cover every match, not just the page.
+4. `ListBody` wraps one `.list` of rows, **10 per page** (`PAGE_SIZE` in `lib/useServerList.ts`), with the `Pager` under it ("Showing 11 to 20 of 134", Previous, Page 2 of 14, Next). Tapping a row opens or edits the record; delete is a grey `IconButton` at the end of the row that turns red on hover.
+5. Empty, loading and error states inside a `.card`. `ListBody` picks the state; only the list area changes, never the title, actions or filters.
+6. Search and filters run in the database (`search_*` functions, migration 024) through `useServerList`: 250 ms after the last keystroke, cursor paging, outdated answers dropped. Preview mode pages the sample data in memory.
 
-### 4.3 Page anatomy (every list page)
-1. Page header: title, short description (optional), primary action button on the right (full-width sticky bottom button on mobile for frequent actions like New sale).
-2. Filter bar: search box always visible, then filters (date range, status, category) and an active-filter chip row with "Clear".
-3. Content: table on desktop, card list on mobile (same data, same order).
-4. Totals row/summary for the filtered set.
-5. Empty, loading and error states (see §5.10).
+### 4.3 Summary screens (Overview, Inventory, Purchases, a customer, a project, Cash flow, Who owes you)
+One headline amount (`text-4xl`) with its label above and one line of context under it, then a `StatList` of the other figures. Module sections on the Overview are titled lists with a "View all" link. On desktop the Overview uses two columns (main 1.55 : side 1).
 
-### 4.4 Overview grid
-- KPI tiles: 2 columns on mobile, 4 on desktop.
-- Charts: full width on mobile, 2/3 + 1/3 split on desktop (trend + top lists).
-- Module widgets (stock value, restock soon, food cost) appear below core KPIs in the order of `lib/modules.ts`.
+### 4.4 Reports
+Analytical reports keep real tables, because comparing columns is their purpose. Tables sit in a `.card` with their own horizontal scroller; header cells are sentence case, semibold, `text-slate-500`.
 
 ### 4.5 Forms
-- One column on mobile, two columns on desktop for short fields; long forms in a sheet (mobile) or dialog (desktop).
-- Labels above inputs; required fields marked; errors under the field in danger color.
-- Primary action bottom right (desktop) / full-width bottom (mobile). Cancel is secondary.
+Labels above inputs, help text under them in `text-slate-500`, errors in an alert with an icon. Dialogs are bottom sheets on phones and centred on larger screens; the main button is full width at the bottom on phones with Cancel under it.
 
 ---
 
-## 5. Components (shadcn/ui based)
+## 5. Components
 
-Install with the shadcn CLI into `components/ui/`. App-specific components live in `components/` and are built from these.
+### 5.1 CSS classes (`app/globals.css`)
+| Class | Use |
+|---|---|
+| `.btn` + `.btn-primary` (Deep Pine in light, Emerald Mint in dark) / `.btn-light` (`.btn-secondary`) / `.btn-outline` / `.btn-danger` / `.btn-danger-soft`, size `.btn-sm` | Buttons: 52 px on phones, 44 px on larger screens, 36 px for `.btn-sm` |
+| `.field` | Text inputs, selects, textareas, date inputs |
+| `.link` | Text actions, in `emerald-700` |
+| `.card` | A flat container with a hairline outline |
+| `.list`, `.row`, `.row-title`, `.row-amount`, `.row-detail`, `.row-state` | Grouped list rows (title and amount on line one, detail and state on line two) |
+| `.seg` | Segmented control |
+| `.nav-item` | Sidebar and phone tab strip items |
+| `input[type=checkbox][role=switch]` | On/off switch, emerald when on |
+| `.skel` | Skeleton placeholder bar with a slow shimmer (none with reduced motion) |
+| `.search-loader-box`, `.search-loader` | The searching loader: three columns of 16 px squares stepping in turn, in `emerald-600`; it fades instead with reduced motion |
+| `.dp-*` | The calendar: `.dp-trigger` (the field), `.dp-pop`, `.dp-head`, `.dp-nav`, `.dp-day`, `.dp-today` (gold ring), `.dp-sel` (filled), `.dp-mid` (days inside a range), `.dp-out` (other month), `.dp-preset` / `.dp-preset-on` |
 
-### 5.1 Button
-Variants: `default` (primary), `secondary`, `outline`, `ghost`, `destructive`, `link`. Sizes: `sm` (32 px), `default` (40 px), `lg` (44 px, mobile primary). Icon buttons always have `aria-label`. Show a spinner and disable while submitting; never allow double submit on money actions.
+### 5.2 React components (`components/ui.tsx`)
+`Modal` (sheet on phones, Esc closes, locks scrolling) · `ConfirmDialog` (every delete) · `Form`, `FormRow` · `SearchBox` · `DateRange` (wraps `DateRangePicker`) · `ListBody`, `Pager` · `SkeletonRows`, `SkeletonStats`, `SearchingState` · `UnitSelect` · `Segmented` · `State` (icon + words, tones `pos`, `neg`, `warn`, `muted`, `info`) · `Badge` (small tags for categorical status: Booked, Active, Inactive) · `StatList` · `ListHeader` · `FilterSummary` · `IconButton` (44 px) · `BackButton` · `EmptyState`, `LoadingState`, `ErrorState`.
 
-### 5.2 Input, Select, Textarea, Checkbox, Switch, Date picker
-- Money input: `inputMode="decimal"`, ₱ prefix, right-aligned, 2 decimals on blur.
-- Quantity input: `inputMode="decimal"` with − / + steppers on mobile.
-- Date picker: shadcn Calendar in a Popover; presets for ranges (Today, This week, This month, Last month, Custom).
-- Switch is used for module toggles and "Track stock".
+From `components/DatePicker.tsx`: `DatePicker` (one date; `min`, `max`, `clearable`) and `DateRangePicker` (quick picks plus a two-click range). Both open a popover under the field on larger screens and a bottom sheet on phones, with day, month and year views and full keyboard use (arrows, Page Up/Down, Home/End, Enter, Esc). Never use `<input type="date">`.
 
-### 5.3 Card / KPI tile (`KpiTile`)
-Label (`text-small`, muted) → value (`text-display`, tabular) → change line (arrow + % + "vs previous period", success/danger color) → optional warning line. Whole tile is a button that opens the filtered tab; hover uses `--accent`.
+From `components/modules/Sales.tsx`: `PayState` (Paid / Owes ₱x / Unpaid ₱x) and `unpaidAge()`.
 
-### 5.4 Badge / StatusBadge
-`rounded-full`, `text-small`, status colors from §2.3, dot + text. Sale status: `Paid`, `Partial (12 days)`, `Unpaid (40 days)`. Stock: `In stock`, `Low`, `Out`, `Negative`. Food cost: `Healthy`, `Watch`, `High`.
+### 5.3 States
+- **Empty:** a plain icon, a title, one sentence and the main action.
+- **Loading:** skeleton rows or skeleton figures shaped like what is coming; never a blank page or a full-screen spinner.
+- **Searching:** the searching loader, inside the list area only.
+- **Error:** what failed in plain words and Try again. Never raw error text (Security.md §20).
+- **Notes and warnings:** an icon plus a sentence in `text-slate-600`; a tinted box only for preview mode and links that are shown once.
 
-### 5.5 Table (`DataTable`)
-shadcn Table + the existing generic table hook. Sticky header, zebra off, row hover `--accent`. Numeric columns right-aligned and tabular. Sortable headers show an arrow. Row click opens detail; row actions in a `⋯` dropdown. Below `md` switch to `CardList`.
-
-### 5.6 CardList (mobile rows)
-Each row: primary text (name/customer) + amount right-aligned on line 1; secondary info + StatusBadge on line 2. Min height 56 px.
-
-### 5.7 Dialog, Sheet, AlertDialog
-- Dialog (desktop) / Sheet from bottom (mobile) for create/edit forms.
-- AlertDialog for every delete: states what will be deleted and the effect (e.g. "Stock will be returned"). Destructive button on the right.
-
-### 5.8 Toast (Sonner)
-Success after save ("Sale saved"), error with a short reason. No toasts for routine navigation. Auto-dismiss 4 s; errors stay until closed.
-
-### 5.9 Charts
-Recharts (shadcn chart wrapper). Line/area for trends, horizontal bars for top lists. Tooltips show formatted money. Clickable points open the filtered tab. Previous period as dashed `--chart-5`.
-
-### 5.10 States
-- **Empty:** icon, one-sentence explanation, primary action ("Add your first product").
-- **Loading:** skeletons shaped like the content; never a blank page.
-- **Error:** what failed in plain words + "Try again". Never show raw error text or stack traces (Security.md §20).
-- **Warning banner:** for cost-coverage and negative-stock warnings, `--warning` colors, dismissible per session.
-- **Demo/preview mode:** persistent `--info` banner so nobody mistakes it for real data.
-
-### 5.11 Navigation
-Sidebar item: icon (lucide-react, 20 px) + label; active item has `--accent` background and `--primary` text. Bottom nav item: icon + 11 px label, active in `--primary`.
-
-### 5.12 Icons
-lucide-react only, 16 px inline / 20 px nav / 24 px empty states, stroke width 2.
+### 5.4 Icons
+lucide-react, 1.75 px stroke in navigation, 16–18 px in buttons and rows, 28 px in empty states. Icons appear only where they carry a state or an action, never as decoration.
 
 ---
 
 ## 6. Accessibility
-- Contrast: WCAG 2.1 AA (4.5:1 text, 3:1 large text and UI).
-- Visible focus ring (`--ring`, 2 px) on every interactive element.
-- Touch targets ≥ 44 × 44 px.
-- Every input has a `<label>`; errors linked with `aria-describedby`.
-- Status always has text, never color alone.
-- Dialogs trap focus and close with Esc.
+- Contrast: WCAG 2.1 AA in both themes (figures in §2.3).
+- Visible 2 px focus ring (`focus` token) on every interactive element.
+- Touch targets at least 44 × 44 px; chips and icon buttons extend their hit area.
+- Every input has a visible label; placeholders only show a format.
+- Status always has words, never colour alone.
+- Dialogs close with Esc and lock page scrolling; the toast region is `aria-live`.
+- Reduced motion is respected everywhere.
 
-## 7. Writing style (microcopy)
-- Sentence case for everything ("New sale", not "New Sale").
-- Verbs on buttons: "Save sale", "Record payment", "Add stock".
-- Money terms: Sales, Cash received, Who owes you, You owe suppliers, Gross profit, Net profit.
+## 7. Writing style
+- Sentence case everywhere, including buttons and table headers.
+- A button says what happens ("Record payment"), and the toast confirms it ("Payment recorded").
+- Money terms: Sales, Cash received, Customers owe you, You owe suppliers, Gross profit, Net profit.
 - Confirmations say the consequence: "Delete this sale? Its stock will be returned and its payments removed."
-
-## 8. Migration from current Tailwind classes
-1. Add tokens to `globals.css` and the Tailwind theme.
-2. Add shadcn components used above.
-3. Replace screens one at a time when they are next touched; don't do a big-bang rewrite.
-4. Remove hand-written duplicates once a screen is moved.
+- No exclamation marks, no emoji, no middle dots.

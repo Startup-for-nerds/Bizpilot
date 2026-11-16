@@ -315,3 +315,31 @@ You need the owner login and one staff or manager login in the same business (Se
 - [ ] Expenses: same paging, search (description, vendor, notes, category or amount), category, payment method and dates, with the total of all matches.
 - [ ] Customers: 50 at a time in A–Z order with Load more; each row's Sales, Total spent and Owed match the customer's page. A customer's page lists their sales 50 at a time with the right totals.
 - [ ] Signed in as a staff member without "See all sales": Sales and customer figures count only their own sales.
+## 26. New look: Midnight Emerald design (from branch `abib`, now in `working`) — no migration
+Run `npm run dev` on `working`. Check on a phone (or the browser's phone view at 390 px wide) and on a computer.
+- [ ] The app opens in **light** (Midnight Emerald light): pale grey-green background, white lists, dark text, a Deep Pine **BizPilot** mark and buttons. The active menu item is pale green with a gold marker on its right edge. Nothing is blue or purple.
+- [ ] **Settings → Appearance:** pick **Dark**; the whole app turns near-black pine with mint buttons and links and a gold active-menu marker, like the Midnight Emerald reference. Reload the page: it stays dark with no white flash. Pick **Match this device**, then switch your phone or computer between light and dark: the app follows. Pick **Light** again.
+- [ ] **Overview:** one big "Sales in this period" amount, then one list (Cash received, Customers owe you, Expenses, Gross profit, Net profit). There are no boxes with coloured icon squares. Tapping a row opens the matching screen.
+- [ ] **Sales, Expenses, Products & Services, Customers, Employees, Projects, Purchases, Suppliers, Menu, Appointments:** each is a list of two-line rows: name and amount on top, details and a status in words underneath ("Paid", "Owes ₱5,200.00", "Running low"). Tapping a row opens or edits that record. The grey bin at the end of a row asks before deleting.
+- [ ] Search and filters sit above each list; with a filter on, a line says "Showing X of Y" with **Clear filters**.
+- [ ] On a phone nothing runs off the right edge on any screen, and no row text is squeezed into a narrow column. Report tables scroll sideways inside their own box.
+- [ ] Text is easy to read everywhere: no tiny or pale grey text, no uppercase labels.
+- [ ] Forms (New sale, Add expense, etc.) slide up from the bottom on a phone with labels above every field; Esc closes them on a computer. The sign-in screen shows "Email address" and "Password" labels.
+- [ ] Reports: charts use mint green for money in and gold for money out, in both themes. Print still prints the report on white.
+- [ ] **Services → Calendar:** booked appointments are grey blocks, in-progress amber, done green; today's date has a dark circle.
+- [ ] **Settings → Modules:** each module has an on/off switch that turns Deep Pine (light) or mint (dark) when on.
+
+## 27. 10 per page, loading states, new calendar (from branch `abib`, now in `working`) — needs migration 030 (already on the live project)
+`abib`'s migration 024 (list search) was **not** merged: it clashes with migration 027 (hidden cost prices). Sales, Expenses and Customers search in the database through migration 030. Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page through the rows already loaded, as before, until a later migration moves them into the database. Run `npm run dev` on `working` and sign in.
+- [ ] **Sales, Expenses, Products & Services, Customers, Employees, Projects, Appointments, Purchases, Suppliers and Stock on hand** each show at most **10 rows**, with "Showing 1 to 10 of N" and **Previous / Page 1 of X / Next** under the list. Next and Previous move through the pages; the page jumps back to the title.
+- [ ] Type in a search box: a small block of nine green squares ("Searching…") appears **only where the list is**; the title, buttons and filters stay put. The results replace it once you stop typing (about a quarter of a second).
+- [ ] Search finds records that are not on the first page (pick an old sale's customer or amount, for example "3850"). Changing a filter or the dates goes back to page 1.
+- [ ] With filters on, "Showing X of Y, totalling ₱…" counts **all** matches, not just the 10 on screen.
+- [ ] Opening a screen for the first time shows grey placeholder rows (skeleton) for a moment instead of a spinner. Turning a page shows placeholder rows too.
+- [ ] Add, edit or delete a sale: the list refreshes by itself.
+- [ ] **Calendar:** every date field (sale date, expense date, purchase date, appointment, project dates, report periods, employee dates, evaluations) opens a BizPilot calendar instead of the browser's mm/dd/yyyy box. Today has a gold ring; the chosen day is filled. Tap the month name to jump by month or year. Days you are not allowed to pick (for example a future sale date) are faded.
+- [ ] On a computer the calendar opens under the field (above it near the bottom of the screen) and closes with Esc or a click outside. Arrow keys move the day, Enter picks it.
+- [ ] **Date filters** (Sales, Expenses, Purchases, reports) open one calendar with quick picks: Today, Yesterday, Last 7 days, Last 30 days, This month, Last month, This year, Any date. Pick a first day and a last day to set a range; the × in the field clears it.
+- [ ] On a phone the calendar slides up from the bottom. Long forms (New sale) can be scrolled all the way to the top on a phone.
+- [ ] A Staff account sees only what it saw before (search runs with the same access rules).
+

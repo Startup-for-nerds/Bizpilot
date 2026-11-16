@@ -3,21 +3,36 @@
 import { useState, type ReactNode } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import { LoadingState } from "./ui";
+import { SkeletonStats } from "./ui";
 
 const INDUSTRIES = ["Retail", "Restaurant & Cafe", "Distribution & Wholesale", "Professional Services", "Other"];
 
 function Logo({ title, subtitle }: { title: string; subtitle: string }) {
   return (
     <div className="mb-7 flex items-center gap-3">
-      <div className="rounded-xl bg-blue-600 p-3 text-white"><BriefcaseBusiness size={22} /></div>
+      <div className="grid h-12 w-12 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={22} /></div>
       <div><h1 className="text-2xl font-bold">{title}</h1><p className="text-sm text-slate-500">{subtitle}</p></div>
     </div>
   );
 }
 
 export function FullScreenLoading() {
-  return <main className="flex min-h-screen items-center justify-center"><LoadingState label="Loading your workspace..." /></main>;
+  // A skeleton of the app frame, so the page keeps its shape while the workspace loads.
+  return (
+    <div className="min-h-screen" role="status" aria-label="Loading your workspace">
+      <aside aria-hidden className="fixed inset-y-0 left-0 hidden w-64 border-r border-slate-200 bg-surface px-4 py-6 lg:block">
+        <div className="mb-8 flex items-center gap-3 px-2"><span className="skel h-9 w-9 rounded-xl" /><span className="skel h-5 w-24" /></div>
+        <div className="space-y-4 px-3">{Array.from({ length: 9 }, (_, i) => <span key={i} className="skel h-4" style={{ width: `${55 + ((i * 17) % 35)}%` }} />)}</div>
+      </aside>
+      <main className="lg:pl-64">
+        <div aria-hidden className="flex min-h-[64px] items-center border-b border-slate-200 bg-surface px-4 md:px-8"><span className="skel h-5 w-40" /></div>
+        <div className="px-4 pt-6 md:px-8 md:pt-8">
+          <span aria-hidden className="skel mb-6 h-9 w-56" />
+          <div className="max-w-3xl"><SkeletonStats rows={4} label="Loading your workspace" /></div>
+        </div>
+      </main>
+    </div>
+  );
 }
 
 export function FullScreenError({ message, onRetry, onSignOut }: { message: string; onRetry: () => void; onSignOut: () => void }) {
@@ -25,7 +40,7 @@ export function FullScreenError({ message, onRetry, onSignOut }: { message: stri
     <main className="flex min-h-screen items-center justify-center p-5">
       <div className="card w-full max-w-md p-8 text-center">
         <h1 className="text-lg font-bold">We could not load your workspace</h1>
-        <p className="mt-2 text-sm text-rose-700">{message}</p>
+        <p role="alert" className="mt-2 text-base text-rose-600">{message}</p>
         <p className="mt-2 text-xs text-slate-500">If this mentions a missing table or function, run the latest SQL migration (see README).</p>
         <div className="mt-5 flex justify-center gap-2">
           <button className="btn btn-primary" onClick={onRetry}>Try again</button>
@@ -56,20 +71,22 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
 
   return (
     <main className="flex min-h-screen items-center justify-center p-5">
-      <form onSubmit={submit} className="card w-full max-w-md p-8">
+      <form onSubmit={submit} className="card w-full max-w-md p-6 sm:p-8">
         <Logo title="BizPilot" subtitle="Business clarity starts here." />
         {notice}
         <h2 className="text-xl font-bold">{mode === "login" ? "Welcome back" : "Create your account"}</h2>
         <p className="mb-5 mt-1 text-sm text-slate-500">Sign in to access your business workspace.</p>
         <div className="space-y-3">
-          <input className="field" type="email" autoComplete="email" placeholder="Email address" value={email} onChange={(e) => setEmail(e.target.value)} />
-          <input className="field" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="Password (minimum 6 characters)" value={password} onChange={(e) => setPassword(e.target.value)} />
-          <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
+          <label className="block text-sm font-semibold">Email address
+            <input className="field mt-2 font-normal" type="email" autoComplete="email" placeholder="e.g. owner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+          <label className="block text-sm font-semibold">Password
+            <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="At least 6 characters" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+          <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
         </div>
-        {message && <p className="mt-4 text-sm text-rose-600">{message}</p>}
+        {message && <p role="alert" className="mt-4 text-sm text-rose-600">{message}</p>}
         <p className="mt-5 text-center text-sm text-slate-500">
           {mode === "login" ? "New to BizPilot?" : "Already have an account?"}{" "}
-          <button type="button" className="font-bold text-blue-600" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setMessage(""); }}>
+          <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setMessage(""); }}>
             {mode === "login" ? "Create account" : "Sign in"}
           </button>
         </p>
@@ -96,7 +113,7 @@ export function BusinessSetup() {
 
   return (
     <main className="flex min-h-screen items-center justify-center p-5">
-      <form onSubmit={submit} className="card w-full max-w-lg p-8">
+      <form onSubmit={submit} className="card w-full max-w-lg p-6 sm:p-8">
         <Logo title="Set up your business" subtitle="Create your first workspace." />
         <div className="space-y-4">
           <label className="block text-sm font-semibold">Business name
@@ -107,10 +124,10 @@ export function BusinessSetup() {
               {INDUSTRIES.map((x) => <option key={x}>{x}</option>)}
             </select>
           </label>
-          <button className="btn btn-primary w-full py-3" disabled={busy}>{busy ? "Creating..." : "Create workspace"}</button>
+          <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Creating..." : "Create workspace"}</button>
           {message && <p className="text-sm text-rose-600">{message}</p>}
-          <p className="text-center text-xs text-slate-400">Joining someone else&rsquo;s business? Open the invite link they sent you instead of creating a workspace.</p>
-          <button type="button" className="w-full text-center text-xs text-slate-400 hover:text-slate-600" onClick={signOut}>Sign out</button>
+          <p className="text-center text-sm text-slate-500">Joining someone else&rsquo;s business? Open the invite link they sent you instead of creating a workspace.</p>
+          <button type="button" className="link mx-auto block min-h-[44px] text-sm" onClick={signOut}>Sign out</button>
         </div>
       </form>
     </main>

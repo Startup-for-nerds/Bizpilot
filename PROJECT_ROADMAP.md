@@ -20,7 +20,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Hide cost prices and profit (027), change a member's role (028), booking fix and recurring appointments (029) | ✅ Built 13 Nov, on GitHub (`kirky-dog`) and applied to the live project. Click-through test (checklist section 24) still open. Recurring appointment screens wait until after launch. |
 | Email delivery | ⏸ Built, never set up. |
 
-- **Latest code:** GitHub `Startup-for-nerds/Bizpilot`, branch `kirky-dog` (includes the merge of `working`).
+- **Latest code:** branch `working` (16 Nov 2026): `kirky-dog` (migrations 024–030) plus the new look from `abib`. `abib`'s migration 024 (list search) was not merged because it clashes with 027; see `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8.1.
 - **Live database:** Supabase project in Singapore, migrations 001–029.
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 

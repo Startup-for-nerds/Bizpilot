@@ -112,12 +112,12 @@ function Thumb({ att, onRemove }: { att: Attachment; onRemove: () => void }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={url} alt={att.file_name} className="h-28 w-full object-cover" />
         ) : (
-          <div className="flex h-28 w-full flex-col items-center justify-center bg-slate-50 text-slate-400"><FileText size={26} /><span className="mt-1 text-[11px]">{failed ? "Unavailable" : att.mime_type === "application/pdf" ? "PDF" : "Loading..."}</span></div>
+          <div className="flex h-28 w-full flex-col items-center justify-center bg-slate-50 text-slate-400"><FileText size={26} /><span className="mt-1 text-xs">{failed ? "Unavailable" : att.mime_type === "application/pdf" ? "PDF" : "Loading..."}</span></div>
         )}
       </a>
-      <div className="flex items-center justify-between px-2 py-1.5 text-[11px] text-slate-500">
+      <div className="flex items-center justify-between px-2 py-1.5 text-xs text-slate-500">
         <span className="truncate">{att.file_name} · {formatBytes(att.size_bytes)}</span>
-        <button type="button" aria-label={`Remove ${att.file_name}`} className="ml-1 shrink-0 text-slate-400 hover:text-rose-600" onClick={onRemove}><Trash2 size={13} /></button>
+        <button type="button" aria-label={`Remove ${att.file_name}`} className="ml-1 shrink-0 text-slate-400 hover:text-rose-600" onClick={onRemove}><Trash2 size={16} /></button>
       </div>
     </div>
   );

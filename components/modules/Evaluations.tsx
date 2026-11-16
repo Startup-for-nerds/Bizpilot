@@ -1,5 +1,6 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useMemo, useState } from "react";
 import { Copy, FileText, Link2, Lock, Pencil, Plus, ShieldCheck, Trash2 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
@@ -41,17 +42,17 @@ export default function Evaluations() {
 
   return (
     <section className="card overflow-hidden">
-      <div className="flex items-start gap-3 border-b border-slate-100 bg-emerald-50/60 p-4 text-xs leading-5 text-emerald-900">
+      <div className="flex items-start gap-3 border-b border-slate-100 bg-emerald-50/60 p-4 text-sm text-ink">
         <ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
         <p><strong>Confidential.</strong> An evaluation can be opened only by the person who wrote it, the employees assigned to its appointment, and the owner and admins. To give a copy to the client or guardian, create a private link that expires.</p>
       </div>
       <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search title, client or file name" />
-        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> New evaluation</button>
+        <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={17} /> New evaluation</button>
       </div>
       {evaluations.loading ? <LoadingState /> : evaluations.error ? <ErrorState message={evaluations.error} onRetry={evaluations.reload} /> : evaluations.rows.length === 0 ? (
         <EmptyState icon={Lock} title="No evaluations you can see yet" text="Add an evaluation after a session: a short note, a file (PDF, Word or photo), or both. You only see evaluations you wrote or are assigned to."
-          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={15} /> Add an evaluation</button>} />
+          action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={17} /> Add an evaluation</button>} />
       ) : rows.length === 0 ? <EmptyState icon={FileText} title="Nothing here" text="No evaluation matches your search." /> : (
         <ul className="divide-y divide-slate-100">
           {rows.map((e) => {
@@ -62,12 +63,12 @@ export default function Evaluations() {
                   <div className="flex flex-wrap items-center gap-2"><span className="font-semibold">{e.title}</span>{live > 0 && <Badge tone="blue">{live} active link{live > 1 ? "s" : ""}</Badge>}{!mine && <Badge tone="slate">Written by a colleague</Badge>}</div>
                   <div className="mt-1 text-xs text-slate-500">{cust(e.customer_id)} · {dayLabel(e.evaluation_date + "T12:00:00")}{a ? ` · ${a.service_name}` : ""}</div>
                   {e.summary && <p className="mt-2 max-w-2xl whitespace-pre-line text-sm text-slate-600">{e.summary}</p>}
-                  {e.file_name && <button className="mt-2 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-200" onClick={() => open(e)}><FileText size={13} /> {e.file_name}{e.size_bytes ? ` · ${formatBytes(e.size_bytes)}` : ""}</button>}
+                  {e.file_name && <button className="mt-2 inline-flex items-center gap-1.5 rounded-xl bg-slate-100 px-2.5 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-200" onClick={() => open(e)}><FileText size={16} /> {e.file_name}{e.size_bytes ? ` · ${formatBytes(e.size_bytes)}` : ""}</button>}
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  <button className="btn btn-secondary" onClick={() => setSharing(e)}><Link2 size={14} /> Share with client</button>
-                  {mine && <button aria-label={`Edit ${e.title}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(e)}><Pencil size={15} /></button>}
-                  {(mine || isAdmin) && <button aria-label={`Delete ${e.title}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(e)}><Trash2 size={15} /></button>}
+                  <button className="btn btn-secondary" onClick={() => setSharing(e)}><Link2 size={16} /> Share with client</button>
+                  {mine && <button aria-label={`Edit ${e.title}`} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" onClick={() => setEditing(e)}><Pencil size={17} /></button>}
+                  {(mine || isAdmin) && <button aria-label={`Delete ${e.title}`} className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(e)}><Trash2 size={17} /></button>}
                 </div>
               </li>
             );
@@ -104,7 +105,7 @@ function EvaluationForm({ ev, onClose, onSaved }: { ev: Evaluation | null; onClo
       <Form onSubmit={save} error={error} submitLabel={ev ? "Save changes" : "Save evaluation"} onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Client *"><select className="field" disabled={!!ev} value={f.customer_id} onChange={(e) => { set("customer_id", e.target.value); set("appointment_id", ""); }}><option value="">Choose a client</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
-          <FormRow label="Date"><input className="field" type="date" value={f.date} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Date"><DatePicker value={f.date} onChange={(v) => set("date", v)} /></FormRow>
         </div>
         <FormRow label="For which appointment?" hint={ev ? "The appointment cannot be changed after saving." : crew.length ? `Employees on it can open this evaluation: ${crew.join(", ")}.` : "Optional. Choosing one lets the employees assigned to it open this evaluation. Without one, only you and the owner/admins can."}>
           <select className="field" disabled={!!ev || !f.customer_id} value={f.appointment_id} onChange={(e) => set("appointment_id", e.target.value)}>
@@ -146,15 +147,15 @@ function ShareDialog({ ev, onClose }: { ev: Evaluation; onClose: () => void }) {
   return (
     <Modal title="Share with the client" subtitle={`${ev.title} · ${client}`} onClose={onClose} wide>
       <div className="space-y-5">
-        {isDemo && <p role="status" className="rounded-lg bg-amber-50 p-3 text-xs text-amber-700">Demo mode: this link will not open for anyone, because nothing is saved to a database. In your connected workspace it works.</p>}
+        {isDemo && <p role="status" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-700">Demo mode: this link will not open for anyone, because nothing is saved to a database. In your connected workspace it works.</p>}
         {made ? (
           <div className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
             <p className="text-sm font-semibold text-emerald-900">Link and PIN created. They are shown only now, so copy both before closing.</p>
-            <div className="flex gap-2"><input readOnly aria-label="Private link" className="field text-xs" value={made.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn btn-primary" onClick={() => copy(made.url, "Link")}><Copy size={14} /> Copy link</button></div>
-            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-white p-3">
-              <span className="text-xs font-bold uppercase tracking-wide text-slate-500">PIN</span>
-              <span aria-label="PIN" className="font-mono text-2xl font-extrabold tracking-[0.3em] text-slate-900">{made.pin}</span>
-              <button type="button" className="btn btn-secondary" onClick={() => copy(made.pin, "PIN")}><Copy size={14} /> Copy PIN</button>
+            <div className="flex gap-2"><input readOnly aria-label="Private link" className="field" value={made.url} onFocus={(e) => e.currentTarget.select()} /><button type="button" className="btn btn-primary" onClick={() => copy(made.url, "Link")}><Copy size={16} /> Copy link</button></div>
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-surface p-3">
+              <span className="text-sm font-semibold text-slate-500">PIN</span>
+              <span aria-label="PIN" className="font-mono text-2xl font-extrabold text-slate-900">{made.pin}</span>
+              <button type="button" className="btn btn-secondary" onClick={() => copy(made.pin, "PIN")}><Copy size={16} /> Copy PIN</button>
             </div>
             <p className="text-xs leading-5 text-emerald-800"><strong>Send the link and the PIN separately</strong>, for example the link by message and the PIN by a phone call, so one lost message is not enough to open it. Five wrong PINs lock the link for good.{made.expires ? ` The link stops working on ${when(made.expires)}.` : ""}</p>
             <button type="button" className="text-xs font-semibold text-emerald-900 underline" onClick={() => setMade(null)}>Create another link</button>

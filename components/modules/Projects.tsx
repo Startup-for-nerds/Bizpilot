@@ -1,17 +1,20 @@
 "use client";
 
+import { DatePicker } from "../DatePicker";
 import { useMemo, useState } from "react";
-import { ArrowLeft, FolderKanban, Pencil, Plus, Receipt, Search, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowDownLeft, FolderKanban, Pencil, Plus, Receipt, Search, Trash2, TrendingDown } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import { EXPENSE_METHODS } from "@/lib/expenses";
-import { clientProfitability, PROJECT_STATUS, PROJECT_TONE, projectStats } from "@/lib/projects";
+import { clientProfitability, PROJECT_STATUS, PROJECT_TONE, projectStats, statsFromTotals } from "@/lib/projects";
 import type { Project, ProjectStatus } from "@/lib/types";
-import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, LoadingState, Modal, SearchBox } from "../ui";
-import { StatusBadge } from "./Sales";
+import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
+import { onServer, searchPage } from "@/lib/search-api";
+import { PayState } from "./Sales";
 
 const today = () => dayKey(new Date());
-const profitTone = (n: number) => (n < 0 ? "text-rose-600" : "text-emerald-700");
+const profitTone = (n: number) => (n < 0 ? "text-rose-600" : "text-ink");
 
 export default function Projects() {
   const [tab, setTab] = useState<"projects" | "clients">("projects");
@@ -19,58 +22,64 @@ export default function Projects() {
   if (viewing) return <ProjectPage id={viewing} onBack={() => setViewing(null)} />;
   return (
     <div className="space-y-6">
-      <div role="tablist" className="inline-flex gap-1 rounded-xl bg-slate-100 p-1 text-sm font-semibold">
-        {([["projects", "Projects"], ["clients", "Profit by client"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`rounded-lg px-4 py-2 transition ${tab === k ? "bg-white text-blue-700 shadow-sm" : "text-slate-500"}`}>{l}</button>)}
+      <div role="tablist" aria-label="Projects views" className="seg max-w-full overflow-x-auto">
+        {([["projects", "Projects"], ["clients", "Profit by client"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {tab === "projects" ? <ProjectList onOpen={setViewing} /> : <ClientProfit />}
     </div>
   );
 }
 
+type ProjectRow = Project & { customer_name?: string | null; billed?: number; collected?: number; expenses?: number; sales_count?: number };
+
 function ProjectList({ onOpen }: { onOpen: (id: string) => void }) {
-  const { projects, sales, expenses, customers, notify } = useWorkspace();
+  const { projects, sales, expenses, customers, notify, business, isDemo } = useWorkspace();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("open");
   const [editing, setEditing] = useState(false);
   const client = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "No client";
-  const rows = useMemo(() => {
+  const remote = !isDemo && !!business && onServer("search_projects");
+  // Demo mode: filter the sample rows in memory, the same way the database function does.
+  const demoRows = useMemo(() => {
+    if (remote) return [];
     const term = q.trim().toLowerCase();
     return projects.rows.filter((p) => (status === "all" ? true : status === "open" ? ["planned", "active", "on_hold"].includes(p.status) : p.status === status) &&
-      (!term || p.name.toLowerCase().includes(term) || client(p.customer_id).toLowerCase().includes(term)))
-      .map((p) => ({ p, s: projectStats(p, sales.rows, expenses.rows) }));
+      (!term || p.name.toLowerCase().includes(term) || client(p.customer_id).toLowerCase().includes(term))) as ProjectRow[];
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [projects.rows, sales.rows, expenses.rows, customers.rows, q, status]);
+  }, [remote, projects.rows, customers.rows, q, status]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_status: status };
+  const list = useServerList<ProjectRow>({
+    query: JSON.stringify(params), version: projects.version + sales.version + expenses.version, remote, demoRows,
+    fetchPage: (after) => searchPage("search_projects", params, after),
+  });
+  const allCount = remote ? Number(list.extra.all_count ?? 0) : projects.rows.length;
   return (
-    <section className="card overflow-hidden">
-      <div className="grid gap-3 border-b border-slate-100 p-4 lg:grid-cols-[1fr_200px_auto]">
+    <section>
+      <ListHeader summary={list.status === "loading" ? "Loading projects" : `${allCount} project${allCount === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> New project</button>} />
+      <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_220px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search project or client" />
-        <select className="field" aria-label="Project status filter" value={status} onChange={(e) => setStatus(e.target.value)}>
+        <select className="field" aria-label="Project status" value={status} onChange={(e) => setStatus(e.target.value)}>
           <option value="open">Open projects</option><option value="all">All projects</option>{(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((s) => <option key={s} value={s}>{PROJECT_STATUS[s]}</option>)}
         </select>
-        <button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={15} /> New project</button>
       </div>
-      {projects.loading ? <LoadingState /> : projects.error ? <ErrorState message={projects.error} onRetry={projects.reload} /> : projects.rows.length === 0 ? (
-        <EmptyState icon={FolderKanban} title="No projects yet" text="Create a project for each client job. Bill the client from it, add its expenses, and see its profit."
-          action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={15} /> Create your first project</button>} />
-      ) : rows.length === 0 ? <EmptyState icon={Search} title="No matches" text="No project matches your search or filter." /> : (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Project</th><th className="px-5 py-3">Status</th><th className="px-5 py-3 text-right">Budget</th><th className="px-5 py-3 text-right">Billed</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Expenses</th><th className="px-5 py-3 text-right">Profit</th></tr></thead>
-            <tbody className="divide-y divide-slate-100">
-              {rows.map(({ p, s }) => (
-                <tr key={p.id} className="cursor-pointer hover:bg-slate-50" onClick={() => onOpen(p.id)}>
-                  <td className="px-5 py-4"><div className="font-semibold text-blue-700">{p.name}</div><div className="text-xs text-slate-400">{client(p.customer_id)}{p.due_date ? ` · due ${dateLabel(p.due_date)}` : ""}</div></td>
-                  <td className="px-5 py-4"><Badge tone={PROJECT_TONE[p.status]}>{PROJECT_STATUS[p.status]}</Badge></td>
-                  <td className="px-5 py-4 text-right text-slate-500">{Number(p.budget) > 0 ? money(Number(p.budget)) : "—"}</td>
-                  <td className="px-5 py-4 text-right">{money(s.billed)}{s.budgetUsed != null && <div className="text-xs text-slate-400">{s.budgetUsed}% of budget</div>}</td>
-                  <td className="px-5 py-4 text-right">{money(s.collected)}</td><td className="px-5 py-4 text-right">{money(s.expenses)}</td>
-                  <td className={`px-5 py-4 text-right font-bold ${profitTone(s.profit)}`}>{money(s.profit)}{s.margin != null && <div className="text-xs font-normal text-slate-400">{s.margin}%</div>}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <ListBody list={list} filtered={!!q.trim() || status !== "open"}
+        empty={<EmptyState icon={FolderKanban} title={status === "open" && allCount > 0 ? "No open projects" : "No projects yet"} text={status === "open" && allCount > 0 ? "Every project is completed or cancelled. Choose All projects to see them." : "Create a project for each client job. Bill the client from it, add its expenses, and see its profit."}
+          action={<button className="btn btn-primary" onClick={() => setEditing(true)}><Plus size={18} /> New project</button>} />}
+        noMatch={<EmptyState icon={Search} title="No matches" text="No project matches your search or filter." action={<button className="btn btn-light" onClick={() => { setQ(""); setStatus("open"); }}>Clear filters</button>} />}>
+        <div className="list">
+          {list.rows.map((row) => {
+            const p = row, s = remote ? statsFromTotals(p, { billed: row.billed ?? 0, collected: row.collected ?? 0, expenses: row.expenses ?? 0, salesCount: row.sales_count ?? 0 }) : projectStats(p, sales.rows, expenses.rows);
+            return (
+              <button key={p.id} type="button" className="row" onClick={() => onOpen(p.id)}>
+                <span className="row-title">{p.name}</span>
+                <span className="row-amount">{money(s.profit)}<span className="font-normal text-slate-500"> profit</span></span>
+                <span className="row-detail">{[PROJECT_STATUS[p.status], row.customer_name ?? client(p.customer_id), `billed ${money(s.billed)}${s.budgetUsed != null ? ` (${s.budgetUsed}% of budget)` : ""}`, p.due_date ? `due ${dateLabel(p.due_date)}` : null].filter(Boolean).join(", ")}</span>
+                {s.profit < 0 ? <State tone="neg" icon={TrendingDown}>Losing money</State> : s.outstanding > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>{`${money(s.outstanding)} to collect`}</State> : <span />}
+              </button>
+            );
+          })}
         </div>
-      )}
+      </ListBody>
       {editing && <ProjectForm project={null} onClose={() => setEditing(false)} onSaved={(m, id) => { setEditing(false); notify(m); if (id) onOpen(id); }} />}
     </section>
   );
@@ -80,16 +89,16 @@ function ClientProfit() {
   const { projects, sales, expenses, customers } = useWorkspace();
   const rows = useMemo(() => clientProfitability(projects.rows, sales.rows, expenses.rows, customers.rows), [projects.rows, sales.rows, expenses.rows, customers.rows]);
   return (
-    <section className="card overflow-hidden">
-      <p className="border-b border-slate-100 p-4 text-xs text-slate-400">Totals across each client&apos;s projects. Profit = billed minus the expenses linked to those projects. Sales that are not on a project are not included here.</p>
-      {rows.length === 0 ? <EmptyState icon={FolderKanban} title="Nothing to show yet" text="Create projects for your clients and bill them to see which clients make you the most." /> : (
-        <div className="overflow-x-auto">
+    <section>
+      <p className="mb-4 max-w-3xl text-base text-slate-600">Totals across each client&apos;s projects. Profit is what you billed minus the expenses linked to those projects. Sales that are not on a project are not included.</p>
+      {rows.length === 0 ? <div className="card"><EmptyState icon={FolderKanban} title="Nothing to show yet" text="Create projects for your clients and bill them to see which clients make you the most." /></div> : (
+        <div className="card overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-400"><tr><th className="px-5 py-3">Client</th><th className="px-5 py-3 text-right">Projects</th><th className="px-5 py-3 text-right">Billed</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Still owed</th><th className="px-5 py-3 text-right">Expenses</th><th className="px-5 py-3 text-right">Profit</th></tr></thead>
+            <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-5 py-3">Client</th><th className="px-5 py-3 text-right">Projects</th><th className="px-5 py-3 text-right">Billed</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Still owed</th><th className="px-5 py-3 text-right">Expenses</th><th className="px-5 py-3 text-right">Profit</th></tr></thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((r) => (
                 <tr key={r.customer_id ?? "none"}><td className="px-5 py-4 font-semibold">{r.name}</td><td className="px-5 py-4 text-right">{r.projects}</td><td className="px-5 py-4 text-right">{money(r.billed)}</td><td className="px-5 py-4 text-right">{money(r.collected)}</td>
-                  <td className="px-5 py-4 text-right text-amber-700">{money(r.outstanding)}</td><td className="px-5 py-4 text-right">{money(r.expenses)}</td><td className={`px-5 py-4 text-right font-bold ${profitTone(r.profit)}`}>{money(r.profit)}</td></tr>
+                  <td className="px-5 py-4 text-right text-slate-600">{money(r.outstanding)}</td><td className="px-5 py-4 text-right">{money(r.expenses)}</td><td className={`px-5 py-4 text-right font-bold ${profitTone(r.profit)}`}>{money(r.profit)}</td></tr>
               ))}
             </tbody>
           </table>
@@ -108,74 +117,80 @@ function ProjectPage({ id, onBack }: { id: string; onBack: () => void }) {
   const [addingExpense, setAddingExpense] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [link, setLink] = useState("");
-  if (!p) return <div className="space-y-4"><button className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700" onClick={onBack}><ArrowLeft size={15} /> Back to projects</button><EmptyState icon={FolderKanban} title="Project not found" text="It may have been deleted." /></div>;
+  if (!p) return <div className="space-y-4"><BackButton label="Back to projects" onClick={onBack} /><EmptyState icon={FolderKanban} title="Project not found" text="It may have been deleted." /></div>;
   const s = projectStats(p, sales.rows, expenses.rows);
   const mySales = sales.rows.filter((x) => x.project_id === p.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date));
   const myExpenses = expenses.rows.filter((x) => x.project_id === p.id).sort((a, b) => b.expense_date.localeCompare(a.expense_date));
   const client = customers.rows.find((c) => c.id === p.customer_id)?.name;
   const linkable = sales.rows.filter((x) => !x.project_id && (!p.customer_id || x.customer_id === p.customer_id)).slice(0, 50);
-  const stat = (l: string, v: string, tone = "") => <div className="rounded-xl bg-slate-50 p-3 text-center"><div className="text-xs text-slate-400">{l}</div><div className={`mt-1 font-extrabold ${tone}`}>{v}</div></div>;
-
   return (
-    <div className="space-y-6">
-      <button className="inline-flex items-center gap-2 text-sm font-semibold text-blue-700 hover:underline" onClick={onBack}><ArrowLeft size={15} /> Back to projects</button>
-      <section className="card p-5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <div className="flex flex-wrap items-center gap-2"><h2 className="text-xl font-extrabold">{p.name}</h2><Badge tone={PROJECT_TONE[p.status]}>{PROJECT_STATUS[p.status]}</Badge></div>
-            <p className="mt-1 text-sm text-slate-500">{client ?? "No client"}{p.start_date ? ` · starts ${dateLabel(p.start_date)}` : ""}{p.due_date ? ` · due ${dateLabel(p.due_date)}` : ""}</p>
-            {p.description && <p className="mt-2 text-sm text-slate-600">{p.description}</p>}
+    <div className="space-y-8">
+      <div>
+        <BackButton label="Back to projects" onClick={onBack} />
+        <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2"><h2 className="text-2xl font-bold">{p.name}</h2><Badge tone={PROJECT_TONE[p.status]}>{PROJECT_STATUS[p.status]}</Badge></div>
+            <p className="mt-1 text-base text-slate-600">{[client ?? "No client", p.start_date ? `starts ${dateLabel(p.start_date)}` : null, p.due_date ? `due ${dateLabel(p.due_date)}` : null].filter(Boolean).join(", ")}</p>
+            {p.description && <p className="mt-2 max-w-2xl text-base text-slate-600">{p.description}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <select className="field !w-auto" aria-label="Change project status" value={p.status} onChange={async (e) => { const r = await projects.update(p.id, { status: e.target.value as ProjectStatus }); notify(r.error ?? "Status updated."); }}>
+            <select className="field !w-auto" aria-label="Project status" value={p.status} onChange={async (e) => { const r = await projects.update(p.id, { status: e.target.value as ProjectStatus }); notify(r.error ?? "Status updated."); }}>
               {(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((x) => <option key={x} value={x}>{PROJECT_STATUS[x]}</option>)}
             </select>
-            <button className="btn btn-light" onClick={() => setEditing(true)}><Pencil size={14} /> Edit</button>
-            {canDelete && <button aria-label="Delete project" className="rounded-lg p-2 text-rose-500 hover:bg-rose-50" onClick={() => setDeleting(true)}><Trash2 size={16} /></button>}
+            <button className="btn btn-light" onClick={() => setEditing(true)}><Pencil size={16} /> Edit</button>
+            {canDelete && <button className="btn btn-danger-soft" onClick={() => setDeleting(true)}><Trash2 size={16} /> Delete</button>}
           </div>
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-          {stat("Budget", Number(p.budget) > 0 ? money(Number(p.budget)) : "—")}{stat("Billed", money(s.billed))}{stat("Collected", money(s.collected))}
-          {stat("Still owed", money(s.outstanding), s.outstanding > 0 ? "text-amber-700" : "")}{stat("Expenses", money(s.expenses))}{stat("Profit", money(s.profit) + (s.margin != null ? ` (${s.margin}%)` : ""), profitTone(s.profit))}
+      </div>
+
+      <section>
+        <div className="text-base text-slate-500">Profit so far</div>
+        <div className="mt-1 text-4xl font-bold tabular">{money(s.profit)}</div>
+        <div className="mt-2">{s.profit < 0 ? <State tone="neg" icon={TrendingDown}>Losing money</State> : s.margin != null ? <State tone="muted">{`${s.margin}% of what you billed`}</State> : null}</div>
+        <div className="list mt-5">
+          <div className="row"><span className="row-title">Billed</span><span className="row-amount text-xl font-bold">{money(s.billed)}</span>
+            <span className="row-detail">{Number(p.budget) > 0 ? `Budget ${money(Number(p.budget))}` : "No budget set"}</span>{s.budgetUsed != null ? <State tone={s.budgetUsed > 100 ? "warn" : "muted"} icon={s.budgetUsed > 100 ? AlertTriangle : undefined}>{`${s.budgetUsed}% of budget`}</State> : <span />}</div>
+          <div className="row"><span className="row-title">Collected</span><span className="row-amount text-xl font-bold">{money(s.collected)}</span><span className="row-detail">Payments received</span><span /></div>
+          <div className="row"><span className="row-title">Still owed</span><span className="row-amount text-xl font-bold">{money(s.outstanding)}</span><span className="row-detail">Billed but not yet paid</span>{s.outstanding > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <span />}</div>
+          <div className="row"><span className="row-title">Expenses</span><span className="row-amount text-xl font-bold">{money(s.expenses)}</span><span className="row-detail">Costs linked to this project</span><span /></div>
         </div>
-        {s.budgetUsed != null && (
-          <div className="mt-4"><div className="flex justify-between text-xs text-slate-500"><span>Billed so far</span><span>{s.budgetUsed}% of the {money(Number(p.budget))} budget</span></div>
-            <div className="mt-1 h-2 overflow-hidden rounded-full bg-slate-100"><div className={`h-full rounded-full ${s.budgetUsed > 100 ? "bg-amber-500" : "bg-blue-600"}`} style={{ width: `${Math.min(100, s.budgetUsed)}%` }} /></div></div>
-        )}
-        {p.notes && <p className="mt-4 rounded-lg bg-slate-50 p-3 text-sm text-slate-600">{p.notes}</p>}
+        {p.notes && <p className="mt-4 max-w-2xl whitespace-pre-line text-base text-slate-600">{p.notes}</p>}
       </section>
 
-      <section className="card p-5">
-        <div className="flex items-center justify-between"><h3 className="font-bold">Billing</h3><button className="btn btn-primary" onClick={() => setBilling(true)}><Receipt size={15} /> Bill client</button></div>
-        {mySales.length === 0 ? <p className="mt-2 text-sm text-slate-400">Nothing billed yet. Use “Bill client” for a deposit, milestone or final invoice.</p> : (
-          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-lg font-semibold">Billing</h3><button className="btn btn-primary" onClick={() => setBilling(true)}><Receipt size={16} /> Bill client</button></div>
+        {mySales.length === 0 ? <p className="text-base text-slate-500">Nothing billed yet. Use Bill client for a deposit, milestone or final invoice.</p> : (
+          <div className="list">
             {mySales.map((x) => (
-              <li key={x.id} className="flex items-center justify-between gap-3 py-3">
-                <div className="min-w-0"><div className="truncate font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.sale_date)} · received {money(toNumber(x.amount_paid))}</div></div>
-                <div className="flex shrink-0 items-center gap-3"><StatusBadge status={x.payment_status} saleDate={x.sale_date} /><strong>{money(toNumber(x.amount))}</strong>
-                  <button className="text-xs font-semibold text-slate-400 hover:text-rose-600" onClick={async () => { const r = await projectsApi.setSaleProject(x.id, null); notify(r.error ?? "Removed from this project."); }}>Unlink</button></div>
-              </li>
+              <div key={x.id} className="flex items-center pr-2">
+                <div className="row flex-1">
+                  <span className="row-title">{x.description}</span><span className="row-amount">{money(toNumber(x.amount))}</span>
+                  <span className="row-detail">{dateLabel(x.sale_date)}, received {money(toNumber(x.amount_paid))}</span>
+                  <PayState status={x.payment_status} saleDate={x.sale_date} />
+                </div>
+                <button className="link min-h-[44px] px-2 text-sm" onClick={async () => { const r = await projectsApi.setSaleProject(x.id, null); notify(r.error ?? "Removed from this project."); }}>Unlink</button>
+              </div>
             ))}
-          </ul>
+          </div>
         )}
         {linkable.length > 0 && (
-          <div className="mt-4 flex flex-col gap-2 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
             <select className="field sm:max-w-md" aria-label="Link an existing sale" value={link} onChange={(e) => setLink(e.target.value)}>
-              <option value="">Link an existing sale to this project…</option>{linkable.map((x) => <option key={x.id} value={x.id}>{dateLabel(x.sale_date)} · {x.description} · {money(toNumber(x.amount))}</option>)}
+              <option value="">Link an existing sale to this project…</option>{linkable.map((x) => <option key={x.id} value={x.id}>{dateLabel(x.sale_date)}, {x.description}, {money(toNumber(x.amount))}</option>)}
             </select>
             <button className="btn btn-light" disabled={!link} onClick={async () => { const r = await projectsApi.setSaleProject(link, p.id); setLink(""); notify(r.error ?? "Sale linked to the project."); }}>Link sale</button>
           </div>
         )}
       </section>
 
-      <section className="card p-5">
-        <div className="flex items-center justify-between"><h3 className="font-bold">Project expenses</h3><button className="btn btn-light" onClick={() => setAddingExpense(true)}><Plus size={15} /> Add expense</button></div>
-        {myExpenses.length === 0 ? <p className="mt-2 text-sm text-slate-400">No expenses on this project. You can also pick a project when adding any expense in the Expenses tab.</p> : (
-          <ul className="mt-2 divide-y divide-slate-100 text-sm">
+      <section>
+        <div className="mb-3 flex items-center justify-between gap-3"><h3 className="text-lg font-semibold">Project expenses</h3><button className="btn btn-light" onClick={() => setAddingExpense(true)}><Plus size={18} /> Add expense</button></div>
+        {myExpenses.length === 0 ? <p className="text-base text-slate-500">No expenses on this project. You can also pick a project when adding any expense in the Expenses tab.</p> : (
+          <div className="list">
             {myExpenses.map((x) => (
-              <li key={x.id} className="flex items-center justify-between gap-3 py-3"><div><div className="font-semibold">{x.description}</div><div className="mt-1 text-xs text-slate-400">{dateLabel(x.expense_date)}{x.vendor ? ` · ${x.vendor}` : ""}</div></div><strong>{money(toNumber(x.amount))}</strong></li>
+              <div key={x.id} className="row"><span className="row-title">{x.description}</span><span className="row-amount">{money(toNumber(x.amount))}</span><span className="row-detail">{dateLabel(x.expense_date)}{x.vendor ? `, ${x.vendor}` : ""}</span><span /></div>
             ))}
-          </ul>
+          </div>
         )}
       </section>
 
@@ -210,8 +225,8 @@ function ProjectForm({ project, onClose, onSaved }: { project: Project | null; o
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Client"><select className="field" value={f.customer_id} onChange={(e) => set("customer_id", e.target.value)}><option value="">No client</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></FormRow>
           <FormRow label="Status"><select className="field" value={f.status} onChange={(e) => set("status", e.target.value)}>{(Object.keys(PROJECT_STATUS) as ProjectStatus[]).map((x) => <option key={x} value={x}>{PROJECT_STATUS[x]}</option>)}</select></FormRow>
-          <FormRow label="Start date"><input className="field" type="date" value={f.start_date} onChange={(e) => set("start_date", e.target.value)} /></FormRow>
-          <FormRow label="Due date"><input className="field" type="date" value={f.due_date} min={f.start_date || undefined} onChange={(e) => set("due_date", e.target.value)} /></FormRow>
+          <FormRow label="Start date"><DatePicker value={f.start_date} onChange={(v) => set("start_date", v)} /></FormRow>
+          <FormRow label="Due date"><DatePicker value={f.due_date} onChange={(v) => set("due_date", v)} min={f.start_date || undefined} /></FormRow>
           <FormRow label="Budget / agreed fee (PHP)" hint="Optional. Shows how much of it you have billed."><input className="field" inputMode="decimal" value={f.budget} onChange={(e) => set("budget", e.target.value)} placeholder="0.00" /></FormRow>
         </div>
         <FormRow label="Description"><textarea className="field" rows={2} value={f.description} onChange={(e) => set("description", e.target.value)} /></FormRow>
@@ -241,7 +256,7 @@ function BillForm({ project, billed, onClose, onDone }: { project: Project; bill
         <FormRow label="What are you billing?"><input className="field" value={f.description} onChange={(e) => set("description", e.target.value)} placeholder="e.g. 50% deposit, Phase 1, Final payment" autoFocus /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Amount (PHP) *" hint={left > 0 ? `${money(left)} of the budget is not billed yet.` : undefined}><input className="field" inputMode="decimal" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></FormRow>
-          <FormRow label="Billing date"><input className="field" type="date" value={f.date} max={today()} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Billing date"><DatePicker value={f.date} onChange={(v) => set("date", v)} max={today()} /></FormRow>
           <FormRow label="Amount received now (PHP)" hint="Leave 0 if they have not paid yet. Add payments later from Sales."><input className="field" inputMode="decimal" value={f.paid} onChange={(e) => set("paid", e.target.value)} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={f.method} onChange={(e) => set("method", e.target.value)}>{["Bank transfer", "Cash", "GCash", "Maya", "Card", "Check", "Other"].map((m) => <option key={m}>{m}</option>)}</select></FormRow>
         </div>
@@ -269,7 +284,7 @@ function ExpenseForm({ project, onClose, onDone }: { project: Project; onClose: 
         <FormRow label="Description *"><input className="field" value={f.description} onChange={(e) => set("description", e.target.value)} autoFocus placeholder="e.g. Stock photos, freelancer fee" /></FormRow>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Amount (PHP) *"><input className="field" inputMode="decimal" value={f.amount} onChange={(e) => set("amount", e.target.value)} /></FormRow>
-          <FormRow label="Date"><input className="field" type="date" value={f.date} max={today()} onChange={(e) => set("date", e.target.value)} /></FormRow>
+          <FormRow label="Date"><DatePicker value={f.date} onChange={(v) => set("date", v)} max={today()} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={f.method} onChange={(e) => set("method", e.target.value)}>{EXPENSE_METHODS.map((m) => <option key={m}>{m}</option>)}</select></FormRow>
           <FormRow label="Paid to"><input className="field" value={f.vendor} onChange={(e) => set("vendor", e.target.value)} /></FormRow>
         </div>

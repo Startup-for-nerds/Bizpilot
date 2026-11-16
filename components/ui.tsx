@@ -1,20 +1,25 @@
 "use client";
 
-import { useState, type FormEvent, type ReactNode } from "react";
-import { AlertTriangle, Loader2, Search, X, type LucideIcon } from "lucide-react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { PAGE_SIZE } from "@/lib/useServerList";
+import { DateRangePicker } from "./DatePicker";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Search, X, type LucideIcon } from "lucide-react";
 
 export function Modal({
   title, subtitle, onClose, children, wide,
 }: { title: string; subtitle?: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+  useScrollLock();
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-slate-950/40 p-4" role="dialog" aria-modal="true">
-      <div className={`card my-auto w-full p-6 ${wide ? "max-w-3xl" : "max-w-lg"}`}>
+    // A bottom sheet on phones, a centred dialog on larger screens. Escape closes it.
+    // Auto margins (not items-end) place it, so a form taller than the screen still scrolls to its top.
+    <div className="fixed inset-0 z-50 flex justify-center overflow-y-auto overscroll-contain bg-black/40 pt-6 sm:p-4" role="dialog" aria-modal="true" aria-label={title} onKeyDown={(e) => { if (e.key === "Escape") onClose(); }}>
+      <div className={`sheet-in mt-auto w-full self-start rounded-t-2xl border border-slate-200 bg-surface p-5 pb-[max(20px,env(safe-area-inset-bottom))] sm:my-auto sm:rounded-2xl sm:p-6 ${wide ? "sm:max-w-3xl" : "sm:max-w-lg"}`}>
         <div className="mb-5 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-bold">{title}</h2>
-            {subtitle && <p className="mt-1 text-xs text-slate-400">{subtitle}</p>}
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold">{title}</h2>
+            {subtitle && <p className="mt-1 text-sm text-slate-500">{subtitle}</p>}
           </div>
-          <button onClick={onClose} aria-label="Close" className="rounded-lg p-2 hover:bg-slate-100"><X size={18} /></button>
+          <button onClick={onClose} aria-label="Close" className="-m-1 grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><X size={20} /></button>
         </div>
         {children}
       </div>
@@ -29,12 +34,12 @@ export function ConfirmDialog({
   const [failed, setFailed] = useState("");
   return (
     <Modal title={title} onClose={onCancel}>
-      <p className="text-sm leading-6 text-slate-600">{message}</p>
-      {failed && <p role="alert" className="mt-3 rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{failed}</p>}
-      <div className="mt-6 flex justify-end gap-2">
+      <p className="text-base text-slate-600">{message}</p>
+      {failed && <p role="alert" className="mt-3 flex items-start gap-2 rounded-xl border border-rose-600 bg-rose-50 px-4 py-3 text-sm text-rose-700"><AlertTriangle size={17} className="mt-0.5 shrink-0" />{failed}</p>}
+      <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <button className="btn btn-light" onClick={onCancel} disabled={busy}>Cancel</button>
         <button
-          className="btn bg-rose-600 text-white hover:bg-rose-700"
+          className="btn btn-danger"
           disabled={busy}
           onClick={async () => { setBusy(true); setFailed(""); try { await onConfirm(); } catch { setFailed("Something went wrong. Please try again."); } finally { setBusy(false); } }}
         >
@@ -50,7 +55,7 @@ export function FormRow({ label, children, hint }: { label: string; children: Re
     <label className="block text-sm font-semibold">
       {label}
       <div className="mt-2 font-normal">{children}</div>
-      {hint && <span className="mt-1 block text-xs font-normal text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1.5 block text-xs font-normal text-slate-500">{hint}</span>}
     </label>
   );
 }
@@ -70,8 +75,8 @@ export function Form({
   return (
     <form onSubmit={handle} className="space-y-4">
       {children}
-      {(error || failed) && <p role="alert" className="rounded-lg bg-rose-50 px-3 py-2 text-sm text-rose-700">{error || failed}</p>}
-      <div className="flex justify-end gap-2 pt-2">
+      {(error || failed) && <p role="alert" className="flex items-start gap-2 rounded-xl border border-rose-600 bg-rose-50 px-4 py-3 text-sm text-rose-700"><AlertTriangle size={17} className="mt-0.5 shrink-0" />{error || failed}</p>}
+      <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
         <button type="button" className="btn btn-light" onClick={onCancel} disabled={busy}>Cancel</button>
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? "Saving..." : submitLabel}</button>
       </div>
@@ -79,19 +84,54 @@ export function Form({
   );
 }
 
-export function LoadingState({ label = "Loading..." }: { label?: string }) {
+/** Loading: skeleton rows shaped like a list. Screens with another shape use SkeletonStats or their own skeleton. */
+export function LoadingState({ label = "Loading", rows = 5 }: { label?: string; rows?: number }) {
+  return <SkeletonRows label={label} rows={rows} />;
+}
+
+/** Skeleton of a grouped list: the same padding and line heights as .row, so nothing jumps when data arrives. */
+export function SkeletonRows({ rows = 6, label = "Loading", bare = false }: { rows?: number; label?: string; bare?: boolean }) {
+  const widths = ["w-2/5", "w-1/3", "w-1/2", "w-2/5", "w-3/5", "w-1/3", "w-1/2", "w-2/5"];
   return (
-    <div className="flex items-center justify-center gap-2 p-10 text-sm text-slate-500">
-      <Loader2 size={16} className="animate-spin" /> {label}
+    <div role="status" aria-label={label} className={bare ? "" : "list"}>
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="row" aria-hidden>
+          <span className={`skel h-[18px] ${widths[i % widths.length]}`} style={{ marginBlock: 3 }} />
+          <span className="skel h-[18px] w-20 justify-self-end" style={{ marginBlock: 3 }} />
+          <span className={`skel h-[15px] ${widths[(i + 3) % widths.length]}`} style={{ marginBlock: 3 }} />
+          <span className="skel h-[15px] w-16 justify-self-end" style={{ marginBlock: 3 }} />
+        </div>
+      ))}
+      <span className="sr-only">{label}…</span>
+    </div>
+  );
+}
+
+/** Skeleton of a summary: label, one headline amount and a short list of figures. */
+export function SkeletonStats({ rows = 4, headline = true, label = "Loading" }: { rows?: number; headline?: boolean; label?: string }) {
+  return (
+    <div role="status" aria-label={label}>
+      {headline && <div aria-hidden className="mb-5"><span className="skel h-[18px] w-40" style={{ marginBlock: 3 }} /><span className="skel mt-2 h-11 w-64 max-w-full" /></div>}
+      <SkeletonRows rows={rows} label={label} />
+    </div>
+  );
+}
+
+/** Shown inside the one list that is being searched, while its new results load. */
+export function SearchingState({ label = "Searching" }: { label?: string }) {
+  return (
+    <div role="status" aria-live="polite" className="list flex min-h-[220px] flex-col items-center justify-center gap-4 py-10">
+      <div className="search-loader-box" aria-hidden><div className="search-loader" /></div>
+      <span className="text-sm text-slate-500">{label}…</span>
     </div>
   );
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
-    <div className="m-5 flex flex-col items-center gap-3 rounded-xl border border-rose-100 bg-rose-50 p-8 text-center">
+    <div role="alert" className="m-4 flex flex-col items-center gap-3 rounded-xl border border-rose-600 bg-rose-50 p-6 text-center">
       <AlertTriangle className="text-rose-600" />
-      <p className="max-w-md text-sm text-rose-800">{message}</p>
+      <p className="max-w-md text-base text-ink">{message}</p>
       {onRetry && <button className="btn btn-light" onClick={onRetry}>Try again</button>}
     </div>
   );
@@ -101,10 +141,10 @@ export function EmptyState({
   icon: Icon, title, text, action,
 }: { icon: LucideIcon; title: string; text: string; action?: ReactNode }) {
   return (
-    <div className="p-10 text-center">
-      <div className="mx-auto mb-3 w-fit rounded-2xl bg-blue-50 p-4 text-blue-600"><Icon size={25} /></div>
-      <h3 className="text-base font-bold">{title}</h3>
-      <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-slate-500">{text}</p>
+    <div className="px-6 py-12 text-center">
+      <Icon size={28} strokeWidth={1.75} className="mx-auto mb-3 text-slate-400" aria-hidden />
+      <h3 className="text-lg font-semibold">{title}</h3>
+      <p className="mx-auto mt-2 max-w-md text-base text-slate-500">{text}</p>
       {action && <div className="mt-4">{action}</div>}
     </div>
   );
@@ -113,18 +153,18 @@ export function EmptyState({
 export function Badge({ tone, children }: { tone: "blue" | "green" | "slate" | "amber" | "rose"; children: ReactNode }) {
   const map = {
     blue: "bg-blue-50 text-blue-700", green: "bg-emerald-50 text-emerald-700",
-    slate: "bg-slate-100 text-slate-600", amber: "bg-amber-50 text-amber-700", rose: "bg-rose-50 text-rose-700",
+    slate: "bg-slate-100 text-slate-700", amber: "bg-amber-50 text-amber-700", rose: "bg-rose-50 text-rose-700",
   };
-  return <span className={`inline-block rounded-full px-2.5 py-1 text-[11px] font-bold ${map[tone]}`}>{children}</span>;
+  return <span className={`inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-xs font-semibold ${map[tone]}`}>{children}</span>;
 }
 
 /** Clearly visible search input with a search icon, tinted background and a clear button. */
 export function SearchBox({ value, onChange, placeholder, className = "" }: { value: string; onChange: (v: string) => void; placeholder: string; className?: string }) {
   return (
-    <div className={`flex items-center gap-2 rounded-xl border-2 border-blue-200 bg-blue-50/60 px-3 transition focus-within:border-blue-500 focus-within:bg-white focus-within:shadow-[0_0_0_3px_rgba(82,119,232,.15)] ${className}`}>
-      <Search size={17} className="shrink-0 text-blue-600" aria-hidden />
-      <input type="search" aria-label={placeholder} className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-slate-900 outline-none placeholder:text-slate-500 [&::-webkit-search-cancel-button]:hidden" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-      {value && <button type="button" aria-label="Clear search" className="rounded-full p-1 text-slate-400 hover:bg-slate-200 hover:text-slate-700" onClick={() => onChange("")}><X size={14} /></button>}
+    <div className={`flex min-h-[52px] items-center gap-2 rounded-xl border border-slate-300 bg-surface px-3.5 transition-colors focus-within:border-blue-600 focus-within:ring-1 focus-within:ring-blue-600 sm:min-h-[44px] ${className}`}>
+      <Search size={18} className="shrink-0 text-slate-500" aria-hidden />
+      <input type="search" aria-label={placeholder} className="min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-slate-400 focus-visible:outline-none sm:text-base [&::-webkit-search-cancel-button]:hidden" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      {value && <button type="button" aria-label="Clear search" className="-mr-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => onChange("")}><X size={16} /></button>}
     </div>
   );
 }
@@ -150,13 +190,124 @@ export function UnitSelect({ value, onChange, groups, label = "Unit" }: { value:
 
 /** From / To date pair for filters, clearly labelled so it reads as a date range. */
 export function DateRange({ from, to, onFrom, onTo, className = "" }: { from: string; to: string; onFrom: (v: string) => void; onTo: (v: string) => void; className?: string }) {
+  return <DateRangePicker className={className} from={from} to={to} onChange={(a, b) => { onFrom(a); onTo(b); }} />;
+}
+
+/** Segmented control: switches between two to five views of the same thing. */
+export function Segmented<T extends string>({ value, onChange, options, label, className = "" }: { value: T; onChange: (v: T) => void; options: readonly (readonly [T, string])[]; label: string; className?: string }) {
   return (
-    <div role="group" aria-label="Date range" className={`flex items-end gap-2 ${className}`}>
-      <label className="block min-w-0 flex-1 text-[11px] font-semibold text-slate-500">Date from
-        <input aria-label="From date" className="field mt-0.5 text-sm font-normal text-slate-900" type="date" value={from} max={to || undefined} onChange={(e) => onFrom(e.target.value)} /></label>
-      <span aria-hidden className="pb-3 text-slate-400">–</span>
-      <label className="block min-w-0 flex-1 text-[11px] font-semibold text-slate-500">Date to
-        <input aria-label="To date" className="field mt-0.5 text-sm font-normal text-slate-900" type="date" value={to} min={from || undefined} onChange={(e) => onTo(e.target.value)} /></label>
+    <div role="tablist" aria-label={label} className={`seg max-w-full overflow-x-auto ${className}`}>
+      {options.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={value === k} onClick={() => onChange(k)}>{l}</button>)}
+    </div>
+  );
+}
+
+/** A state line: icon plus words, coloured by meaning. Colour never carries the meaning alone. */
+export function State({ tone, icon: Icon, children, className = "" }: { tone: "pos" | "neg" | "warn" | "muted" | "info"; icon?: LucideIcon; children: ReactNode; className?: string }) {
+  const c = { pos: "text-emerald-700", neg: "text-rose-600", warn: "text-amber-600", muted: "text-slate-500", info: "text-blue-600" }[tone];
+  return <span className={`row-state ${c} ${className}`}>{Icon && <Icon size={16} strokeWidth={2} aria-hidden />}{children}</span>;
+}
+
+/** Locks page scrolling while a sheet is open. */
+export function useScrollLock(on = true) {
+  useEffect(() => {
+    if (!on) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
+  }, [on]);
+}
+
+/** Top of a list screen: how many records, and the main action. The page title is already in the frame. */
+export function ListHeader({ summary, action }: { summary: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-base text-slate-500">{summary}</p>
+      {action && <div className="flex shrink-0 flex-col gap-2 sm:flex-row [&>.btn]:w-full sm:[&>.btn]:w-auto">{action}</div>}
+    </div>
+  );
+}
+
+/** Shown while filters are on: how many match, their total, and a way to clear them. `total` is left out when the
+ *  full count is not on the device (database search), so it reads "12 matches" instead of "12 of 340". */
+export function FilterSummary({ shown, total, amount, onClear }: { shown: number; total?: number | null; amount?: string | null; onClear: () => void }) {
+  return (
+    <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-sm text-slate-600">
+      <span>{total != null ? `Showing ${shown} of ${total}` : `${shown} ${shown === 1 ? "match" : "matches"}`}{amount && <>, totalling <strong className="font-semibold text-ink tabular">{amount}</strong></>}</span>
+      <button className="link min-h-[44px]" onClick={onClear}>Clear filters</button>
+    </div>
+  );
+}
+
+/** Previous / Next with "Showing 11 to 20 of 134" and "Page 2 of 14". */
+export function Pager({ page, pageCount, total, pageSize, canPrev, canNext, onPrev, onNext }: {
+  page: number; pageCount: number; total: number | null; pageSize: number; canPrev: boolean; canNext: boolean; onPrev: () => void; onNext: () => void;
+}) {
+  if (pageCount <= 1 && !canNext) return null;
+  const first = (page - 1) * pageSize + 1;
+  return (
+    <nav aria-label="Pages" className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
+      <p className="text-sm text-slate-500 tabular">{total != null ? `Showing ${first} to ${Math.min(page * pageSize, total)} of ${total}` : `Page ${page}`}</p>
+      <div className="flex w-full items-center gap-2 sm:w-auto">
+        <button className="btn btn-light flex-1 sm:flex-none" disabled={!canPrev} onClick={onPrev}><ChevronLeft size={18} /> Previous</button>
+        <span className="min-w-[96px] text-center text-sm font-semibold tabular" aria-live="polite">Page {page} of {pageCount}</span>
+        <button className="btn btn-light flex-1 sm:flex-none" disabled={!canNext} onClick={onNext}>Next <ChevronRight size={18} /></button>
+      </div>
+    </nav>
+  );
+}
+
+type ListLike = { rows: unknown[]; status: "loading" | "searching" | "paging" | "ready" | "error"; error: string | null; retry: () => void;
+  total: number | null; page: number; pageCount: number; canPrev: boolean; canNext: boolean; prev: () => void; next: () => void };
+
+/**
+ * The body of a list screen for every state: skeleton on first load and while a page loads, the search loader while
+ * new search results are coming (only in this list), an error with Try again, empty and no-match states, the rows,
+ * and the pager.
+ */
+export function ListBody({ list, filtered, empty, noMatch, pageSize = PAGE_SIZE, children }: {
+  list: ListLike; filtered: boolean; empty: ReactNode; noMatch: ReactNode; pageSize?: number; children: ReactNode;
+}) {
+  const pager = <Pager page={list.page} pageCount={list.pageCount} total={list.total} pageSize={pageSize} canPrev={list.canPrev} canNext={list.canNext}
+    onPrev={() => { list.prev(); topOfList(); }} onNext={() => { list.next(); topOfList(); }} />;
+  if (list.status === "loading") return <SkeletonRows rows={pageSize} />;
+  if (list.status === "searching") return <SearchingState />;
+  if (list.status === "paging") return <><SkeletonRows rows={Math.max(list.rows.length, 3)} label="Loading the next page" />{pager}</>;
+  if (list.status === "error") return <div className="card"><ErrorState message={list.error || "Could not load this list."} onRetry={list.retry} /></div>;
+  if (list.rows.length === 0) return <div className="card">{filtered ? noMatch : empty}</div>;
+  return <>{children}{pager}</>;
+}
+
+/** After turning a page, bring the top of the list into view (instantly when reduced motion is on). */
+function topOfList() {
+  if (typeof window === "undefined") return;
+  const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const main = document.querySelector("main h1");
+  if (main && main.getBoundingClientRect().top < 0) main.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
+}
+
+/** Small icon button for edit and delete inside a row. 44px tap area. */
+export function IconButton({ label, onClick, tone = "neutral", children }: { label: string; onClick: () => void; tone?: "neutral" | "danger"; children: ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={(e) => { e.stopPropagation(); onClick(); }}
+      className={`grid h-11 w-11 shrink-0 place-items-center rounded-full text-slate-400 ${tone === "danger" ? "hover:bg-rose-50 hover:text-rose-600" : "hover:bg-slate-100 hover:text-ink"}`}>{children}</button>
+  );
+}
+
+/** "Back to …" text action at the top of a detail page. */
+export function BackButton({ label, onClick }: { label: string; onClick: () => void }) {
+  return <button type="button" className="link -ml-1 inline-flex min-h-[44px] items-center gap-1.5 px-1 text-base" onClick={onClick}><ArrowLeft size={18} aria-hidden /> {label}</button>;
+}
+
+export type Stat = { label: string; value: string; note?: ReactNode; state?: ReactNode; onClick?: () => void; title?: string };
+/** Summary figures as one grouped list (the design system's Balance pattern), never a grid of boxes. */
+export function StatList({ items, className = "" }: { items: Stat[]; className?: string }) {
+  return (
+    <div className={`list ${className}`}>
+      {items.map((it) => {
+        const body = <><span className="row-title">{it.label}</span><span className="row-amount text-xl font-bold">{it.value}</span><span className="row-detail">{it.note}</span>{it.state ?? <span />}</>;
+        return it.onClick ? <button key={it.label} type="button" title={it.title} className="row" onClick={it.onClick}>{body}</button> : <div key={it.label} className="row">{body}</div>;
+      })}
     </div>
   );
 }

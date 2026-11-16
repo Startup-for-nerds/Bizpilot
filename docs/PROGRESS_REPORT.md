@@ -26,6 +26,15 @@ We are now building the **security and speed foundation** before more features. 
 - Real PDF download on every report and on saved reports
 - Scheduled **email delivery is built but paused** at your request (setup guide: `docs/EMAIL_SETUP.md`)
 
+### New look (branch `abib`, waiting for your check)
+- The whole app follows the new BizPilot design system: light by default, with Dark and "Match this device" in Settings → Appearance
+- Larger, darker text everywhere (nothing smaller than 13 px), no uppercase labels, the device's own font
+- The Overview and other summaries show one big amount and a single list instead of rows of boxes; every list screen uses two-line rows with the status in words
+- Works on a phone down to 320 px wide with nothing running off the screen; test steps in `docs/TEST_CHECKLIST.md` section 22
+- Lists show 10 rows a page with Previous and Next, and search runs in the database so it finds every record (migration 024)
+- Grey placeholder rows while a screen loads; a small searching animation only in the list while you search
+- Every date field opens a BizPilot calendar (quick picks for date filters, a sheet on phones) instead of the browser's date box; test steps in section 23
+
 ### Security foundation, part 1 (branch `security-foundation`, migration 019)
 - **Sign-in sessions now live in secure cookies**, refreshed on every page load, instead of browser storage
 - **Security headers on every page**: only BizPilot's own scripts can run (Content-Security-Policy with a fresh code per request), the app can't be embedded in other sites, and the browser is told to use HTTPS only
@@ -69,6 +78,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Build E: hide cost prices and profit, change a member's role, booking fix (migrations 027–029) | On GitHub (`kirky-dog`, 13 Nov) and **applied to the live project on 13 Nov** (checked: cost columns no longer readable, new functions present, booking fix in place, security advisor shows no errors). **Waiting for your click-through test: checklist section 24** |
 | Recurring appointments (screens) | Database side in migration 029; screens after launch (launch focus: retail and restaurants) |
 | Paging for long lists, step 1 (Sales, Expenses, Customers; migration 030) | **Built 13 Nov; tested on the scratch database (60,000 sales) and in demo mode (1,200 sales). Not on GitHub or live yet.** Test: checklist section 25 |
+| Branches merged into `working` (16 Nov 2026): `kirky-dog` (024–030) + the new look from `abib` | Sales, Expenses and Customers page in the database (030, on live since 15 Nov). Products, Stock, Suppliers, Purchases, Employees, Projects and Appointments page through rows already loaded until a new migration (031 or later) moves them into the database. `abib`'s 024 not merged (reads hidden cost prices). Verified: type-check, production build, `npm test`, every screen and report tab in demo mode, paging with 1,200 sample sales, 360 px width. **Not yet tested signed in on the live project:** checklist sections 26 and 27 |
 | Paging step 2: projects, staff performance, My work, Overview tiles and export move into database functions, so nothing loads the full sales list | **Next** |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
