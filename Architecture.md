@@ -30,7 +30,7 @@ Why: database functions already give one-transaction safety and are built and te
 | Styling / UI | Tailwind CSS → shadcn/ui, lucide-react, Recharts, Sonner | 🟡 | See `Design_System.md` |
 | Sessions | `@supabase/ssr` + Next.js middleware | ✅ | Cookie sessions + CSP nonce (security foundation part 1) |
 | Auth | Supabase Auth (email + password) | ✅ | Google OAuth 📋, MFA/TOTP 📋 (dashboard settings + DB checks) |
-| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–032 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit; 023 = evaluation files via Edge Function; 024 = per-person permissions; 027 = hidden cost prices; 030–031 = lists paged in the database; 032 = totals in the database). The live project has 001–031; see `docs/PROGRESS_REPORT.md` |
+| Database | Supabase Postgres with row-level security (RLS) | ✅ | Migrations 001–032 (017–018 = employees, commissions; 019 = audit log; 020 = projects; 021 = evaluations; 022 = PINs, invites, split credit; 023 = evaluation files via Edge Function; 024 = per-person permissions; 027 = hidden cost prices; 030–031 = lists paged in the database; 032 = totals in the database). The live project has 001–032; see `docs/PROGRESS_REPORT.md` |
 | Business logic | Postgres functions (RPC) | ✅ | Money, stock, reports |
 | Server-side jobs and integrations | Supabase Edge Functions (Deno, TypeScript) | 🟡 | 1 built (report email, paused); others planned |
 | Scheduler | Supabase Cron (`pg_cron`) calling Edge Functions or DB functions | ⏸ | Report schedules |
@@ -190,7 +190,7 @@ Keys: the Supabase URL and anon/publishable key are public by design (safe only 
 1. Live Supabase test of migrations 001–016 and Storage ✅ (owner, 11 Nov 2026); email function still paused
 2. `@supabase/ssr` cookie sessions + `middleware.ts` ✅ (live test pending)
 3. Security headers + CSP ✅ (live test pending)
-4. Server-side pagination ✅ 030–031 live; 032 (totals) built, not yet live
+4. Server-side pagination ✅ 030–032 live (owner's signed-in check still open)
 5. Rate limiting in Edge Functions (Upstash) ⬜
 6. Audit log table ✅ migration 019 (live test pending)
 7. Vercel private preview ⬜

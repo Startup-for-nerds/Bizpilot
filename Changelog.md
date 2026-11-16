@@ -116,6 +116,22 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-16 — [Changed] Migration 032 applied to the live project; part 2 merged into `working`
+
+- **What changed:** With the owner's OK, migration 032 was applied to the live Supabase project exactly as committed (the whole file), and `feat/paging-step2-part2` was merged into `working`.
+- **Why:** 032 had to be on live before the merge, or the new totals would ask for a database update.
+- **Feature / task:** Stage 1, paging step 2, part 2.
+- **Verified on live:**
+  - The seven functions match the tested code exactly (fingerprints compared with comments and spacing ignored).
+  - Only signed-in users can call them; the index exists; 032 is recorded in the migration history.
+  - Supabase security check: the same warnings as before, none for the new functions.
+  - Performance check: no new warnings; unindexed foreign keys went from 49 to 48 (the sale-credit link is now covered).
+  - Before applying: every live sale (11) and purchase (2) has an amount paid equal to its payment rows, which the sale and purchase windows now rely on.
+  - A count-only call as a real owner, in a transaction that was undone: staff performance counts all 10 of that business's sales; open projects and clients match direct counts; an export page returns all 10 sales.
+- **Not verified:** the screens on live with a real sign-in (checklist section 29).
+- **How to undo:** revert the merge on `working`. The database side can stay; the previous app version works with 032 in place.
+- **Follow-up:** checklist section 29; the CSV formula fix (see the part 2 entry).
+
 ### 2026-11-16 — [Speed] Paging step 2, part 2: totals in the database, sign-in no longer downloads sales, expenses or purchases (migration 032)
 
 - **What changed:**
