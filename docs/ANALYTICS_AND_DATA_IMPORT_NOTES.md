@@ -127,7 +127,65 @@ At that point, decide between a small Postgres rate-limit table (no new vendor; 
 - Imported data without costs or product matches overstates profit.
 - Scope: a lot of new work on top of untested live work; finish step 1 first.
 
-## 7. Open questions for the owner
+## 7. Open questions for the owner (all answered in section 8, 16 Nov 2026)
 1. Which POS products, if any, the target restaurants use.
 2. Download PDF details.
 3. The "needs from the owner" items in section 4.
+
+---
+
+## 8. Owner's answers (16 Nov 2026)
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Repo secured (Sigurd-28's access and machine)? | Yes |
+| 2 | Which paging build wins; `abib` new look into `working`? | Paging: the assistant decides (see 8.1). The `abib` new look is **approved** for `working` |
+| 3 | Is migration 030 on the live database? | **Yes.** Checked 16 Nov 2026 on the live project (BizpilotFINAL): `list_sales`, `list_expenses`, `list_customers`, `can_view_costs` and `cost_data` exist; `abib`'s `search_sales` and `search_products` do not. The migration history shows 030 applied on 15 Nov. So the live database already matches the paging base chosen in 8.1 |
+| 4 | Download PDF | Works. **No fix needed**; removed from Stage 1 |
+| 5 | "Not enough data yet" rules | **Accepted:** projected sales need at least 4 weeks of history and at least 3 of the weekday being projected; stock run-out needs at least 14 days of sales for that item |
+| 6 | Where forecasts live | **Both:** Overview cards and a new Insights tab |
+| 7 | Time-of-sale field for "busiest hours" | **Approved** |
+| 8 | Imported sales deduct stock? | **Chosen per import:** off by default for a one-time history import, on for regular POS imports |
+| 9 | Excel or CSV | **CSV only** at first; no new package. Most clients are expected to record in BizPilot afterwards |
+| 10 | Which POS products | Unknown. The design must work with **any** POS: one documented format (`docs/POS_CONNECTION_SPEC.md` §4) plus file import with column mapping, and no per-vendor code until a real client needs it |
+| 11 | Overview switches: per business or per person; meaning of "categories" | **Whole business.** "Categories" means the Overview sections (sales, stock, appointments, top sellers and so on). A hidden section is hidden for everyone in the business. Working default: only the owner and admins can change the switches (Settings), like the module switches. A hidden section stays hidden even after its data appears (see answer 12) |
+| 12 | Empty dashboard | **Blank until used:** a new business sees an empty Overview; each section appears automatically once the business has data for it (first product → product and stock sections, first sale → sales sections, and so on). No sample data and no prompt cards |
+| — | POS connection: is fetched data saved? | **Saving is optional:** fetch and show first, then "Save to BizPilot" as the owner's choice (`docs/POS_CONNECTION_SPEC.md` §2) |
+
+### 8.1 Paging decision: `kirky-dog`'s 030 is the base, with `abib`'s speed-ups ported onto it
+
+Both builds page by position (keyset), run with the caller's own rights and compute totals in the database, so both are sound. The deciding facts:
+
+- **`abib`'s `024_list_search` breaks on top of migration 027.** 027 takes away the right to read `products.cost_price` directly, and `abib`'s `search_products` reads that column (amount search on cost). Every product search would fail with a permission error for every role, and searching by cost would let staff guess costs they are not allowed to see.
+- `abib`'s file was written before migration 024 (permissions) existed on `kirky-dog`, and uses the number 024 that `kirky-dog` already uses.
+- `kirky-dog`'s 030 was written after the permission and cost rules and is tested against them; it may already be on the live project.
+- `abib` has two real speed gains that 030 lacks: **trigram indexes** (`pg_trgm`) that keep text search fast on large tables, and search helpers written so Postgres can inline them (measured about 10x faster on a 60,000-sale business). It also covers **six more lists** (products, purchases, suppliers, staff, projects, appointments) and returns the customer name with each sale.
+
+**Decision:** keep 030 (`list_sales`, `list_expenses`, `list_customers`) and add one new migration (next free number, 031 or later) that:
+1. adds `abib`'s trigram indexes and the inlinable helper style;
+2. brings over the six extra lists, rewritten to follow 027 (no `cost_price`, no cost search) and the 024 permission switches;
+3. is tested on scratch Postgres as owner, admin, manager, staff with and without "See cost prices", outsider and signed-out.
+
+Page size: **50 per "Load more"** for Sales and Expenses (fewer requests than 10 per page, totals computed once); other lists may use smaller pages where the new look needs them. `abib`'s screens are pointed at the `list_*` functions; its `024_list_search.sql` is not merged.
+
+Merge order: `kirky-dog` → `working` first, then the new look from `abib` on top, then the new paging migration. Re-scan for the malware markers before each merge (`init` file, very long lines in config files, `.vscode/tasks.json`).
+
+### 8.2 Checking which paging functions are on the live project
+
+Run in the Supabase SQL Editor of the live BizPilot project (read only):
+
+```sql
+select proname from pg_proc
+ where pronamespace = 'public'::regnamespace
+   and proname in ('list_sales', 'list_expenses', 'list_customers', 'search_sales', 'search_products');
+```
+
+- `list_sales`, `list_expenses`, `list_customers` returned → 030 is live.
+- `search_sales` or `search_products` returned → `abib`'s 024 was run on live; tell the assistant before anything else, because it conflicts with 027.
+- Nothing returned → neither is live.
+
+### 8.3 Changes to the plan from these answers
+- Stage 1: the Download PDF fix is dropped.
+- Stage 2 gains: a time-of-sale field on sales (needed for busiest hours and for POS data), the Insights tab, and Overview forecast cards.
+- Stage 3: CSV only; per-import stock switch.
+- Stage 4: the empty Overview becomes "sections appear when data exists" instead of prompt cards. The earlier advice against a blank screen is replaced by the owner's decision. The menu still lists every switched-on tab, so a new user can still find where to start.
