@@ -147,7 +147,7 @@ From `components/modules/Sales.tsx`: `PayState` (Paid / Owes ₱x / Unpaid ₱x)
 - **Empty:** a plain icon, a title, one sentence and the main action.
 - **Loading:** skeleton rows or skeleton figures shaped like what is coming; never a blank page or a full-screen spinner.
 - **Searching:** the searching loader, inside the list area only.
-- **Error:** what failed in plain words and Try again. Never raw error text (Security.md §20).
+- **Error:** what failed in plain words and Try again. Never raw error text (Security.md rule 28).
 - **Notes and warnings:** an icon plus a sentence in `text-slate-600`; a tinted box only for preview mode and links that are shown once.
 
 ### 5.4 Icons

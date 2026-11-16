@@ -91,7 +91,7 @@ Browser state: one workspace context (user, business, role, modules) and a gener
 ```
 Browser ──(supabase-js, user JWT)──▶ PostgREST ──▶ Postgres + RLS ──▶ this business's rows only
 ```
-Lists currently load up to 5,000 rows; moving to server-side filtering + keyset pagination via DB functions ⬜ (Performance.md §2.4).
+Lists currently load up to 5,000 rows; moving to server-side filtering + keyset pagination via DB functions ⬜ (Optimization.md rule 8).
 
 ### 5.2 Writes (money and stock)
 ```
@@ -107,7 +107,7 @@ Today:
 ```
 Browser ──▶ rpc('dashboard_summary' | report functions) ──▶ JSON computed in Postgres
 ```
-📋 With Redis (only where measured as slow, Performance.md §6):
+📋 With Redis (only where measured as slow, Optimization.md rules 3 and 6):
 ```
 Browser ──(user JWT)──▶ Edge Function `dashboard`
         ──▶ verify JWT → rate limit → membership check (as user)
@@ -166,7 +166,7 @@ Keys: the Supabase URL and anon/publishable key are public by design (safe only 
 - TTL on every key: dashboard 60–300 s, reports 5–15 min, reference data 10 min.
 - Invalidation: a per-business version key bumped after writes that change totals (the write's DB function can't call Redis, so the Edge Function or the browser's follow-up call bumps it; or use short TTLs where bumping isn't practical).
 - Never cache sessions, passwords, reset tokens, MFA secrets, payment data, signed URLs or bulk customer contact details.
-- Redis down → skip cache (reads) / see Security.md §12 for rate limiting.
+- Redis down → skip cache (reads) / see Security.md rule 12 for rate limiting.
 - Upstash database in Singapore, next to Supabase.
 
 ---

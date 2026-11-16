@@ -47,7 +47,7 @@ BizPilot is a multi-tenant web app that helps small businesses in Davao City (an
 - Offline mode
 - Native mobile apps (the web app must work well on phones instead)
 - OCR / automatic receipt reading
-- Platform super-admin panel (not planned; see Security.md §9)
+- Platform super-admin panel (not planned; see Security.md rules 6 and 24)
 
 ---
 
@@ -105,7 +105,7 @@ Permissions are enforced in the database (row-level security), never only by hid
 
 ### J5 — Record an expense
 1. Manager opens Expenses → Add: date, amount, category, vendor, method, optional receipt photo/PDF.
-2. Receipt is compressed in the browser and uploaded (limits in Security.md §18).
+2. Receipt is compressed in the browser and uploaded (Security.md rule 17; BizPilot's limits are 5 files and 5 MB per file).
 
 ### J6 — Restock (Retail inventory + Supplier purchases)
 1. Overview shows "Needs restocking".
@@ -165,7 +165,7 @@ Each spec lists: purpose, rules, and acceptance criteria. "Must" = required for 
 - Written only through database functions (`create_sale`, `add_sale_payment`); direct inserts are blocked.
 - Status badge shows age from sale date, e.g. `Unpaid (40 days)` (no payment terms yet).
 - Sales cannot be edited; delete and re-enter (stock is restored on delete).
-- **Must:** prices, totals and discount limits are computed and checked in the database, not trusted from the browser (Security.md §19).
+- **Must:** prices, totals and discount limits are computed and checked in the database, not trusted from the browser (Security.md rule 33).
 
 ### F6 Expenses — ✅
 - Date, amount, category (shared categories), vendor, method, notes, receipt attachments, search/filters, edit/delete.
@@ -209,7 +209,7 @@ Each spec lists: purpose, rules, and acceptance criteria. "Must" = required for 
 
 ### F16 Paid subscriptions — 📋
 - Plans, limits per plan, hosted checkout, webhook-driven activation, grace period, invoices/receipts.
-- **Must:** plan and price come from the server/provider; the browser never sends an amount that is trusted (Security.md §19).
+- **Must:** plan and price come from the server/provider; the browser never sends an amount that is trusted (Security.md rules 32 and 33).
 - Open decisions: provider, plan names, prices, free tier, what each plan limits.
 
 ### F17 Historical data import — 📋 (after Phase 0.5)
