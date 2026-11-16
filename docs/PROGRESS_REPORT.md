@@ -68,7 +68,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-**Live project (16 Nov 2026): migrations 001–031 are applied** (030 on 15 Nov, 031 on 16 Nov, both checked in the migration history). The paragraph below is older and kept for history.
+**Live project (16 Nov 2026): migrations 001–032 are applied** (030 on 15 Nov, 031 and 032 on 16 Nov, checked in the migration history). The paragraph below is older and kept for history.
 
 **024 (`024_member_permissions.sql`, Build D2) is written and tested on a scratch database but NOT applied to the live project yet.** All migrations 001 to 023 are applied to the live Singapore project (BizpilotFINAL), checked on 12 Nov 2026. 019 (audit log) had not reached the live project before; it was applied on 12 Nov together with 020 (re-run, adds the deleted-project audit trigger) and 023. The Edge Function `open-shared-evaluation` is deployed (sign-in check off; it checks the link and PIN itself). `send-scheduled-reports` is deliberately not deployed while email is paused. All migrations are in `supabase/migrations/`, run in the Supabase SQL Editor, and each is safe to re-run.
 
@@ -82,7 +82,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 | Paging for long lists, step 1 (Sales, Expenses, Customers; migration 030) | **Built 13 Nov; tested on the scratch database (60,000 sales) and in demo mode (1,200 sales). Not on GitHub or live yet.** Test: checklist section 25 |
 | Branches merged into `working` (16 Nov 2026): `kirky-dog` (024–030) + the new look from `abib` | Sales, Expenses and Customers page in the database (030, on live since 15 Nov). Products, Stock, Suppliers, Purchases, Employees, Projects and Appointments page through rows already loaded until a new migration (031 or later) moves them into the database. `abib`'s 024 not merged (reads hidden cost prices). Verified: type-check, production build, `npm test`, every screen and report tab in demo mode, paging with 1,200 sample sales, 360 px width. **Not yet tested signed in on the live project:** checklist sections 26 and 27 |
 | Paging step 2, part 1 (migration 031): the other seven lists page and search in the database | **Done 16 Nov 2026: on `working` and on the live project.** Your signed-in check is still open: checklist section 28 |
-| Paging step 2, part 2 (migration 032): project totals, staff performance, My work, Overview tiles, customer history and export in the database; stop the sign-in downloads | **Next** |
+| Paging step 2, part 2 (migration 032): totals in the database; sign-in no longer downloads sales, expenses, purchases or sale credits | **Done 16 Nov 2026: on `working` and on the live project.** Your signed-in check is still open: checklist section 29 |
 | Rate limiting (Upstash Redis, in Edge Functions); Vercel private preview | After part 2 |
 | Restaurant extras: waste/spoilage tracking, menu-engineering report (popularity vs profit), sub-recipes | Not started, needs your go-ahead |
 | Reminders and online booking (need email/SMS and a public booking page) | Last in your agreed order |

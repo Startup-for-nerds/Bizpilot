@@ -5,7 +5,7 @@ import { PayState } from "./Sales";
 import { dateLabel, money, round2, toNumber } from "@/lib/format";
 import { ArrowDownLeft, ArrowUpRight, Check, Info, Pencil, Plus, Search, Trash2, Users } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import type { Customer } from "@/lib/types";
+import type { Customer, Sale } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
 import { dayLabel, STATUS_LABEL, STATUS_TONE, timeLabel } from "@/lib/services";
 import { BackButton, Badge, ConfirmDialog, EmptyState, Form, FormRow, IconButton, ListBody, ListHeader, Modal, SearchBox, State } from "../ui";
@@ -123,13 +123,23 @@ function CustomerForm({ customer, onClose, onSaved }: { customer: Customer | nul
 
 /** Everything about one customer: totals, appointments (Services module) and every sale. */
 function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack: () => void; onEdit: () => void }) {
-  const { sales, appointments, staff, business } = useWorkspace();
+  const { sales, appointments, staff, business, isDemo } = useWorkspace();
   const servicesOn = hasModule(business, "services");
-  const mine = useMemo(() => sales.rows.filter((x) => x.customer_id === customer.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date)), [sales.rows, customer.id]);
+  // Every sale of this customer, a page at a time, with count, total and balance from the database (list_sales, migration
+  // 030), so a customer's history is complete however many sales the business has. Demo mode pages the sample rows.
+  const demoSales = useMemo(() => (isDemo ? sales.rows.filter((x) => x.customer_id === customer.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date)) : []), [isDemo, sales.rows, customer.id]);
+  const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_customer_id: customer.id };
+  const hist = useServerList<Sale>({ query: JSON.stringify(params), version: sales.version, remote: !isDemo && !!business, demoRows: demoSales,
+    fetchPage: (after) => searchPage<Sale>("search_sales", params, after) });
+  const mine = hist.rows;
   const appts = useMemo(() => appointments.rows.filter((a) => a.customer_id === customer.id), [appointments.rows, customer.id]);
-  const spent = round2(mine.reduce((t, x) => t + toNumber(x.amount), 0));
-  const owed = round2(mine.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0));
-  const last = mine[0]?.sale_date;
+  const salesCount = isDemo ? demoSales.length : hist.total ?? 0;
+  const spent = isDemo ? round2(demoSales.reduce((t, x) => t + toNumber(x.amount), 0)) : toNumber(hist.amount ?? 0);
+  const owed = isDemo ? round2(demoSales.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0)) : toNumber(hist.extra.balance ?? 0);
+  // Newest first, so the first row of page 1 is the last purchase; keep it while other pages are shown.
+  const [last, setLast] = useState<string | undefined>(undefined);
+  const first = hist.page === 1 ? hist.rows[0]?.sale_date : undefined;
+  if (hist.page === 1 && hist.status === "ready" && first !== last) setLast(first);
   const upcoming = appts.filter((a) => a.status === "booked" || a.status === "in_progress").sort((a, b) => a.starts_at.localeCompare(b.starts_at));
   const past = appts.filter((a) => a.status === "done" || a.status === "cancelled").sort((a, b) => b.starts_at.localeCompare(a.starts_at));
   const who = (id: string | null) => staff.rows.find((m) => m.id === id)?.name ?? null;
@@ -157,7 +167,7 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
         <div className="mt-1 text-4xl font-bold tabular">{money(spent)}</div>
         <div className="list mt-5">
           <div className="row"><span className="row-title">Owes you</span><span className="row-amount text-xl font-bold">{money(owed)}</span><span className="row-detail">Unpaid balance across their sales</span>{owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>}</div>
-          <div className="row"><span className="row-title">Sales</span><span className="row-amount text-xl font-bold">{mine.length}</span><span className="row-detail">Average sale {mine.length ? money(round2(spent / mine.length)) : "not yet"}</span><span /></div>
+          <div className="row"><span className="row-title">Sales</span><span className="row-amount text-xl font-bold">{salesCount}</span><span className="row-detail">Average sale {salesCount ? money(round2(spent / salesCount)) : "not yet"}</span><span /></div>
           <div className="row"><span className="row-title">Last purchase</span><span className="row-amount text-xl font-bold">{last ? dateLabel(last) : "None yet"}</span><span className="row-detail" /><span /></div>
         </div>
       </section>
@@ -174,7 +184,7 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
       )}
       <section>
         <h3 className="mb-3 text-lg font-semibold">Sales</h3>
-        {mine.length === 0 ? <p className="text-base text-slate-500">No sales linked to this customer yet.</p> : (
+        <ListBody list={hist} filtered={false} empty={<p className="p-4 text-base text-slate-500">No sales linked to this customer yet.</p>} noMatch={null}>
           <div className="list">
             {mine.map((x) => (
               <div key={x.id} className="row">
@@ -184,7 +194,7 @@ function CustomerPage({ customer, onBack, onEdit }: { customer: Customer; onBack
               </div>
             ))}
           </div>
-        )}
+        </ListBody>
       </section>
     </div>
   );

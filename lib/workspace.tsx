@@ -295,8 +295,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const on = { inventory: !!business?.modules?.inventory, menu: !!business?.modules?.menu, services: !!business?.modules?.services, projects: !!business?.modules?.projects };
   const [reportTablesOn, setReportTablesOn] = useState(false);
   const loadReportTables = useCallback(() => setReportTablesOn(true), []);
-  const sales = useBusinessTable<Sale>("sales", { ...scope, seed: DEMO_SALES, orderBy: "sale_date" });
-  const expenses = useBusinessTable<Expense>("expenses", { ...scope, seed: DEMO_EXPENSES });
+  // Sales, expenses, purchases and sale credits are NOT downloaded for signed-in people (migrations 030–032): every screen
+  // asks the database for a page or a total. Demo mode ignores `enabled` and keeps its sample rows in memory. Saving still
+  // calls reload(), which now only bumps `version` so the lists refresh.
+  const sales = useBusinessTable<Sale>("sales", { ...scope, enabled: false, seed: DEMO_SALES, orderBy: "sale_date" });
+  const expenses = useBusinessTable<Expense>("expenses", { ...scope, enabled: false, seed: DEMO_EXPENSES });
   const attachments = useBusinessTable<Attachment>("attachments", { ...scope, seed: [] });
   const categories = useBusinessTable<Category>("categories", { ...scope, seed: DEMO_CATEGORIES, orderBy: "name", ascending: true });
   // refetch: changing an ingredient's cost updates the cost of its dishes (database trigger), so products re-downloads.
@@ -342,17 +345,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const employeeDetails = useBusinessTable<EmployeeDetail>("employee_details", { ...scope, seed: DEMO_EMPLOYEE_DETAILS });
   const projects = useBusinessTable<Project>("projects", { ...scope, enabled: on.projects, seed: DEMO_PROJECTS, orderBy: "created_at" });
   const serviceCommissions = useBusinessTable<ServiceCommission>("service_commissions", { ...scope, enabled: on.services, seed: [] });
-  const appointments = useBusinessTable<Appointment>("appointments", { ...scope, enabled: on.services, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: true });
+  // Newest first, so the 5,000-row copy (calendar, clash check, evaluations) always holds the upcoming appointments.
+  const appointments = useBusinessTable<Appointment>("appointments", { ...scope, enabled: on.services, seed: DEMO_APPOINTMENTS, orderBy: "starts_at", ascending: false });
   const appointmentStaff = useBusinessTable<AppointmentStaff>("appointment_staff", { ...scope, enabled: on.services, seed: DEMO_APPOINTMENT_STAFF });
-  const saleStaff = useBusinessTable<SaleStaff>("sale_staff", { ...scope, enabled: on.services, seed: [] });
+  const saleStaff = useBusinessTable<SaleStaff>("sale_staff", { ...scope, enabled: false, seed: [] });
   const evaluations = useBusinessTable<Evaluation>("evaluations", { ...scope, enabled: on.services, seed: [], orderBy: "evaluation_date" });
   const evaluationShares = useBusinessTable<EvaluationShare>("evaluation_shares", { ...scope, enabled: on.services, seed: [], columns: "id,business_id,evaluation_id,label,expires_at,revoked_at,locked_at,failed_attempts,opened_count,last_opened_at,created_by,created_at" });
-  const purchases = useBusinessTable<Purchase>("purchases", { ...scope, enabled: on.inventory, seed: [], orderBy: "purchase_date" });
+  const purchases = useBusinessTable<Purchase>("purchases", { ...scope, enabled: false, seed: [], orderBy: "purchase_date" });
   const customers = useBusinessTable<Customer>("customers", { ...scope, seed: DEMO_CUSTOMERS, orderBy: "name", ascending: true });
 
   // ---- Paged lists (migration 030). Demo mode, and a database without 030, page through the rows already in memory.
   const [listVersion, setListVersion] = useState(0);
-  useEffect(() => { setListVersion((v) => v + 1); }, [sales.rows, expenses.rows, customers.rows]);
+  useEffect(() => { setListVersion((v) => v + 1); }, [sales.version, expenses.version, customers.version]);
   const custName = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? null;
   const salesTotals = (all: Sale[]): SalesTotals => ({ count: all.length, amount: round2(all.reduce((t, s) => t + Number(s.amount), 0)), balance: round2(all.reduce((t, s) => t + Number(s.amount) - Number(s.amount_paid), 0)) });
   const listSales: Workspace["listSales"] = async (f, cursor) => {

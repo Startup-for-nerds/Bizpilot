@@ -4,6 +4,7 @@ import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { CalendarClock, Pencil, Play, Plus, RotateCcw, Search, Trash2, UserRound, X, Check } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
+import { fetchStaffPerformance, useInsight } from "@/lib/insights";
 import { money } from "@/lib/format";
 import { dayLabel, equalShares, findClash, staffIdsOf, fromLocalInput, localDate, STATUS_LABEL, STATUS_TONE, staffPerformance, timeLabel, toLocalInput } from "@/lib/services";
 import type { Appointment } from "@/lib/types";
@@ -264,11 +265,17 @@ function FinishForm({ appt, onClose, onDone }: { appt: Appointment; onClose: () 
 
 /* ---------------------------------------------------------------- Staff performance */
 function PerformanceTab() {
-  const { sales, staff, saleStaff } = useWorkspace();
+  const { sales, staff, saleStaff, business, isDemo } = useWorkspace();
   const now = new Date();
   const [from, setFrom] = useState(localDate(new Date(now.getFullYear(), now.getMonth(), 1)));
   const [to, setTo] = useState(localDate(now));
-  const rows = useMemo(() => staffPerformance(sales.rows, staff.rows, from, to, saleStaff.rows), [sales.rows, staff.rows, from, to, saleStaff.rows]);
+  // Worked out in the database over every sale in the period (migration 032); demo mode uses the sample rows.
+  const perf = useInsight({
+    enabled: !!business, isDemo, deps: [business?.id, from, to, sales.version, staff.version],
+    load: () => fetchStaffPerformance(business!.id, from, to, staff.rows),
+    demo: () => staffPerformance(sales.rows, staff.rows, from, to, saleStaff.rows),
+  });
+  const rows = perf.data ?? [];
   const total = rows.reduce((t, r) => t + r.revenue, 0);
   return (
     <section className="card overflow-hidden">
@@ -276,7 +283,7 @@ function PerformanceTab() {
         <DateRange className="sm:w-[22rem]" from={from} to={to} onFrom={setFrom} onTo={setTo} />
         <p className="text-xs text-slate-400 sm:text-right">Revenue is the sale total for sales that name the staff member. Pick the staff member when you record a sale, or finish an appointment.</p>
       </div>
-      {sales.loading || staff.loading ? <LoadingState /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your people in the Employees tab, then assign them to sales and appointments to see how much each one brings in." /> : (
+      {perf.loading || staff.loading ? <LoadingState /> : perf.error ? <ErrorState message={perf.error} onRetry={perf.reload} /> : rows.length === 0 ? <EmptyState icon={UserRound} title="No staff activity yet" text="Add your people in the Employees tab, then assign them to sales and appointments to see how much each one brings in." /> : (
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr><th className="px-5 py-3">Staff</th><th className="px-5 py-3 text-right">Jobs</th><th className="px-5 py-3 text-right">Revenue</th><th className="px-5 py-3 text-right">Collected</th><th className="px-5 py-3 text-right">Average / job</th><th className="px-5 py-3 text-right">Share</th></tr></thead>
@@ -439,7 +446,7 @@ function CommissionsTab() {
     commissions(from, to).then((r) => { if (!live) return; setError(r.error ?? ""); setRows(r.data ?? []); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, sales.rows, employeeDetails.rows, serviceCommissions.rows]);
+  }, [from, to, sales.version, employeeDetails.rows, serviceCommissions.rows]);
   const rate = (id: string) => Number(employeeDetails.rows.find((d) => d.staff_id === id)?.commission_rate ?? 0);
   const nameOf = (id: string) => staff.rows.find((s) => s.id === id)?.name ?? "Former employee";
   const list = (rows ?? []);

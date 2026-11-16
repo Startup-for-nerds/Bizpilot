@@ -330,7 +330,7 @@ Run `npm run dev` on `working`. Check on a phone (or the browser's phone view at
 - [ ] **Settings → Modules:** each module has an on/off switch that turns Deep Pine (light) or mint (dark) when on.
 
 ## 27. 10 per page, loading states, new calendar (from branch `abib`, now in `working`) — needs migration 030 (already on the live project)
-`abib`'s migration 024 (list search) was **not** merged: it clashes with migration 027 (hidden cost prices). Sales, Expenses and Customers search in the database through migration 030. Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page through the rows already loaded, as before, until a later migration moves them into the database. Run `npm run dev` on `working` and sign in.
+`abib`'s migration 024 (list search) was **not** merged: it clashes with migration 027 (hidden cost prices). Sales, Expenses and Customers search in the database through migration 030. (Since migration 031, Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments search in the database too; see section 28.) Run `npm run dev` on `working` and sign in.
 - [ ] **Sales, Expenses, Products & Services, Customers, Employees, Projects, Appointments, Purchases, Suppliers and Stock on hand** each show at most **10 rows**, with "Showing 1 to 10 of N" and **Previous / Page 1 of X / Next** under the list. Next and Previous move through the pages; the page jumps back to the title.
 - [ ] Type in a search box: a small block of nine green squares ("Searching…") appears **only where the list is**; the title, buttons and filters stay put. The results replace it once you stop typing (about a quarter of a second).
 - [ ] Search finds records that are not on the first page (pick an old sale's customer or amount, for example "3850"). Changing a filter or the dates goes back to page 1.
@@ -352,3 +352,15 @@ Run `supabase/migrations/031_list_paging_step2.sql` in the Supabase SQL Editor f
 - [ ] With a **staff** login that has no extra switches: Products and Employees work; Purchases, Suppliers and Projects stay hidden or empty; no cost prices anywhere.
 - [ ] **Purchases:** "You owe suppliers" shows the same amount as before.
 - [ ] **Projects:** billed, collected and profit per project look the same as before. Opening a project from the list shows its page.
+
+## 29. Paging step 2, part 2: totals from the database, lighter sign-in — run migration 032 (after 031), BEFORE using this app version
+Run `supabase/migrations/032_totals_in_database.sql` in the Supabase SQL Editor first. Then `npm run dev` on `working` and sign in.
+- [ ] **Overview:** "Owed on projects", the top projects and "Top staff this month" show the same figures as before.
+- [ ] **Services → Staff performance:** jobs, revenue and collected per person look right for this month and for a longer date range.
+- [ ] **Projects → Profit by client** and one **project page:** billed, collected, still owed, expenses and profit look the same as before; the project's sales and expenses are listed; "Link an existing sale" offers sales.
+- [ ] **A customer's page:** total spent, owes you, number of sales and last purchase are right; the sales list pages with Previous / Next.
+- [ ] **Open a sale that is not fully paid and record a payment:** Received, Balance due and the status update in the window straight away. Do the same for a purchase.
+- [ ] **Reports → Export data:** the button shows progress ("Preparing sales…") and the CSV has every sale and expense.
+- [ ] **My work** (staff login linked to an employee): this month's sales, your share and the amount owed look right.
+- [ ] **Sign-in is lighter:** in the browser's developer tools (Network tab), signing in no longer downloads the `sales`, `expenses`, `purchases` or `sale_staff` tables.
+- [ ] Record a sale, an expense and a purchase: each list refreshes by itself.

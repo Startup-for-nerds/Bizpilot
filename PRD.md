@@ -224,7 +224,7 @@ Each spec lists: purpose, rules, and acceptance criteria. "Must" = required for 
 - Products without a cost price overstate profit; the dashboard warns.
 - "Overdue" age is counted from the sale date until payment terms exist.
 - Past sales keep the price, cost and discount at the time of sale.
-- Lists currently load up to 5,000 rows and filter in the browser.
+- Lists page and search in the database (migrations 030–031) and totals are worked out there (032), so every list and total covers every record. Pick lists (products, customers, employees, suppliers) and, with Services, appointments still load up to 5,000 rows each.
 
 ## 7. Non-functional requirements
 | Area | Requirement |

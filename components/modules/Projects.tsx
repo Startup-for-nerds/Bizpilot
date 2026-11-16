@@ -12,6 +12,7 @@ import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow
 import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
 import { onServer, searchPage } from "@/lib/search-api";
 import { PayState } from "./Sales";
+import { fetchClientProfit, fetchProjectActivity, useInsight, type ProjectActivity } from "@/lib/insights";
 
 const today = () => dayKey(new Date());
 const profitTone = (n: number) => (n < 0 ? "text-rose-600" : "text-ink");
@@ -87,8 +88,16 @@ function ProjectList({ onOpen }: { onOpen: (id: string, fallback?: Project) => v
 }
 
 function ClientProfit() {
-  const { projects, sales, expenses, customers } = useWorkspace();
-  const rows = useMemo(() => clientProfitability(projects.rows, sales.rows, expenses.rows, customers.rows), [projects.rows, sales.rows, expenses.rows, customers.rows]);
+  const { projects, sales, expenses, customers, business, isDemo } = useWorkspace();
+  // Worked out in the database over every project, sale and expense (migration 032); demo mode uses the sample rows.
+  const q = useInsight({
+    enabled: !!business, isDemo, deps: [business?.id, projects.version, sales.version, expenses.version, customers.version],
+    load: () => fetchClientProfit(business!.id),
+    demo: () => clientProfitability(projects.rows, sales.rows, expenses.rows, customers.rows),
+  });
+  const rows = q.data ?? [];
+  if (q.loading) return <LoadingState />;
+  if (q.error) return <div className="card"><ErrorState message={q.error} onRetry={q.reload} /></div>;
   return (
     <section>
       <p className="mb-4 max-w-3xl text-base text-slate-600">Totals across each client&apos;s projects. Profit is what you billed minus the expenses linked to those projects. Sales that are not on a project are not included.</p>
@@ -111,19 +120,35 @@ function ClientProfit() {
 
 /* ---------------------------------------------------------------- One project */
 function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project; onBack: () => void }) {
-  const { projects, sales, expenses, customers, projectsApi, canDelete, notify } = useWorkspace();
-  const p = projects.rows.find((x) => x.id === id) ?? fallback;
+  const { projects, sales, expenses, customers, projectsApi, canDelete, notify, isDemo } = useWorkspace();
+  const known = projects.rows.find((x) => x.id === id) ?? fallback;
+  // Totals, the project's sales and expenses, and sales that can be linked: from the database (migration 032), so nothing
+  // depends on every sale being downloaded. Demo mode works from the sample rows.
+  const act = useInsight<ProjectActivity | null>({
+    enabled: true, isDemo, deps: [id, projects.version, sales.version, expenses.version],
+    load: () => fetchProjectActivity(id),
+    demo: () => {
+      if (!known) return null;
+      const ss = sales.rows.filter((x) => x.project_id === known.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date));
+      const es = expenses.rows.filter((x) => x.project_id === known.id).sort((a, b) => b.expense_date.localeCompare(a.expense_date));
+      return { project: known, stats: projectStats(known, sales.rows, expenses.rows), sales: ss, expenses: es, salesCount: ss.length, expensesCount: es.length,
+        linkable: sales.rows.filter((x) => !x.project_id && (!known.customer_id || x.customer_id === known.customer_id)).slice(0, 50) };
+    },
+  });
   const [editing, setEditing] = useState(false);
   const [billing, setBilling] = useState(false);
   const [addingExpense, setAddingExpense] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [link, setLink] = useState("");
-  if (!p) return <div className="space-y-4"><BackButton label="Back to projects" onClick={onBack} /><EmptyState icon={FolderKanban} title="Project not found" text="It may have been deleted." /></div>;
-  const s = projectStats(p, sales.rows, expenses.rows);
-  const mySales = sales.rows.filter((x) => x.project_id === p.id).sort((a, b) => b.sale_date.localeCompare(a.sale_date));
-  const myExpenses = expenses.rows.filter((x) => x.project_id === p.id).sort((a, b) => b.expense_date.localeCompare(a.expense_date));
+  if (act.loading) return <div className="space-y-4"><BackButton label="Back to projects" onClick={onBack} /><LoadingState /></div>;
+  if (act.error) return <div className="space-y-4"><BackButton label="Back to projects" onClick={onBack} /><div className="card"><ErrorState message={act.error} onRetry={act.reload} /></div></div>;
+  const p = act.data?.project ?? null;
+  if (!p || !act.data) return <div className="space-y-4"><BackButton label="Back to projects" onClick={onBack} /><EmptyState icon={FolderKanban} title="Project not found" text="It may have been deleted." /></div>;
+  const s = act.data.stats;
+  const mySales = act.data.sales;
+  const myExpenses = act.data.expenses;
   const client = customers.rows.find((c) => c.id === p.customer_id)?.name;
-  const linkable = sales.rows.filter((x) => !x.project_id && (!p.customer_id || x.customer_id === p.customer_id)).slice(0, 50);
+  const linkable = act.data.linkable;
   return (
     <div className="space-y-8">
       <div>
@@ -174,6 +199,7 @@ function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project;
             ))}
           </div>
         )}
+        {act.data.salesCount > mySales.length && <p className="mt-2 text-sm text-slate-500">Showing the newest {mySales.length} of {act.data.salesCount.toLocaleString("en-PH")} sales on this project. The totals above include all of them.</p>}
         {linkable.length > 0 && (
           <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center">
             <select className="field sm:max-w-md" aria-label="Link an existing sale" value={link} onChange={(e) => setLink(e.target.value)}>
@@ -193,6 +219,7 @@ function ProjectPage({ id, fallback, onBack }: { id: string; fallback?: Project;
             ))}
           </div>
         )}
+        {act.data.expensesCount > myExpenses.length && <p className="mt-2 text-sm text-slate-500">Showing the newest {myExpenses.length} of {act.data.expensesCount.toLocaleString("en-PH")} expenses on this project. The totals above include all of them.</p>}
       </section>
 
       {editing && <ProjectForm project={p} onClose={() => setEditing(false)} onSaved={(m) => { setEditing(false); notify(m); }} />}

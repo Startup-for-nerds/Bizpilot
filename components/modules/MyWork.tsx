@@ -7,14 +7,15 @@ import { money } from "@/lib/format";
 import { creditsOf, dayLabel, localDate, staffIdsOf, timeLabel } from "@/lib/services";
 import { hasModule } from "@/lib/modules";
 import type { CommissionRow } from "@/lib/commissions";
-import { EmptyState, LoadingState } from "../ui";
+import { fetchMySales, useInsight, type MySales } from "@/lib/insights";
+import { EmptyState, ErrorState, LoadingState } from "../ui";
 
 /**
  * Overview for people who do not see the whole business (no "See all sales" permission): only their own work.
  * Everything here comes from rows the database already limits to this person.
  */
 export default function MyWork({ goTo }: { goTo: (section: string) => void }) {
-  const { sales, saleStaff, staff, appointments, appointmentStaff, customers, user, business, myCommissions, can } = useWorkspace();
+  const { sales, saleStaff, staff, appointments, appointmentStaff, customers, user, business, myCommissions, can, isDemo } = useWorkspace();
   const now = new Date();
   const from = localDate(new Date(now.getFullYear(), now.getMonth(), 1)), to = localDate(now);
   const mine = useMemo(() => staff.rows.filter((s) => s.user_id && s.user_id === user?.id).map((s) => s.id), [staff.rows, user]);
@@ -24,19 +25,26 @@ export default function MyWork({ goTo }: { goTo: (section: string) => void }) {
     myCommissions(from, to).then((r) => { if (live) setCom({ linked: !!r.linked, rate: r.rate ?? 0, row: r.rows?.[0] ?? null }); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, sales.rows.length]);
+  }, [from, to, sales.version]);
 
-  const month = useMemo(() => {
-    const rows = sales.rows.filter((s) => s.sale_date >= from && s.sale_date <= to);
-    let myShare = 0, owed = 0;
-    for (const s of rows) {
-      const c = creditsOf(s, saleStaff.rows).filter((x) => mine.includes(x.staff_id));
-      const share = c.reduce((t, x) => t + x.share, 0);
-      myShare += (Number(s.amount) * share) / 100;
-      owed += Number(s.amount) - Number(s.amount_paid);
-    }
-    return { count: rows.length, myShare: Math.round(myShare * 100) / 100, owed: Math.round(owed * 100) / 100, recent: [...rows].sort((a, b) => b.sale_date.localeCompare(a.sale_date)).slice(0, 6) };
-  }, [sales.rows, saleStaff.rows, mine, from, to]);
+  // This month's sales the person can see (only their own, by row-level security), their share and what is owed:
+  // worked out in the database (migration 032). Demo mode uses the sample rows.
+  const monthQ = useInsight<MySales>({
+    enabled: !!business, isDemo, deps: [business?.id, from, to, sales.version],
+    load: () => fetchMySales(business!.id, from, to),
+    demo: () => {
+      const rows = sales.rows.filter((s) => s.sale_date >= from && s.sale_date <= to);
+      let myShare = 0, owed = 0;
+      for (const s of rows) {
+        const c = creditsOf(s, saleStaff.rows).filter((x) => mine.includes(x.staff_id));
+        const share = c.reduce((t, x) => t + x.share, 0);
+        myShare += (Number(s.amount) * share) / 100;
+        owed += Number(s.amount) - Number(s.amount_paid);
+      }
+      return { count: rows.length, myShare: Math.round(myShare * 100) / 100, owed: Math.round(owed * 100) / 100, recent: [...rows].sort((a, b) => b.sale_date.localeCompare(a.sale_date)).slice(0, 6) };
+    },
+  });
+  const month = monthQ.data ?? { count: 0, myShare: 0, owed: 0, recent: [] };
 
   const next = useMemo(() => appointments.rows
     .filter((a) => (a.status === "booked" || a.status === "in_progress") && staffIdsOf(a, appointmentStaff.rows).some((id) => mine.includes(id)) && new Date(a.starts_at).getTime() >= now.getTime() - 3600000)
@@ -50,7 +58,8 @@ export default function MyWork({ goTo }: { goTo: (section: string) => void }) {
       <div className="mt-2 text-2xl font-extrabold tracking-tight">{value}</div>{hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}</div>
   );
 
-  if (sales.loading) return <LoadingState />;
+  if (monthQ.loading) return <LoadingState />;
+  if (monthQ.error) return <ErrorState message={monthQ.error} onRetry={monthQ.reload} />;
   return (
     <div className="space-y-6">
       <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">This is <strong>your own work</strong> this month: sales you recorded or share the credit for. The owner decides what else each person can see.</p>
