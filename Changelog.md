@@ -78,7 +78,7 @@ Things that went wrong, so they are not repeated. Add a line here whenever a Mis
 
 | Date | What went wrong | Cause | What to do differently | Fixed in |
 | --- | --- | --- | --- | --- |
-| 2026-11-18 | The repo was re-infected on 17 Nov by the same account as on 13 Nov | Sigurd-28's access was kept after the first attack | Remove access from an account that pushed malware until its owner and computer are proven clean; check the activity log before every pull | Branches restored 18 Nov; access removal pending |
+| 2026-11-18 | The repo was re-infected on 17 Nov by the same account as on 13 Nov | Sigurd-28's access was kept after the first attack | Remove access from an account that pushed malware until its owner and computer are proven clean; check the activity log before every pull | Branches restored and Sigurd-28 removed from the organization, 18 Nov |
 | 2026-11-16 | Planned and merged without first reading `PRD.md`, `Design_System.md` and `Performance.md`, although `Agents.md` says to read them every session | The assistant read only the roadmap and progress files | Read every rule file listed in `Agents.md` §0 before planning or building | Rule files now point at the owner's files; memory note added |
 | 2026-11-16 | `npx tsc` downloaded an unrelated, deprecated npm package called `tsc` before dependencies were installed | `node_modules` was missing, so `npx` fetched a package of that name | Run `npm ci` first and call `node_modules/.bin/tsc`; never `npx` a tool the project should already have | Nothing was added to the project; only npm's cache |
 | 2026-11-16 | `abib` and `kirky-dog` both created a migration numbered 024 for different changes | Two branches built in parallel without agreeing the next number | Agree the next migration number on `working` before starting a database change | `abib`'s 024 was not merged (D-02) |
@@ -132,7 +132,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
   - All six branches restored in one atomic push that only applied if nobody had pushed in between: `working` 83cc9b2, `kirky-dog` ef9e3cf, `abib` 022af2b, `chore/claude-code-setup` 8ffba8b, `optimization` 128b9f1, `main` 4dc6f02.
   - All nine branches on GitHub checked afterwards: no `init`, no `node init` script, no `.vscode/tasks.json`, no long hidden line.
   - The infected commits are kept only as local tags `evidence/2026-11-17-*` on the owner's PC. Never push them, check them out or open them in VS Code.
-- **Not done yet:** removing Sigurd-28 from the organization. The assistant's GitHub login lacks the `admin:org` permission, so the owner must do it on github.com. Until then the account can push again.
+- **Access removed (18 Nov):** the owner removed Sigurd-28 from the organization on github.com. Checked: members are krtsnts and Krkyao-IT only; Sigurd-28's repo permission is none; no pending invites, deploy keys or webhooks; the only pushes after the attack are the restore.
 - **Anyone who pulled or ran the app after 17 Nov 12:29 UTC:**
   - treat that computer as compromised;
   - change your GitHub password and revoke your tokens;
