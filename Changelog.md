@@ -117,6 +117,49 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Test sales removed; CSV fix merged into `working`
+
+- **What changed:** The 6,000 test sales (`LOADTEST 2026-11-19`) were deleted from the live business Calibrated, with the owner's OK after their browser check. `fix/csv-formula-cells` (CSV formula fix, no-attribution setting, 6,000-row demo) was merged into `working`.
+- **Why:** The owner tested the live site with the 6,000 sales and found it fine.
+- **Feature / task:** Clean-up after the speed check; security follow-up from Stage 1.
+- **Files:** none for the data; the merge brings in the files listed in the three entries below.
+- **Verified:** live: 0 test sales left, Calibrated back to 1 sale, 14 sales in total as before, no orphan items or payments. Each deleted sale was written to the audit log (`audit_on_delete`), so the audit log now holds 6,000 test deletions. `working` on GitHub matched the local copy (`af32de2`) and the activity log showed only expected pushes before the merge.
+- **How to undo:** revert the merge commit on `working`. The test data cannot be brought back (it was test data only).
+- **Follow-up:** push `working` to GitHub when the owner says so.
+
+### 2026-11-19 — [Speed] 6,000 test sales added to the live "Calibrated" business
+
+- **What changed:** With the owner's OK, 6,000 test sales were added on the live project to the business **Calibrated** (owner login admin123@test.com). Each has one line item (no product link, so stock is untouched; cost 40% of price), dates spread over the last two years with a time of sale, and payments recorded through `sale_payments` (4,458 paid, 802 part paid, 740 unpaid). Every row has the note `LOADTEST 2026-11-19`. Total ₱4,724,789.63, received ₱3,833,073.85.
+- **Why:** The owner wants to check personally that the live site stays quick with over 6,000 entries. The owner confirmed all live businesses hold test data.
+- **Feature / task:** Speed check for paging (030–032) and the CSV export.
+- **Files:** none (data only).
+- **Verified:** 6,000 sales and 6,000 items; amount received matches payment rows on every sale; database 15 MB → 22 MB (free plan limit 500 MB, free plan never bills). Timed as the Calibrated owner inside a transaction that was rolled back: first Sales page 66 ms, search "adobo" 48 ms, unpaid filter 26 ms, one export page of 1,000 sales 58 ms, `sales_forecast` (033) 17 ms. Not checked: the screens in a browser (the owner is testing those).
+- **How to undo:** run in the Supabase SQL Editor: `delete from public.sales where notes = 'LOADTEST 2026-11-19';` (items and payments go with their sale; each delete is written to the audit log).
+- **Follow-up:** remove the test sales when the owner is done. Note: migrations 033 and 034 (Kirk's analytics) were found already applied on live (18 Nov, 15:31 and 15:49 UTC).
+
+### 2026-11-19 — [Changed] Demo "huge" data raised from 1,200 to 6,000 sales
+
+- **What changed:** The dev-only demo switch `?data=huge` (button "6,000 rows") now loads 6,000 sample sales instead of 1,200.
+- **Why:** The owner wants to check personally that the screens and the CSV export stay quick with over 6,000 entries.
+- **Feature / task:** Testing aid for the CSV formula fix.
+- **Files:** `lib/qa-data.tsx`.
+- **Verified:** In demo mode with `?data=huge`: Sales shows "6000 sales recorded"; Export data produced a 6,003-row CSV (6,000 sales and 3 expenses, 830 KB) in about 40 ms; no console errors. Demo mode keeps the rows in the browser, so this does not measure the real database (paging there was measured on 60,000 sales on 16 Nov). Never runs in production builds.
+- **How to undo:** revert the commit, or set the length back to 1200.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Security] CSV exports can no longer carry spreadsheet formulas
+
+- **What changed:**
+  - The six CSV exports (Export data, Profit & loss, Sales, Expenses, Cash flow, Who owes you) now share one helper, `lib/csv.ts`, instead of six copies of `csvCell`.
+  - A text cell that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front, so Excel shows it as text instead of running it. Plain numbers, including negatives such as `-500`, are left as numbers.
+  - `.claude/settings.json` now sets `attribution` to empty, so Claude Code no longer adds "Co-Authored-By: Claude" to commits or "Generated with Claude Code" to pull requests for anyone working on BizPilot.
+- **Why:** Security.md rule 16. Found during paging step 2, part 2 (16 Nov entry): a typed description such as `=HYPERLINK(...)` would act as a formula when the export was opened. The attribution setting is the owner's request (18 Nov): Claude should not show as a collaborator on GitHub.
+- **Feature / task:** Security follow-up from Stage 1.
+- **Files:** `lib/csv.ts` (new), `lib/csv.test.ts` (new), `components/modules/{Reports,ProfitReport,SalesReport,ExpenseReport,CashFlowReport,Receivables}.tsx`, `.claude/settings.json`.
+- **Verified:** type-check, production build, `npm test` (12 passed, 4 of them new for CSV cells: formula starts, negatives, quotes, empty values, non-Latin text, BOM and line ends). In demo mode, an expense edited to description `=1+1` and vendor `@SUM(A1)` exported from Export data as `'=1+1` and `'@SUM(A1)`, with every amount unchanged and no console errors. Not checked: opening the file in Excel itself; the other five report exports in the browser (same helper call, covered by the type-check).
+- **How to undo:** revert the commit on `fix/csv-formula-cells`.
+- **Follow-up:** Claude co-author lines on commits already on GitHub stay; removing them would mean rewriting history on every branch (owner to decide).
+
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 
 - **What happened:** On 17 Nov 2026, 12:29–12:32 UTC, the GitHub account Sigurd-28 (organization owner) force-pushed all six main branches (11 pushes).
