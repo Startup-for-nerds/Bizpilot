@@ -117,6 +117,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Speed] 6,000 test sales added to the live "Calibrated" business
+
+- **What changed:** With the owner's OK, 6,000 test sales were added on the live project to the business **Calibrated** (owner login admin123@test.com). Each has one line item (no product link, so stock is untouched; cost 40% of price), dates spread over the last two years with a time of sale, and payments recorded through `sale_payments` (4,458 paid, 802 part paid, 740 unpaid). Every row has the note `LOADTEST 2026-11-19`. Total ₱4,724,789.63, received ₱3,833,073.85.
+- **Why:** The owner wants to check personally that the live site stays quick with over 6,000 entries. The owner confirmed all live businesses hold test data.
+- **Feature / task:** Speed check for paging (030–032) and the CSV export.
+- **Files:** none (data only).
+- **Verified:** 6,000 sales and 6,000 items; amount received matches payment rows on every sale; database 15 MB → 22 MB (free plan limit 500 MB, free plan never bills). Timed as the Calibrated owner inside a transaction that was rolled back: first Sales page 66 ms, search "adobo" 48 ms, unpaid filter 26 ms, one export page of 1,000 sales 58 ms, `sales_forecast` (033) 17 ms. Not checked: the screens in a browser (the owner is testing those).
+- **How to undo:** run in the Supabase SQL Editor: `delete from public.sales where notes = 'LOADTEST 2026-11-19';` (items and payments go with their sale; each delete is written to the audit log).
+- **Follow-up:** remove the test sales when the owner is done. Note: migrations 033 and 034 (Kirk's analytics) were found already applied on live (18 Nov, 15:31 and 15:49 UTC).
+
 ### 2026-11-19 — [Changed] Demo "huge" data raised from 1,200 to 6,000 sales
 
 - **What changed:** The dev-only demo switch `?data=huge` (button "6,000 rows") now loads 6,000 sample sales instead of 1,200.
