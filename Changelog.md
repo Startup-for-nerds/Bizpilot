@@ -78,6 +78,7 @@ Things that went wrong, so they are not repeated. Add a line here whenever a Mis
 
 | Date | What went wrong | Cause | What to do differently | Fixed in |
 | --- | --- | --- | --- | --- |
+| 2026-11-18 | The repo was re-infected on 17 Nov by the same account as on 13 Nov | Sigurd-28's access was kept after the first attack | Remove access from an account that pushed malware until its owner and computer are proven clean; check the activity log before every pull | Branches restored 18 Nov; access removal pending |
 | 2026-11-16 | Planned and merged without first reading `PRD.md`, `Design_System.md` and `Performance.md`, although `Agents.md` says to read them every session | The assistant read only the roadmap and progress files | Read every rule file listed in `Agents.md` §0 before planning or building | Rule files now point at the owner's files; memory note added |
 | 2026-11-16 | `npx tsc` downloaded an unrelated, deprecated npm package called `tsc` before dependencies were installed | `node_modules` was missing, so `npx` fetched a package of that name | Run `npm ci` first and call `node_modules/.bin/tsc`; never `npx` a tool the project should already have | Nothing was added to the project; only npm's cache |
 | 2026-11-16 | `abib` and `kirky-dog` both created a migration numbered 024 for different changes | Two branches built in parallel without agreeing the next number | Agree the next migration number on `working` before starting a database change | `abib`'s 024 was not merged (D-02) |
@@ -115,6 +116,29 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
+
+- **What happened:** On 17 Nov 2026, 12:29–12:32 UTC, the GitHub account Sigurd-28 (organization owner) force-pushed all six main branches (11 pushes).
+  - On `working`, `kirky-dog`, `abib`, `chore/claude-code-setup` and `optimization` it added:
+    - the `init` loader;
+    - `node init &&` in the `dev`, `build` and `start` scripts;
+    - a 31,651-character hidden line in `postcss.config.js`;
+    - a `.gitignore` without the `.env` rules.
+  - On `main` it restored `.vscode/tasks.json` and the fake font files.
+  - The infected `working` commit was forged under the owner's name and email with the real merge message.
+  - Same attack as 13 Nov.
+- **What was done (18 Nov, owner's OK):**
+  - All six branches restored in one atomic push that only applied if nobody had pushed in between: `working` 83cc9b2, `kirky-dog` ef9e3cf, `abib` 022af2b, `chore/claude-code-setup` 8ffba8b, `optimization` 128b9f1, `main` 4dc6f02.
+  - All nine branches on GitHub checked afterwards: no `init`, no `node init` script, no `.vscode/tasks.json`, no long hidden line.
+  - The infected commits are kept only as local tags `evidence/2026-11-17-*` on the owner's PC. Never push them, check them out or open them in VS Code.
+- **Not done yet:** removing Sigurd-28 from the organization. The assistant's GitHub login lacks the `admin:org` permission, so the owner must do it on github.com. Until then the account can push again.
+- **Anyone who pulled or ran the app after 17 Nov 12:29 UTC:**
+  - treat that computer as compromised;
+  - change your GitHub password and revoke your tokens;
+  - rotate the keys in your `.env` files.
+- **Rule from now on:** before any pull, merge or review, check the repository's activity log for pushes not made by the person you expect, and scan for `init`, `node init` in `package.json`, very long lines in config files, and `.vscode/tasks.json`.
+- **How to undo:** not applicable (this undid the attack).
 
 ### 2026-11-16 — [Changed] Migration 032 applied to the live project; part 2 merged into `working`
 
