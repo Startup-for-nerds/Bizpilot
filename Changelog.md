@@ -117,6 +117,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Demo "huge" data raised from 1,200 to 6,000 sales
+
+- **What changed:** The dev-only demo switch `?data=huge` (button "6,000 rows") now loads 6,000 sample sales instead of 1,200.
+- **Why:** The owner wants to check personally that the screens and the CSV export stay quick with over 6,000 entries.
+- **Feature / task:** Testing aid for the CSV formula fix.
+- **Files:** `lib/qa-data.tsx`.
+- **Verified:** In demo mode with `?data=huge`: Sales shows "6000 sales recorded"; Export data produced a 6,003-row CSV (6,000 sales and 3 expenses, 830 KB) in about 40 ms; no console errors. Demo mode keeps the rows in the browser, so this does not measure the real database (paging there was measured on 60,000 sales on 16 Nov). Never runs in production builds.
+- **How to undo:** revert the commit, or set the length back to 1200.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Security] CSV exports can no longer carry spreadsheet formulas
 
 - **What changed:**
