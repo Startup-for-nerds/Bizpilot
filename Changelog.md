@@ -117,6 +117,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Test sales removed; CSV fix merged into `working`
+
+- **What changed:** The 6,000 test sales (`LOADTEST 2026-11-19`) were deleted from the live business Calibrated, with the owner's OK after their browser check. `fix/csv-formula-cells` (CSV formula fix, no-attribution setting, 6,000-row demo) was merged into `working`.
+- **Why:** The owner tested the live site with the 6,000 sales and found it fine.
+- **Feature / task:** Clean-up after the speed check; security follow-up from Stage 1.
+- **Files:** none for the data; the merge brings in the files listed in the three entries below.
+- **Verified:** live: 0 test sales left, Calibrated back to 1 sale, 14 sales in total as before, no orphan items or payments. Each deleted sale was written to the audit log (`audit_on_delete`), so the audit log now holds 6,000 test deletions. `working` on GitHub matched the local copy (`af32de2`) and the activity log showed only expected pushes before the merge.
+- **How to undo:** revert the merge commit on `working`. The test data cannot be brought back (it was test data only).
+- **Follow-up:** push `working` to GitHub when the owner says so.
+
 ### 2026-11-19 — [Speed] 6,000 test sales added to the live "Calibrated" business
 
 - **What changed:** With the owner's OK, 6,000 test sales were added on the live project to the business **Calibrated** (owner login admin123@test.com). Each has one line item (no product link, so stock is untouched; cost 40% of price), dates spread over the last two years with a time of sale, and payments recorded through `sale_payments` (4,458 paid, 802 part paid, 740 unpaid). Every row has the note `LOADTEST 2026-11-19`. Total ₱4,724,789.63, received ₱3,833,073.85.
