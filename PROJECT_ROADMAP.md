@@ -67,16 +67,16 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - 🟡 Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) is still open.
    - 🟡 Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) is still open.
 
-### Stage 2 — Analytics on the data BizPilot already has ⬜
+### Stage 2 — Analytics on the data BizPilot already has 🟡
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
 
 **For launch (retail and restaurants/cafes):**
 
 | For | Analytics | Order |
 |---|---|---|
-| Both | Projected sales (moving averages and day-of-week patterns) | 1st |
-| Both | Days of stock left and run-out dates, from the sales rate and, for dishes, the recipes ("you will run out of patties on Thursday") | 2nd |
-| Both | Fast and slow movers, trend per item | 3rd |
+| Both | ✅ **Projected sales** (moving averages and day-of-week patterns) — migrations 033 and 034, live 18 Nov. Database side only; no screen uses it yet | 1st |
+| Both | ✅ **Days of stock left and run-out dates** — migration 033, live 18 Nov. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-14). Database side only; no screen uses it yet | 2nd |
+| Both | ⬜ Fast and slow movers, trend per item | 3rd |
 | Retail | Reorder suggestions; slow and dead stock | 4th |
 | Restaurants | Menu engineering (popularity against profit per dish); food cost trend | 5th |
 | Both | Busiest days and hours (staffing and prep) | 6th |
@@ -84,7 +84,12 @@ No new infrastructure. Fastest to demonstrate. Every forecast must say **"not en
 
 **After launch:** service providers (staff utilisation, busiest time slots, cancellations, repeat-client rate) and agencies (budget used against progress, profit trend per client and project).
 
-Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff.
+Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff. Neither function built so far reads a cost, a price or a stock value, so neither needs that permission and neither can leak one.
+
+**Still to build for the two that are done (the database side is finished, the screens are not):**
+- The **Insights tab** and the **Overview forecast cards** (owner's answer 6: both).
+- Each projected day carries `basis` — `ok`, `closed`, `too_few_selling_days` or `too_few_weeks`. The screen must put that in plain words rather than leaving a blank cell: "closed Sundays" is knowledge, "only sold once in six Wednesdays" is a warning, and they must not look alike.
+- `stock_runout` returns `counted` and `skipped` over every tracked item, so the screen can honestly say "showing 50 of 2,400" and "120 still gathering history".
 
 ### Stage 3 — File import (CSV/Excel) ⬜
 Already planned after Phase 0.5; requirements and working defaults are in `docs/HISTORICAL_DATA_MIGRATION.md` (one record type at a time, owner/admin/manager only, 10 MB / 20,000 rows, skip-and-report bad rows).

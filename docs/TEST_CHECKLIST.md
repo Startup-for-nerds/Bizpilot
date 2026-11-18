@@ -364,3 +364,23 @@ Run `supabase/migrations/032_totals_in_database.sql` in the Supabase SQL Editor 
 - [ ] **My work** (staff login linked to an employee): this month's sales, your share and the amount owed look right.
 - [ ] **Sign-in is lighter:** in the browser's developer tools (Network tab), signing in no longer downloads the `sales`, `expenses`, `purchases` or `sale_staff` tables.
 - [ ] Record a sale, an expense and a purchase: each list refreshes by itself.
+
+## 30. Projected sales and days of stock left — migrations 033 and 034 (already on the live project, 18 Nov)
+Both migrations are applied, so there is nothing to run first. **There is no screen for these yet:** this section checks the database answers, so the Insights tab can be built on something known to be right. Do it in the Supabase SQL Editor, signed in as yourself.
+
+Paste this, replacing `YOUR-BUSINESS-ID` (Settings shows it, or use the first row of `select id, name from businesses`):
+```sql
+select jsonb_pretty(sales_forecast('YOUR-BUSINESS-ID', 7, current_date));
+select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, current_date));
+```
+
+- [ ] **A business with little history refuses to guess.** `enough_data` is `false` and `reason` is `no_sales` or `not_enough_history`, and `days` is empty. It must never show a figure for a shop that has been running under four weeks.
+- [ ] **A weekday you never open on reads as closed, not as missing data.** That day has `"basis": "closed"` and `"projected": "0.00"`. If your shop is closed on Sundays, Sunday should look like this.
+- [ ] **A weekday that sold only once or twice gets no number.** `"basis": "too_few_selling_days"` and `projected` is absent. This is the important one: before migration 034 a single large sale on one Thursday produced a projection of **PHP 10,000,138.33** on your live project.
+- [ ] **A normal weekday looks sensible.** `"basis": "ok"`, and `projected` is close to what that day usually takes. Compare two or three against Reports → Sales for the same weekday over the last few weeks.
+- [ ] **The total only counts the days that have a number.** `days_counted` is less than or equal to `days_asked`, and `total` is the sum of just those days.
+- [ ] **Stock: an item you sell steadily shows a believable run-out date.** `daily_use` matches roughly what you sell a day, and `runout_date` is about `stock_qty ÷ daily_use` days away. Sanity-check one item you know well.
+- [ ] **A dish's ingredients are counted.** If you sell a dish built from a recipe, its ingredients appear with a `daily_use` above zero, even though the ingredient itself is never sold directly.
+- [ ] **A new item is held back, not guessed at.** An item first sold under two weeks ago has `"enough_data": false`, no `days_left` and no `runout_date`.
+- [ ] **The counts describe your whole catalogue.** `counted` plus `skipped` equals the number of active, stock-tracked products you have — not the number of rows returned.
+- [ ] **A staff login sees only what it should.** Sign in as a cashier without "See all sales" and run the same two queries: the forecast is built only from their own sales, and neither answer contains a cost price, a profit or a stock value anywhere.

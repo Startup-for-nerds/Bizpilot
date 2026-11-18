@@ -71,6 +71,8 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
 | D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
 | D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
+| D-13 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
+| D-14 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
 
 ## Mistakes and lessons
 
@@ -116,6 +118,31 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-18 — [Changed] The forecast refuses a weekday it has only seen sell once or twice (migration 034)
+
+- **What changed:** `sales_forecast` now separates two cases that migration 033 treated alike. A weekday the shop has **never** sold on projects a confident `0.00` with `basis: 'closed'`; a weekday that sold on only **1 or 2** days returns no number at all, with `basis: 'too_few_selling_days'`. Each day also carries `weeks_seen`, `days_with_sales` and `basis`, so a screen can say *why* a day has no number. `total` and the new `days_counted` cover only the days that carry a number, so a refused day never silently counts as zero.
+- **Why:** The first run of 033 on the live project projected **PHP 10,000,138.33** for a Thursday. The arithmetic was correct: one Thursday in six carried a ~PHP 60M sale, and the average of six Thursdays is a sixth of it. D-04's "at least 3 of that weekday" counted calendar days, not selling days, so the gate let it through. An average over six days where one sold anything is not a forecast, and one absurd number would cost the owner trust in every other figure on the page — which is the whole reason D-04 exists. Refines D-04; does not replace it (decision D-13).
+- **Feature / task:** Stage 2 analytics. Owner approved the refinement the same evening, after being shown the PHP 10M output.
+- **Files:** `supabase/migrations/034_forecast_outlier_rule.sql`, `supabase/tests/10_test_034_forecast_outlier.sql`
+- **Verified:** On a scratch Postgres 16, with a shop that sells every Monday and Tuesday, sold on exactly one Wednesday (PHP 60M), and never sells Thursday to Sunday: Wednesday returns no number, Thursday to Sunday return `0.00` as `closed`, Monday and Tuesday are unchanged at `500.00`, and the total is `1000.00` over 6 of 7 days — the PHP 60M never reaches it. Migration re-applied twice (idempotent). The 033 test suite was re-run afterwards and still passes in full. Applied to the live project and re-checked there: the PHP 10M Thursday is gone.
+- **How to undo:** revert to the `sales_forecast` body in migration 033. Nothing else in 034 changes; no permission, grant or row-level rule is touched.
+- **Follow-up:** the Insights tab should show `basis` in plain words rather than leaving a blank cell. Not built yet.
+
+### 2026-11-18 — [Added] Projected sales and days of stock left (migration 033)
+
+- **What changed:** Two database functions, both `SECURITY INVOKER`, plus the `sales.sale_time` column.
+  - `sales_forecast(business, days, today)` projects the coming days from this business's own day-of-week pattern over the last 8 weeks, counting quiet days as zero so a slow Tuesday is not hidden by averaging only the days that sold.
+  - `stock_runout(business, limit, today)` gives days of stock left and a run-out date per item. Usage is read from `stock_movements` rather than recomputed from `sale_items` and recipes (decision D-14), so a sold dish's ingredients (`recipe_use`) are counted without repeating the recipe arithmetic and a returned item (`sale_return`) correctly reduces usage. `stock_in`, `adjustment` and `damaged` are deliberately excluded: they are not demand.
+  - `sales.sale_time` holds the time of day a sale happened (owner's answer 7, 16 Nov). Nothing fills it in yet; busiest-hours needs history, so it has to start collecting now.
+- **Why:** Stage 2 of the roadmap, and the headline of the analytics-first positioning (D-01). D-04's "not enough data yet" rules are enforced in the database, not in the screen, so no screen can accidentally show a number the data does not support.
+- **Feature / task:** Stage 2 analytics, part 1.
+- **Files:** `supabase/migrations/033_analytics_forecasts.sql`, `supabase/tests/09_test_033_analytics.sql`
+- **Also in this migration:** the read rule on `stock_movements` moved to the once-per-query membership form. D-12 made that change and measured it, and migrations 031 and 032 converted `products`, `sales` and `sale_items`, but `stock_movements` was missed. It is the table `stock_runout` reads, and the query plan showed `is_business_member()` being called for every one of 63,000 movement rows. **It is the same rule written differently, not a weaker one**, and the test checks every row for disagreement between the two forms.
+- **Verified:** On a scratch Postgres 16, all 34 migrations applied from an empty database and 033 re-applied safely. Weekday averages match independent SQL **to the centavo on all 7 weekdays**. The D-04 gates refuse at 0 and 20 days of history and allow at 40. Stock arithmetic exact on four fixtures, including a dish ingredient and a product with returns (4/day sold − 1/day returned = 3/day). Access: an owner sees only their own rows, a second business's owner sees only theirs, a signed-in outsider sees none, `anon` is refused outright, and **0 rows disagree** between the old and new forms of the read rule. Speed on 60,000 sales / 2,400 tracked products / 67,200 movements: `sales_forecast` 13–15 ms; `stock_runout` **290 ms → 28 ms** after the D-12 conversion, with identical results. Applied to the live project and verified there: 11 stock-movement rows visible before and after, 0 rows disagreeing, `search_path` pinned on all three functions, `anon` cannot execute any of them.
+- **Not verified:** no screen uses either function yet, so nothing has been tested in a browser.
+- **How to undo:** drop `sales_forecast`, `stock_runout`, `insight_guard` and the `sales.sale_time` column; the previous read rule on `stock_movements` is the one line in migration 012.
+- **Follow-up:** the Insights tab and the Overview forecast cards (owner's answer 6, "both"). Migration 034 followed the same evening.
 
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 
