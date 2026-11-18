@@ -89,21 +89,21 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 | # | Test | Result (passed / failed and fixed / does not apply) | Date | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Script in username | Not run yet | — | |
-| 2 | Change the URL id | Not run yet | — | Cross-business access was tested per migration on scratch databases before 16 Nov (see `docs/PROGRESS_REPORT.md`) but not as this test |
-| 3 | Typed /admin | Not run yet | — | |
-| 4 | API key in browser | Not run yet | — | |
+| 1 | Script in username | Passed | 2026-11-19 | Demo copy: `<img onerror>` and `<script>` in a customer name, phone, address and notes show as plain text on Customers, the customer page, Sales, Overview and Reports; nothing ran. Strict script policy (CSP with nonce) on every page. Emails not tested (email is paused) |
+| 2 | Change the URL id | Passed | 2026-11-19 | Scratch DB (`supabase/tests/11_attack_tests.sql`): outsider and signed-out visitor called all 81 app functions with shop A's ids; none returned A's data. Control: A's owner gets A's data from 23 of them. Only `get_shared_evaluation` shows the shop name to whoever holds the secret client link (by design) |
+| 3 | Typed /admin | Passed | 2026-11-19 | Production build: /admin, /dashboard, /api, /api/admin, /settings, /.env, /.git/config give 404. There are no admin pages; data is guarded by the database (tests 2 and 15) |
+| 4 | API key in browser | Passed | 2026-11-19 | Production build with fake secret keys planted in the environment: none reached the browser files; only the public anon key did |
 | 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
-| 6 | Admin at sign-up | Not run yet | — | |
-| 7 | Edited the price | Not run yet | — | `create_sale` sets prices in the database |
+| 6 | Admin at sign-up | Passed | 2026-11-19 | 9 attempts refused: add self as owner, edit role after accepting an invite, staff raising own role or permissions, staff inviting an admin or removing the owner, staff reading cost prices |
+| 7 | Edited the price | Open (owner decision) | 2026-11-19 | Staff can sell a ₱50 product at ₱0.01: `create_sale` takes the typed price (prices can be changed at the till). The old note here, "`create_sale` sets prices in the database", was wrong. See the 19 Nov entry |
 | 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
-| 9 | Redeem ×100 | Not run yet | — | Applies to invite links and client PIN links |
-| 10 | Ordered −1 items | Not run yet | — | Decimals are allowed by decision D-10 |
-| 11 | Guessed login code | Not run yet | — | Applies to sign-in and the 6-digit PIN on client links |
-| 12 | Not-a-photo upload | Not run yet | — | Receipts and evaluation files |
-| 13 | .env in git | Not run yet | — | No `gitleaks` scan of the full history yet |
+| 9 | Redeem ×100 | Passed | 2026-11-19 | 20 users accepted one invite at the same moment on scratch: exactly 1 joined |
+| 10 | Ordered −1 items | Failed, not fixed yet | 2026-11-19 | 16 of 17 refused (negative and zero quantities, prices, payments, discounts, expenses, stock, purchases, project bills). A quantity of 999,999,999 is accepted: there is no upper limit (rule 34). Decimals stay allowed (D-10) |
+| 11 | Guessed login code | Passed for the PIN; sign-in not tested | 2026-11-19 | Client-link PIN: signed-out visitors cannot call the check; 5 wrong PINs lock the link; the right PIN after the lock still fails; 5-digit PINs refused. Sign-in codes are Supabase's own and cannot be tested locally |
+| 12 | Not-a-photo upload | Passed (by configuration) | 2026-11-19 | Live buckets are private and allow only images and PDF (plus Word for evaluations), 5 MB / 10 MB; HTML and SVG are refused. Files open through short-lived signed links with their image/PDF type, so a renamed script cannot run. No real upload was tried |
+| 13 | .env in git | Passed | 2026-11-19 | `.env*` is ignored; only `.env.local.example` was ever committed; a full-history pattern scan found no keys. `gitleaks` is not installed, so it was not run |
 | 14 | AI endpoint ×10k | Does not apply | 2026-11-16 | No AI feature yet |
-| 15 | Queried the DB | Not run yet | — | |
+| 15 | Queried the DB | Passed | 2026-11-19 | Scratch DB: as signed-out visitor and as outsider, all 34 tables return 0 rows of shop A and nothing can be deleted; 6 direct writes into shop A refused; shop A's data unchanged afterwards |
 
 ---
 
@@ -116,6 +116,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Security] First run of the 15 attack tests
+
+- **What changed:** All attack tests from `Security.md` that apply were run (results in the Attack-test results table above). Added `supabase/tests/11_attack_tests.sql`, which builds a shop A with marked data and has an outsider, a signed-out visitor, a brand-new user and A's own staff try to read, change or misuse it.
+- **Why:** None had been run; `Security.md` requires them before shipping.
+- **Results:** 12 passed or passed by configuration, 3 do not apply (no AI, no online payments). Two need action:
+  - **Test 10, failed:** there is no upper limit on quantities and amounts. A sale of 999,999,999 items is accepted, so one typo can put billions into the reports (rule 34). Planned fix: a new migration with sensible upper limits in `create_sale`, purchases, stock movements, payments, expenses and product prices. Needs the owner's "Go" and the next migration number (035; Kirk used 033 and 034).
+  - **Test 7, owner decision:** any member who can record sales can type any price, including below the product's saved price (₱50 sold at ₱0.01 was accepted). This is how the sale screen is meant to work today, but `Security.md` rules 8 and 33 want the server's price. Options: keep it; keep it but log price changes; or add a permission switch so only some people can change prices.
+- **Feature / task:** Security (Stage 1).
+- **Files:** `supabase/tests/11_attack_tests.sql` (new), this file.
+- **Verified:** the database script ran clean on a fresh scratch database with migrations 001–032 (257 checks; 255 passed, the 2 above failed). A control run as shop A's owner found A's data through the same probes (21 tables, 23 functions), so the probes do detect a leak. An earlier version of the script called functions with no arguments; the control caught it and it was fixed before these results. Browser tests ran on a production build (fake keys) and on demo mode.
+- **Not verified:** Supabase sign-in code guessing; a real file upload to Storage; emails; `gitleaks`. Migrations 033 and 034 (Kirk's, already on live) were not in this run; they are not on `working` yet.
+- **How to undo:** delete `supabase/tests/11_attack_tests.sql` and this entry's table changes (revert the commit).
+- **Follow-up:** owner's "Go" on the test 10 limits; owner's decision on test 7; re-run `11_attack_tests.sql` after Kirk's 033 and 034 are merged.
 
 ### 2026-11-19 — [Changed] Test sales removed; CSV fix merged into `working`
 
