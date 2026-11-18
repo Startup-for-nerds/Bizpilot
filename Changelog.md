@@ -117,6 +117,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-18 — [Scope] Analytics build brief for Stage 2
+
+- **What changed:** Added `docs/ANALYTICS_BUILD_BRIEF.md`, the full work list for Stage 2 analytics (for Kirk). It covers:
+  - the order: groundwork, projected sales, stock run-out, movers, reorder/dead stock, menu engineering, busiest hours;
+  - the method and "not enough data yet" rule for each;
+  - who may see each part under the permission switches, and how costs must be read (migration 027);
+  - suggested function names, tests, and open questions for the owner.
+- **Why:** Kirk asked which analytics to build. The roadmap only listed them by name.
+- **Feature / task:** Roadmap Stage 2.
+- **Files:** `docs/ANALYTICS_BUILD_BRIEF.md`, `PROJECT_ROADMAP.md` (one pointer line), this entry.
+- **Verified:** Table and column names, the 027 cost functions, the permission keys, `recipe_use` movements, the `sales.amount` / `subtotal` share formula and the Overview gating were checked against the migrations and code on `working` at `af32de2`. No code or migration was written; nothing was tested.
+- **How to undo:** Delete the brief and the pointer line in the roadmap, or revert the commit that adds them.
+- **Follow-up:** The owner answers the questions in §6 of the brief and says "Go" before any step starts. The migration number (033 next) is agreed first.
+
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 
 - **What happened:** On 17 Nov 2026, 12:29–12:32 UTC, the GitHub account Sigurd-28 (organization owner) force-pushed all six main branches (11 pushes).

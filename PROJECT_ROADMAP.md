@@ -68,6 +68,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - 🟡 Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) is still open.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
+Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
 
 **For launch (retail and restaurants/cafes):**
