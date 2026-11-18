@@ -117,6 +117,19 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Security] CSV exports can no longer carry spreadsheet formulas
+
+- **What changed:**
+  - The six CSV exports (Export data, Profit & loss, Sales, Expenses, Cash flow, Who owes you) now share one helper, `lib/csv.ts`, instead of six copies of `csvCell`.
+  - A text cell that starts with `=`, `+`, `-`, `@`, a tab or a line break gets a `'` in front, so Excel shows it as text instead of running it. Plain numbers, including negatives such as `-500`, are left as numbers.
+  - `.claude/settings.json` now sets `attribution` to empty, so Claude Code no longer adds "Co-Authored-By: Claude" to commits or "Generated with Claude Code" to pull requests for anyone working on BizPilot.
+- **Why:** Security.md rule 16. Found during paging step 2, part 2 (16 Nov entry): a typed description such as `=HYPERLINK(...)` would act as a formula when the export was opened. The attribution setting is the owner's request (18 Nov): Claude should not show as a collaborator on GitHub.
+- **Feature / task:** Security follow-up from Stage 1.
+- **Files:** `lib/csv.ts` (new), `lib/csv.test.ts` (new), `components/modules/{Reports,ProfitReport,SalesReport,ExpenseReport,CashFlowReport,Receivables}.tsx`, `.claude/settings.json`.
+- **Verified:** type-check, production build, `npm test` (12 passed, 4 of them new for CSV cells: formula starts, negatives, quotes, empty values, non-Latin text, BOM and line ends). In demo mode, an expense edited to description `=1+1` and vendor `@SUM(A1)` exported from Export data as `'=1+1` and `'@SUM(A1)`, with every amount unchanged and no console errors. Not checked: opening the file in Excel itself; the other five report exports in the browser (same helper call, covered by the type-check).
+- **How to undo:** revert the commit on `fix/csv-formula-cells`.
+- **Follow-up:** Claude co-author lines on commits already on GitHub stay; removing them would mean rewriting history on every branch (owner to decide).
+
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 
 - **What happened:** On 17 Nov 2026, 12:29–12:32 UTC, the GitHub account Sigurd-28 (organization owner) force-pushed all six main branches (11 pushes).

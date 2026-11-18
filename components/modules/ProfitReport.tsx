@@ -11,6 +11,7 @@ import { PRESET_LABEL, rangeFor, type NavFilter, type Preset } from "@/lib/dashb
 import type { ProfitReport } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
 import { Badge, EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
+import { downloadCsv } from "@/lib/csv";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
@@ -18,7 +19,6 @@ const fmtDay = (k: string, gran: "day" | "month") => {
 };
 const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
 const tone = (n: number) => (n < 0 ? "text-rose-600" : "");
-const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 /** Today, this week (Monday to today) and this month, so owners can see profit at a glance. */
 function quickRanges() {
@@ -76,11 +76,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
       ["Item", "Type", "Quantity", "Revenue (PHP)", "Cost (PHP)", "Profit (PHP)", "Margin %", "Lines without cost price"],
       ...(report.items ?? []).map((i) => [i.name, i.item_type, i.quantity, i.revenue, i.cogs, i.profit, i.margin_pct ?? "", i.missing_cost_lines]),
     ];
-    const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-profit-${range.from}-to-${range.to}.csv`;
-    a.click(); URL.revokeObjectURL(url);
+    downloadCsv(rows, `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-profit-${range.from}-to-${range.to}.csv`);
   }
 
   async function exportPDF() {

@@ -10,12 +10,12 @@ import type { CashFlowData } from "@/lib/reports";
 import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
 import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
+import { downloadCsv } from "@/lib/csv";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
 };
-const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 const tone = (n: number) => (n < 0 ? "text-rose-600" : "");
 
 export default function CashFlowView() {
@@ -53,11 +53,7 @@ export default function CashFlowView() {
       ...data.series.map((x) => [x.day, x.cash_in, x.cash_out, x.net, x.running_net]), [],
       ["Payment method", "Money in (PHP)", "Money out (PHP)"], ...data.by_method.map((m) => [m.method, m.cash_in, m.cash_out]),
     ];
-    const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-cash-flow-${range.from}-to-${range.to}.csv`;
-    a.click(); URL.revokeObjectURL(url);
+    downloadCsv(rows, `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-cash-flow-${range.from}-to-${range.to}.csv`);
   }
 
   async function exportPDF() {
