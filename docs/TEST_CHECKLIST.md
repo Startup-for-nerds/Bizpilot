@@ -383,3 +383,14 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.
 - [ ] **Reports → Profit & loss** for a period where expenses are far bigger than sales: the net profit line says "(loss bigger than sales)", not a huge percentage.
 
+## 34. Forgot password (no database change)
+**First, in the Supabase dashboard (once):**
+1. Authentication → URL configuration → Redirect URLs: add `<each address you open BizPilot on>/reset`, e.g. `http://localhost:3000/reset` and `http://192.168.254.134:3000/reset`.
+2. Authentication → Email templates → Reset password: make the link `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`.
+3. Leave the email link lifetime at 1 hour (decision D-15).
+Until custom SMTP is set up, only addresses in your Supabase team receive the email. Then `npm run dev` on `feat/forgot-password`.
+- [ ] Sign-in screen → **Forgot password?** → your team email → **Send reset link**: the "If an account uses this email…" message. Try an email with no account: the same message.
+- [ ] Open the email on another device or browser → **Continue** → set a new password twice → you land in the app with "Password changed. Other devices will be signed out within the hour."
+- [ ] Open the same email link again: "This reset link does not work". **Send a new link** opens the reset request.
+- [ ] Sign in with the new password on the other device.
+

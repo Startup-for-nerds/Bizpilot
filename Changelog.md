@@ -73,6 +73,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
 | D-13 | 2026-11-19 | Analytics: Insights needs "See reports", sales-based parts also "See all sales", cost parts "See cost prices"; no forecast for staff without "See all sales" at launch; reorder fixed at 3 + 7 days; 0-sale dishes listed in menu engineering; damaged stock not counted as use; each forecast card gets its own Overview switch | Owner accepted all six suggested answers; `docs/ANALYTICS_BUILD_BRIEF.md` §6 | Yes |
 | D-14 | 2026-11-19 | Only owners and admins change prices; discounts and custom items stay open to everyone who records sales | Owner's choice after attack test 7; migration 035 | Yes |
+| D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
 
 ## Mistakes and lessons
 
@@ -118,6 +119,19 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Added] Forgot password
+
+- **What changed:**
+  - **Sign-in screen:** "Forgot password?" opens a reset request. It always answers "If an account uses this email, a reset link is on its way…", whatever happened, so it never tells whether an email has an account (Security.md rule 28).
+  - **New page `/reset`:** opened from the email link. It asks for a tap on **Continue** before using the one-time link (email scanners can otherwise use it up), then asks for the new password twice. After saving, other devices are signed out (within the hour) and the app opens with "Password changed. Other devices will be signed out within the hour."
+  - A broken, used or expired link says so and offers "Send a new link".
+- **Why:** `PRD.md` F1 promises password reset by expiring link; there was none, so an owner who forgot their password was locked out. Owner's request after the 19 Nov walk-through.
+- **Feature / task:** five improvements, Tasks 1–2 (`docs/superpowers/plans/2026-11-19-five-improvements.md`); decision D-15.
+- **Files:** `lib/password-reset.ts` (+ test), `lib/notice.ts`, `lib/workspace.tsx` (`requestPasswordReset`), `components/AuthScreens.tsx`, `components/AppShell.tsx`, `app/reset/page.tsx`, `Agents.md` §10.
+- **Verified:** `npm test` (helpers: token from the link, password checks, the one message), type-check and build pass. In a browser on a local dev server: the forgot card, the same message for any email (also when the request fails), Back to sign in; `/reset` with no token, with a made-up token (Continue → "This reset link does not work", token removed from the address), "Send a new link"; 360 px and dark mode. **Not checked:** a real reset email and the new-password form, which need the owner's Supabase dashboard steps (checklist section 34) and an address in the Supabase team.
+- **How to undo:** revert the commits on `feat/forgot-password`.
+- **Follow-up:** custom SMTP for auth emails, so customers (not only the Supabase team) receive reset emails. Bot protection on the form stays an open gap (Security.md rule 13).
 
 ### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
 
