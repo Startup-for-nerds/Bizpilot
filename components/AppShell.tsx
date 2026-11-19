@@ -78,25 +78,23 @@ export default function AppShell() {
   const aside = useRef<HTMLElement>(null);
   const fullToggle = useRef<HTMLButtonElement>(null);
   const railToggle = useRef<HTMLButtonElement>(null);
-  const pendingGrow = useRef<(() => void) | null>(null);
   const toggled = useRef(false);
+  const mainRef = useRef<HTMLElement>(null);
+  const glide = useRef<Animation | null>(null);
   function toggleBar() {
-    pendingGrow.current?.(); // a grow still waiting for its slide to end is cancelled, so it cannot undo this toggle
     const next: Sidebar = bar === "full" ? "icons" : "full";
     toggled.current = true;
     setBar(next);
     setSidebar(next); // the panel slides (CSS on <html data-sidebar>)
-    const content = () => { document.documentElement.dataset.sidebarContent = next; };
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    // Shrinking: the content widens at once and the panel slides over it. Growing: the content makes room after the slide.
-    if (next === "icons" || reduce || !aside.current) { content(); return; }
-    const el = aside.current;
-    const cancel = () => { el.removeEventListener("transitionend", onEnd); clearTimeout(t); pendingGrow.current = null; };
-    const done = () => { cancel(); content(); };
-    const onEnd = (e: TransitionEvent) => { if (e.target === el && e.propertyName === "transform") done(); };
-    const t = setTimeout(done, 250);
-    el.addEventListener("transitionend", onEnd);
-    pendingGrow.current = cancel;
+    // Version B (glide): the content takes its new width at once, then glides from where it was to its new place
+    // with the panel (transform only, Optimization.md rule 22). 192 px = 256 px full sidebar - 64 px icon strip.
+    document.documentElement.dataset.sidebarContent = next;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !mainRef.current) return;
+    glide.current?.cancel();
+    glide.current = mainRef.current.animate(
+      [{ transform: `translateX(${next === "icons" ? 192 : -192}px)` }, { transform: "translateX(0)" }],
+      { duration: 200, easing: "cubic-bezier(0.23, 1, 0.32, 1)" },
+    );
   }
   // After a toggle, keyboard focus moves to the toggle in the layer now showing (the other one has just become inert).
   useEffect(() => {
@@ -125,7 +123,7 @@ export default function AppShell() {
   }, [notice, notify]);
 
   return (
-    <div className="min-h-screen">
+    <div className="app-frame min-h-screen">
       <aside ref={aside} className="app-sidebar fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-slate-200 bg-surface lg:block">
         {/* Full menu: names and icons. */}
         <div className="sidebar-full flex h-full flex-col overflow-y-auto px-4 py-6" inert={bar === "icons"}>
@@ -144,7 +142,7 @@ export default function AppShell() {
         </div>
       </aside>
 
-      <main className="app-main">
+      <main ref={mainRef} className="app-main">
         <header className="sticky top-0 z-10 flex min-h-[64px] items-center justify-between gap-3 border-b border-slate-200 bg-surface px-4 pt-[env(safe-area-inset-top)] md:px-8">
           <div className="flex min-w-0 items-center gap-3"><button ref={menuButton} onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer} aria-controls="menu-drawer" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:bg-slate-100 lg:hidden"><MenuIcon size={22} strokeWidth={1.75} /></button>
             <div className="min-w-0"><p className="truncate text-base font-semibold">{business?.name}</p><p className="truncate text-xs text-slate-500">{business?.industry}</p></div></div>
