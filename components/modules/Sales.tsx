@@ -137,7 +137,8 @@ const num = (v: string) => { const n = Number(v); return Number.isFinite(n) ? n 
 const today = () => dayKey(new Date());
 
 function NewSale({ onClose }: { onClose: () => void }) {
-  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business, projects, can } = useWorkspace();
+  const { products, recipeLines, customers, salesApi, receipts, notify, staff, business, projects, can, role } = useWorkspace();
+  const priceLocked = role !== "owner" && role !== "admin"; // migration 035: only owners and admins change a listed item's price
   const projectsOn = !!business?.modules?.projects && can("view_projects");
   const [projectId, setProjectId] = useState("");
   const servicesOn = !!business?.modules?.services;
@@ -233,7 +234,8 @@ function NewSale({ onClose }: { onClose: () => void }) {
                     })()}
                   </div>
                   <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
-                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 font-normal" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00" /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 font-normal" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00"
+                    readOnly={priceLocked && !!l.productId && l.productId !== "__custom"} title={priceLocked && !!l.productId && l.productId !== "__custom" ? "Only the owner or an admin can change prices" : undefined} /></label>
                   <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="justify-self-end self-end rounded-lg p-3 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>
                 </div>
                 <div className="mt-2 text-right text-xs text-slate-500">Line total: <strong>{money(totals.lineTotals[i] ?? 0)}</strong></div>

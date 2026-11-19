@@ -174,7 +174,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–029 are on the live project; 030 is written (paging step 1). The next free number is **031**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **036**. Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).

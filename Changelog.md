@@ -89,21 +89,21 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 | # | Test | Result (passed / failed and fixed / does not apply) | Date | Notes |
 | --- | --- | --- | --- | --- |
-| 1 | Script in username | Not run yet | — | |
-| 2 | Change the URL id | Not run yet | — | Cross-business access was tested per migration on scratch databases before 16 Nov (see `docs/PROGRESS_REPORT.md`) but not as this test |
-| 3 | Typed /admin | Not run yet | — | |
-| 4 | API key in browser | Not run yet | — | |
+| 1 | Script in username | Passed | 2026-11-19 | Demo copy: `<img onerror>` and `<script>` in a customer name, phone, address and notes show as plain text on Customers, the customer page, Sales, Overview and Reports; nothing ran. Strict script policy (CSP with nonce) on every page. Emails not tested (email is paused) |
+| 2 | Change the URL id | Passed | 2026-11-19 | Scratch DB (`supabase/tests/11_attack_tests.sql`): outsider and signed-out visitor called all 81 app functions with shop A's ids; none returned A's data. Control: A's owner gets A's data from 23 of them. Only `get_shared_evaluation` shows the shop name to whoever holds the secret client link (by design) |
+| 3 | Typed /admin | Passed | 2026-11-19 | Production build: /admin, /dashboard, /api, /api/admin, /settings, /.env, /.git/config give 404. There are no admin pages; data is guarded by the database (tests 2 and 15) |
+| 4 | API key in browser | Passed | 2026-11-19 | Production build with fake secret keys planted in the environment: none reached the browser files; only the public anon key did |
 | 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
-| 6 | Admin at sign-up | Not run yet | — | |
-| 7 | Edited the price | Not run yet | — | `create_sale` sets prices in the database |
+| 6 | Admin at sign-up | Passed | 2026-11-19 | 9 attempts refused: add self as owner, edit role after accepting an invite, staff raising own role or permissions, staff inviting an admin or removing the owner, staff reading cost prices |
+| 7 | Edited the price | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: staff could sell a ₱50 product at ₱0.01 (the old note "`create_sale` sets prices in the database" was wrong). Migration 035: only owners and admins change a listed item's price; re-run refused it. Custom items and discounts stay open by the owner's choice |
 | 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
-| 9 | Redeem ×100 | Not run yet | — | Applies to invite links and client PIN links |
-| 10 | Ordered −1 items | Not run yet | — | Decimals are allowed by decision D-10 |
-| 11 | Guessed login code | Not run yet | — | Applies to sign-in and the 6-digit PIN on client links |
-| 12 | Not-a-photo upload | Not run yet | — | Receipts and evaluation files |
-| 13 | .env in git | Not run yet | — | No `gitleaks` scan of the full history yet |
+| 9 | Redeem ×100 | Passed | 2026-11-19 | 20 users accepted one invite at the same moment on scratch: exactly 1 joined |
+| 10 | Ordered −1 items | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: a quantity of 999,999,999 was accepted. Migration 035 caps quantities at 1,000,000 and amounts at ₱100,000,000 on every table; re-run: 17 of 17 refused. Negative and zero values were already refused. Decimals stay allowed (D-10) |
+| 11 | Guessed login code | Passed for the PIN; sign-in not tested | 2026-11-19 | Client-link PIN: signed-out visitors cannot call the check; 5 wrong PINs lock the link; the right PIN after the lock still fails; 5-digit PINs refused. Sign-in codes are Supabase's own and cannot be tested locally |
+| 12 | Not-a-photo upload | Passed (by configuration) | 2026-11-19 | Live buckets are private and allow only images and PDF (plus Word for evaluations), 5 MB / 10 MB; HTML and SVG are refused. Files open through short-lived signed links with their image/PDF type, so a renamed script cannot run. No real upload was tried |
+| 13 | .env in git | Passed | 2026-11-19 | `.env*` is ignored; only `.env.local.example` was ever committed; a full-history pattern scan found no keys. `gitleaks` is not installed, so it was not run |
 | 14 | AI endpoint ×10k | Does not apply | 2026-11-16 | No AI feature yet |
-| 15 | Queried the DB | Not run yet | — | |
+| 15 | Queried the DB | Passed | 2026-11-19 | Scratch DB: as signed-out visitor and as outsider, all 34 tables return 0 rows of shop A and nothing can be deleted; 6 direct writes into shop A refused; shop A's data unchanged afterwards |
 
 ---
 
@@ -116,6 +116,54 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Changed] Migration 035 applied to the live project
+
+- **What changed:** With the owner's OK, migration 035 (upper limits and price lock) was applied to the live Supabase project exactly as committed, through the Supabase migration tool, so it is recorded in the migration history.
+- **Why:** The owner asked for it after the scratch tests passed.
+- **Feature / task:** Security (Stage 1), attack tests 7 and 10.
+- **Verified on live:**
+  - Before: `complete_appointment` on live matched migration 016 exactly (fingerprint with spacing ignored), so 035's replacement started from the tested version; none of 035's triggers existed.
+  - After: all 15 triggers exist (12 limits, 3 price locks); 035 is the latest entry in the migration history.
+  - In a transaction that was rolled back, with the real logins of "test business": staff selling mochi (₱150) at ₱1 was refused ("The price of mochi is ₱150.00"); staff at ₱150, staff with a ₱30 discount, and staff with a custom item at ₱1 were saved; the owner at ₱120 was saved; a quantity of 999,999,999 and a ₱200,000,000 expense were refused. Nothing was kept.
+  - Supabase security advisor: no errors. The one new warning is `can_change_prices` callable by signed-in users, by design like `can_view_costs`. Remaining warnings unchanged (functions callable by design; leaked-password protection needs the Pro plan).
+- **Not verified:** the read-only price fields in the app with a manager or staff login (checklist section 30). The app change is on `test/attack-tests`, not yet merged into `working`; the old app version still works with 035 on live, but a manager or staff member would see the database's message instead of a locked field.
+- **How to undo:** drop the triggers `*_number_limits`, `sale_items_price_lock`, `products_price_lock`, `appointments_price_lock`, and re-run `complete_appointment` from migration 016.
+- **Follow-up:** merge `test/attack-tests` into `working`; checklist section 30 on live.
+
+### 2026-11-19 — [Security] Upper limits on numbers, and only owners and admins change prices (migration 035)
+
+- **What changed:**
+  - **Limits:** every quantity can be at most 1,000,000 and every peso amount at most ₱100,000,000, on sales, sale lines, payments, expenses, purchases, stock movements, products, recipes, appointments and project budgets. It is checked on every way in (app functions and direct writes) with a plain message: "A quantity can be at most 1,000,000. Check for a typing mistake".
+  - **Price lock:** managers and staff sell a listed product or service at its saved price; cannot change a saved selling price in Products & Services; book a listed service at its price (rate × length for hourly services); and cannot change an appointment's price or its final price when marking it done. Owners and admins can do all of these.
+  - **Kept open (owner's choice):** discounts, and custom items typed into a sale. A new product can still be added with its first price.
+  - **Screens:** those price fields are read-only for managers and staff, with "Only the owner or an admin can change prices". The hourly price on the appointment form now rounds exactly like the database (`round2`), so a cashier's price always matches.
+- **Why:** Attack tests 10 (no upper limit) and 7 (staff could sell at ₱0.01). Owner's decisions on 19 Nov: only owners and admins change prices; discounts and custom items stay open.
+- **Feature / task:** Security (Stage 1). Security.md rules 8, 15, 33, 34.
+- **Files:** `supabase/migrations/035_limits_and_price_lock.sql` (new; replaces `complete_appointment` from 016 with the same body plus the price check), `components/modules/{Sales,Products,Services}.tsx`, `lib/unit-options.ts`, `supabase/tests/12_test_035_limits_prices.sql` (new), `supabase/tests/11_attack_tests.sql`, `docs/TEST_CHECKLIST.md` section 30, `PROJECT_ROADMAP.md` (migration numbers).
+- **Verified:**
+  - 035 applies and re-applies cleanly on a fresh scratch database with 001–032.
+  - `12_test_035_limits_prices.sql`: 38 checks pass, as owner, admin, manager, staff and with no signed-in user (limits at and just over each cap, decimals still allowed, price lock at the till, on saved prices, on booking, editing and completing appointments including hourly and special-price ones).
+  - Attack tests re-run: 256 of 256 checks pass, including 7 and 10.
+  - Type-check, `npm test` (12 pass), production build. Demo mode as owner: the sale line price fills from the product and stays editable; no console errors.
+  - Before writing the limits, live was checked read-only: the largest existing amount is ₱60,000,000 and the largest quantity 100, all under the caps.
+- **Not verified:** the read-only price fields in a browser as a manager or staff member (demo mode is always the owner); 035 on the live project (not applied); ESLint (not installed). Kirk's 033 and 034 were not in the scratch database.
+- **How to undo:** revert the commit. On a database where 035 was applied: drop the triggers `*_number_limits`, `sale_items_price_lock`, `products_price_lock`, `appointments_price_lock`, and re-run `complete_appointment` from migration 016.
+- **Follow-up:** the owner's OK to apply 035 on live, then checklist section 30 with a manager or staff login.
+
+### 2026-11-19 — [Security] First run of the 15 attack tests
+
+- **What changed:** All attack tests from `Security.md` that apply were run (results in the Attack-test results table above). Added `supabase/tests/11_attack_tests.sql`, which builds a shop A with marked data and has an outsider, a signed-out visitor, a brand-new user and A's own staff try to read, change or misuse it.
+- **Why:** None had been run; `Security.md` requires them before shipping.
+- **Results:** 12 passed or passed by configuration, 3 do not apply (no AI, no online payments). Two need action:
+  - **Test 10, failed:** there is no upper limit on quantities and amounts. A sale of 999,999,999 items is accepted, so one typo can put billions into the reports (rule 34). Planned fix: a new migration with sensible upper limits in `create_sale`, purchases, stock movements, payments, expenses and product prices. Needs the owner's "Go" and the next migration number (035; Kirk used 033 and 034).
+  - **Test 7, owner decision:** any member who can record sales can type any price, including below the product's saved price (₱50 sold at ₱0.01 was accepted). This is how the sale screen is meant to work today, but `Security.md` rules 8 and 33 want the server's price. Options: keep it; keep it but log price changes; or add a permission switch so only some people can change prices.
+- **Feature / task:** Security (Stage 1).
+- **Files:** `supabase/tests/11_attack_tests.sql` (new), this file.
+- **Verified:** the database script ran clean on a fresh scratch database with migrations 001–032 (257 checks; 255 passed, the 2 above failed). A control run as shop A's owner found A's data through the same probes (21 tables, 23 functions), so the probes do detect a leak. An earlier version of the script called functions with no arguments; the control caught it and it was fixed before these results. Browser tests ran on a production build (fake keys) and on demo mode.
+- **Not verified:** Supabase sign-in code guessing; a real file upload to Storage; emails; `gitleaks`. Migrations 033 and 034 (Kirk's, already on live) were not in this run; they are not on `working` yet.
+- **How to undo:** delete `supabase/tests/11_attack_tests.sql` and this entry's table changes (revert the commit).
+- **Follow-up:** owner's "Go" on the test 10 limits; owner's decision on test 7; re-run `11_attack_tests.sql` after Kirk's 033 and 034 are merged.
 
 ### 2026-11-19 — [Changed] Test sales removed; CSV fix merged into `working`
 

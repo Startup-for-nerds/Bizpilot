@@ -122,8 +122,9 @@ export default function Products({ initial }: { initial?: NavFilter }) {
 }
 
 function ProductForm({ product, inventory, onClose, onSaved }: { product: Product | null; inventory: boolean; onClose: () => void; onSaved: (message: string) => void }) {
-  const { products, categories, business, unitConversions, conversionsApi, can } = useWorkspace();
+  const { products, categories, business, unitConversions, conversionsApi, can, role } = useWorkspace();
   const costs = can("view_costs");
+  const priceLocked = !!product && role !== "owner" && role !== "admin"; // migration 035: a saved price is changed by owners and admins only
   const menuOn = hasModule(business, "menu");
   const origConvs = product ? unitConversions.rows.filter((c) => c.product_id === product.id).map((c) => ({ unit: c.unit, factor: String(c.factor) })) : [];
   const [convs, setConvs] = useState(origConvs);
@@ -205,7 +206,7 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
             <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Usual duration" value={f.duration} onChange={(e) => set("duration", e.target.value)} placeholder="e.g. 60" />
               <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => set("durUnit", e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
           </FormRow>}
-          <FormRow label="Selling price (PHP) *"><input className="field" type="number" min="0" step="0.01" value={f.selling_price} onChange={(e) => set("selling_price", e.target.value)} /></FormRow>
+          <FormRow label="Selling price (PHP) *" hint={priceLocked ? "Only the owner or an admin can change a saved price." : undefined}><input className="field" type="number" min="0" step="0.01" value={f.selling_price} readOnly={priceLocked} onChange={(e) => set("selling_price", e.target.value)} /></FormRow>
           {(costs || !product) && <FormRow label="Cost price (PHP)" hint={product?.is_dish ? "Calculated from the recipe. Change the recipe in the Menu tab." : costs ? "What it costs you to buy or make one unit. Optional, but needed for profit." : "Optional. You can enter it now, but you will not be able to see it afterwards."}><input className="field" disabled={!!product?.is_dish} type="number" min="0" step="0.01" value={f.cost_price} onChange={(e) => set("cost_price", e.target.value)} /></FormRow>}
           {costs && <div className="rounded-xl bg-slate-50 p-3 text-sm sm:col-span-2">{(() => { const sp = Number(f.selling_price), cp = Number(f.cost_price); if (f.cost_price === "" || f.selling_price === "" || !Number.isFinite(sp) || !Number.isFinite(cp)) return <span className="text-slate-500">Enter a selling price and a cost price to see the profit per unit.</span>; const pr = round2(sp - cp); return <span>Profit per unit: <strong className={pr < 0 ? "text-rose-600" : "text-emerald-700"}>{money(pr)}</strong>{sp > 0 && <span className="text-slate-500"> ({Math.round((pr / sp) * 100)}% margin)</span>}</span>; })()}</div>}
         </div>
