@@ -117,6 +117,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Migration 035 applied to the live project
+
+- **What changed:** With the owner's OK, migration 035 (upper limits and price lock) was applied to the live Supabase project exactly as committed, through the Supabase migration tool, so it is recorded in the migration history.
+- **Why:** The owner asked for it after the scratch tests passed.
+- **Feature / task:** Security (Stage 1), attack tests 7 and 10.
+- **Verified on live:**
+  - Before: `complete_appointment` on live matched migration 016 exactly (fingerprint with spacing ignored), so 035's replacement started from the tested version; none of 035's triggers existed.
+  - After: all 15 triggers exist (12 limits, 3 price locks); 035 is the latest entry in the migration history.
+  - In a transaction that was rolled back, with the real logins of "test business": staff selling mochi (₱150) at ₱1 was refused ("The price of mochi is ₱150.00"); staff at ₱150, staff with a ₱30 discount, and staff with a custom item at ₱1 were saved; the owner at ₱120 was saved; a quantity of 999,999,999 and a ₱200,000,000 expense were refused. Nothing was kept.
+  - Supabase security advisor: no errors. The one new warning is `can_change_prices` callable by signed-in users, by design like `can_view_costs`. Remaining warnings unchanged (functions callable by design; leaked-password protection needs the Pro plan).
+- **Not verified:** the read-only price fields in the app with a manager or staff login (checklist section 30). The app change is on `test/attack-tests`, not yet merged into `working`; the old app version still works with 035 on live, but a manager or staff member would see the database's message instead of a locked field.
+- **How to undo:** drop the triggers `*_number_limits`, `sale_items_price_lock`, `products_price_lock`, `appointments_price_lock`, and re-run `complete_appointment` from migration 016.
+- **Follow-up:** merge `test/attack-tests` into `working`; checklist section 30 on live.
+
 ### 2026-11-19 — [Security] Upper limits on numbers, and only owners and admins change prices (migration 035)
 
 - **What changed:**
