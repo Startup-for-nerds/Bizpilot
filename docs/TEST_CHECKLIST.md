@@ -409,3 +409,11 @@ Until custom SMTP is set up, only addresses in your Supabase team receive the em
 - [ ] Open the email on another device or browser → **Continue** → set a new password twice → you land in the app with "Password changed. Other devices will be signed out within the hour."
 - [ ] Open the same email link again: "This reset link does not work". **Send a new link** opens the reset request.
 - [ ] Sign in with the new password on the other device.
+
+## 35. Sliding sidebar, phone menu and section addresses (no database change)
+`npm run dev` on `feat/sidebar-and-addresses`.
+- [ ] **Computer:** press the button next to the BizPilot mark. The sidebar slides to a strip of icons and the page gets wider. Hover an icon: its name shows. Press the button again: it slides back.
+- [ ] Shrink it, then refresh: it is still the strip, with no jump while loading.
+- [ ] **Phone** (or a narrow window): ☰ opens the menu from the left. Tap a section, tap outside, or press X: it closes.
+- [ ] Open Reports, then refresh: still Reports. Open Sales, then Expenses, then press Back twice: Sales, then Reports.
+- [ ] With a staff login that cannot see reports, open `/#reports`: you land on the Overview, and Reports never opens.

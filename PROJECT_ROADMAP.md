@@ -108,6 +108,7 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.
 - 🟡 **Forgot password** (branch `feat/forgot-password`, decision D-15): built and checked on a local dev server; live test after the dashboard steps in checklist section 34. **Switch-on step for customers:** custom SMTP for auth emails (needs a domain).
+- 🟡 **Sliding sidebar, phone menu drawer, an address per section** (branch `feat/sidebar-and-addresses`): built and checked on the live project from a local dev server; owner check: checklist section 35.
 
 ### Stage 5 — Rate limiting, then the "send to us" endpoint ⬜
 - Rate limiting in Edge Functions (planned with Upstash Redis). Required before any endpoint is open to the internet.

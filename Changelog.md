@@ -121,6 +121,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Design] Sliding sidebar, phone menu drawer, and an address per section
+
+- **What changed:**
+  - **Computers:** a button next to the BizPilot mark shrinks the sidebar to a 64 px strip of icons (names show on hover and keyboard focus) and back. The panel slides; the Overview, lists and charts get the extra width. The choice is remembered on that device (cookie `bp-sidebar`, read on the server, so the page never jumps on load).
+  - **Phones and tablets:** the sideways tab strip is gone. A ☰ button opens the menu as a drawer from the left; it closes on a pick, the backdrop, X or Esc, keeps focus inside while open and locks page scrolling.
+  - **Addresses:** each section has its own address (`/#sales`, `/#reports` …). Refresh keeps the section, Back and Forward move between sections, and a section not in this person's menu falls back to Overview, also after their permissions load (Reports, Projects and Menu wait for permissions before opening).
+  - `Design_System.md` §4.1 and the motion line describe the new frame.
+- **Why:** owner's request after the 19 Nov walk-through: more room on computers, a clearer menu on phones, and addresses that survive Refresh and Back. Owner chose the icon strip over hiding the sidebar fully.
+- **Feature / task:** five improvements, Tasks 3–4 (`docs/superpowers/plans/2026-11-19-five-improvements.md`).
+- **Files:** `lib/sections.ts` (+ test), `lib/sidebar.ts` (+ test), `lib/workspace.tsx` (`permsLoaded`), `components/AppShell.tsx`, `components/MenuDrawer.tsx`, `components/AuthScreens.tsx` (loading placeholder), `app/layout.tsx`, `app/globals.css`, `Design_System.md`.
+- **Verified:** `npm test` 15/15, type-check and build pass. On the live project from a local dev server: Refresh, Back and Forward across sections; `#projects` (not enabled) and a nonsense address fall back to Overview with the address corrected; Overview "View all" goes to `#sales`. Desktop 1280 px: shrink and grow (content widens at once, makes room after the slide), icons centred in the strip, tooltip on hover, the server already sends the icon state so nothing jumps. Phone 375 px: drawer open/close by ☰, Esc, backdrop and a pick; focus starts on the current section, stays inside after 14 Tabs and returns to ☰; scroll lock; light and dark; no sideways scroll. **Not checked:** a staff login without "See reports" (no such login available; the same fall-back path was checked with `#projects`), tooltip on keyboard focus by eye (CSS rule present), a real phone (only the emulated one), and the reduced-motion fade by eye (CSS rule present).
+- **How to undo:** revert the commits on `feat/sidebar-and-addresses`.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Added] Forgot password
 
 - **What changed:**
