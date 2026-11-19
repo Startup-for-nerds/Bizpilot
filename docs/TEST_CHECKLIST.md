@@ -414,6 +414,7 @@ Until custom SMTP is set up, only addresses in your Supabase team receive the em
 `npm run dev` on `feat/sidebar-and-addresses`.
 - [ ] **Computer:** press the button next to the BizPilot mark. The sidebar slides to a strip of icons and the page gets wider. Hover an icon: its name shows. Press the button again: it slides back.
 - [ ] Shrink it, then refresh: it is still the strip, with no jump while loading.
+- [ ] On the Overview, shrink and grow the sidebar a few times: the dashboard glides with the panel instead of snapping, without stutter.
 - [ ] **Phone** (or a narrow window): ☰ opens the menu from the left. Tap a section, tap outside, or press X: it closes.
 - [ ] Open Reports, then refresh: still Reports. Open Sales, then Expenses, then press Back twice: Sales, then Reports.
 - [ ] With a staff login that cannot see reports, open `/#reports`: you land on the Overview, and Reports never opens.

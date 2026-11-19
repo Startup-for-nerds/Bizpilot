@@ -121,6 +121,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Design] Version B (glide): the content glides with the sliding sidebar
+
+- **What changed:** On a computer, when the sidebar shrinks to icons or grows back, the content takes its new width at once and glides 192 px into place over the same 200 ms as the panel, so nothing snaps. Movement only (`transform`, Web Animations), within `Optimization.md` rule 22; the page is laid out once per toggle. Text and charts take their new width at the start of the glide. Below computer width nothing changes.
+- **Why:** owner's request: the sidebar slid smoothly but the Overview snapped to its new width. Two versions on separate branches (`feat/smooth-sidebar-stretch`, `feat/smooth-sidebar-glide`) so the owner can try both and pick one. Within the speed rules; no exception needed.
+- **Feature / task:** sidebar (follow-up to the five improvements).
+- **Files:** `components/AppShell.tsx`, `app/globals.css` (`.app-frame` clips the right edge during the glide).
+- **Verified:** `npm test` 26/26, type-check and `npm run build` pass. **Not checked:** frame timings (the Browser pane was hidden, which pauses animation, so they could not be measured) and how it looks; the owner is testing it. Reduced motion: instant, as before.
+- **How to undo:** do not merge this branch, or revert its commits.
+- **Follow-up:** the owner picks A or B; the other branch is deleted.
+
 ### 2026-11-19 — [Changed] Migration 036 applied to the live project
 
 - **What changed:** `036_report_number_fixes.sql` was run on the live project BizpilotFINAL through the Supabase connector, at the owner's explicit request.
