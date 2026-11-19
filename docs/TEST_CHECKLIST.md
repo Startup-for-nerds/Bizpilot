@@ -382,4 +382,11 @@ Run `supabase/migrations/036_report_number_fixes.sql` in the Supabase SQL Editor
 - [ ] Add an expense with no category: it says Uncategorized, and the Uncategorized filter finds it. Delete it afterwards.
 - [ ] An expense in a real category still shows that category and is found by that category's filter.
 - [ ] **Reports → Export data:** the uncategorized expense says "Uncategorized" in the category column, not "General".
+## 32. Small screen fixes (no database change)
+`npm run dev` on `fix/small-ui-bugs`.
+- [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away, and "Go to BizPilot" takes you to the sign-in screen.
+- [ ] Open a real invite link: it still shows the invite and the sign-in form.
+- [ ] Sign-in screen: the password box has no "At least 6 characters" hint. Press Sign in with empty boxes: "Enter your email and password."
+- [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.
+- [ ] **Reports → Profit & loss** for a period where expenses are far bigger than sales: the net profit line says "(loss bigger than sales)", not a huge percentage.
 

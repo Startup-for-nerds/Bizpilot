@@ -68,6 +68,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - ✅ Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) passed on 19 Nov.
 6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
    - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, branch `fix/report-numbers`). Tested on the scratch database; not yet run on live (checklist section 31).
+   - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (branch `fix/small-ui-bugs`, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).

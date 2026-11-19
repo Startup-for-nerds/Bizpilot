@@ -130,6 +130,17 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** on the scratch database: 036 applied twice; test 13 passes (9 checks, including a discount that does not divide evenly) and fails on the old code; Top sellers matches independent SQL on 300 random discounted sales, and on that data all items add up to the sales total exactly (in general each item is rounded on its own, so the items can differ from the sales total by up to half a centavo each, the same as the Sales report); an outsider and a signed-out visitor are still refused. `npm test` 16/16, type-check and `npm run build` pass. **Not checked:** 036 on the live project (the owner runs it), and the screens after 036 on live (checklist section 31). **Deploy:** run 036 and switch the app to this version together, migration first.
 - **How to undo:** revert the two commits on `fix/report-numbers`; on a database that already ran 036, re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030, `export_activity` from 032 and `alter table public.expenses alter column category set default 'General'`.
 - **Follow-up:** optionally clear the leftover "General" text from old rows (changes existing data, so only with the owner's OK). Not needed for anything to work.
+### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
+
+  - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
+  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete", with a "Go to BizPilot" button, instead of loading forever. As before, such a link clears any older invite saved in the browser.
+  - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
+- **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
+- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message and button, also at 360 px with no sideways scroll, and clears an older saved invite; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
+- **How to undo:** revert the commit on `fix/small-ui-bugs`.
+- **Follow-up:** none.
 
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 
