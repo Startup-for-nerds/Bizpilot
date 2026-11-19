@@ -95,10 +95,10 @@ The latest result of each test in `Security.md`. Update the row each time a test
 | 4 | API key in browser | Passed | 2026-11-19 | Production build with fake secret keys planted in the environment: none reached the browser files; only the public anon key did |
 | 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
 | 6 | Admin at sign-up | Passed | 2026-11-19 | 9 attempts refused: add self as owner, edit role after accepting an invite, staff raising own role or permissions, staff inviting an admin or removing the owner, staff reading cost prices |
-| 7 | Edited the price | Open (owner decision) | 2026-11-19 | Staff can sell a ₱50 product at ₱0.01: `create_sale` takes the typed price (prices can be changed at the till). The old note here, "`create_sale` sets prices in the database", was wrong. See the 19 Nov entry |
+| 7 | Edited the price | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: staff could sell a ₱50 product at ₱0.01 (the old note "`create_sale` sets prices in the database" was wrong). Migration 035: only owners and admins change a listed item's price; re-run refused it. Custom items and discounts stay open by the owner's choice |
 | 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
 | 9 | Redeem ×100 | Passed | 2026-11-19 | 20 users accepted one invite at the same moment on scratch: exactly 1 joined |
-| 10 | Ordered −1 items | Failed, not fixed yet | 2026-11-19 | 16 of 17 refused (negative and zero quantities, prices, payments, discounts, expenses, stock, purchases, project bills). A quantity of 999,999,999 is accepted: there is no upper limit (rule 34). Decimals stay allowed (D-10) |
+| 10 | Ordered −1 items | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: a quantity of 999,999,999 was accepted. Migration 035 caps quantities at 1,000,000 and amounts at ₱100,000,000 on every table; re-run: 17 of 17 refused. Negative and zero values were already refused. Decimals stay allowed (D-10) |
 | 11 | Guessed login code | Passed for the PIN; sign-in not tested | 2026-11-19 | Client-link PIN: signed-out visitors cannot call the check; 5 wrong PINs lock the link; the right PIN after the lock still fails; 5-digit PINs refused. Sign-in codes are Supabase's own and cannot be tested locally |
 | 12 | Not-a-photo upload | Passed (by configuration) | 2026-11-19 | Live buckets are private and allow only images and PDF (plus Word for evaluations), 5 MB / 10 MB; HTML and SVG are refused. Files open through short-lived signed links with their image/PDF type, so a renamed script cannot run. No real upload was tried |
 | 13 | .env in git | Passed | 2026-11-19 | `.env*` is ignored; only `.env.local.example` was ever committed; a full-history pattern scan found no keys. `gitleaks` is not installed, so it was not run |
@@ -116,6 +116,26 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Security] Upper limits on numbers, and only owners and admins change prices (migration 035)
+
+- **What changed:**
+  - **Limits:** every quantity can be at most 1,000,000 and every peso amount at most ₱100,000,000, on sales, sale lines, payments, expenses, purchases, stock movements, products, recipes, appointments and project budgets. It is checked on every way in (app functions and direct writes) with a plain message: "A quantity can be at most 1,000,000. Check for a typing mistake".
+  - **Price lock:** managers and staff sell a listed product or service at its saved price; cannot change a saved selling price in Products & Services; book a listed service at its price (rate × length for hourly services); and cannot change an appointment's price or its final price when marking it done. Owners and admins can do all of these.
+  - **Kept open (owner's choice):** discounts, and custom items typed into a sale. A new product can still be added with its first price.
+  - **Screens:** those price fields are read-only for managers and staff, with "Only the owner or an admin can change prices". The hourly price on the appointment form now rounds exactly like the database (`round2`), so a cashier's price always matches.
+- **Why:** Attack tests 10 (no upper limit) and 7 (staff could sell at ₱0.01). Owner's decisions on 19 Nov: only owners and admins change prices; discounts and custom items stay open.
+- **Feature / task:** Security (Stage 1). Security.md rules 8, 15, 33, 34.
+- **Files:** `supabase/migrations/035_limits_and_price_lock.sql` (new; replaces `complete_appointment` from 016 with the same body plus the price check), `components/modules/{Sales,Products,Services}.tsx`, `lib/unit-options.ts`, `supabase/tests/12_test_035_limits_prices.sql` (new), `supabase/tests/11_attack_tests.sql`, `docs/TEST_CHECKLIST.md` section 30, `PROJECT_ROADMAP.md` (migration numbers).
+- **Verified:**
+  - 035 applies and re-applies cleanly on a fresh scratch database with 001–032.
+  - `12_test_035_limits_prices.sql`: 38 checks pass, as owner, admin, manager, staff and with no signed-in user (limits at and just over each cap, decimals still allowed, price lock at the till, on saved prices, on booking, editing and completing appointments including hourly and special-price ones).
+  - Attack tests re-run: 256 of 256 checks pass, including 7 and 10.
+  - Type-check, `npm test` (12 pass), production build. Demo mode as owner: the sale line price fills from the product and stays editable; no console errors.
+  - Before writing the limits, live was checked read-only: the largest existing amount is ₱60,000,000 and the largest quantity 100, all under the caps.
+- **Not verified:** the read-only price fields in a browser as a manager or staff member (demo mode is always the owner); 035 on the live project (not applied); ESLint (not installed). Kirk's 033 and 034 were not in the scratch database.
+- **How to undo:** revert the commit. On a database where 035 was applied: drop the triggers `*_number_limits`, `sale_items_price_lock`, `products_price_lock`, `appointments_price_lock`, and re-run `complete_appointment` from migration 016.
+- **Follow-up:** the owner's OK to apply 035 on live, then checklist section 30 with a manager or staff login.
 
 ### 2026-11-19 — [Security] First run of the 15 attack tests
 

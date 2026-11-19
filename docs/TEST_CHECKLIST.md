@@ -364,3 +364,13 @@ Run `supabase/migrations/032_totals_in_database.sql` in the Supabase SQL Editor 
 - [ ] **My work** (staff login linked to an employee): this month's sales, your share and the amount owed look right.
 - [ ] **Sign-in is lighter:** in the browser's developer tools (Network tab), signing in no longer downloads the `sales`, `expenses`, `purchases` or `sale_staff` tables.
 - [ ] Record a sale, an expense and a purchase: each list refreshes by itself.
+
+## 30. Upper limits and price lock — run migration 035, BEFORE using this app version
+Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Editor first. Then `npm run dev` on the branch with 035 and sign in.
+- [ ] **Owner:** record a sale and change a product's price on the line (for example ₱50 → ₱45). It saves.
+- [ ] **Owner:** try a quantity of 2,000,000. You see "A quantity can be at most 1,000,000. Check for a typing mistake" and nothing is saved.
+- [ ] **Owner:** try an expense of ₱200,000,000. You see "An amount can be at most ₱100,000,000…".
+- [ ] **Manager or staff login:** in New sale, pick a listed product. The unit price fills in and cannot be changed. A **custom item** can still be priced by hand, and a **discount** can still be given.
+- [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
+- [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
+- [ ] **Owner or admin:** all of the above prices can be changed.

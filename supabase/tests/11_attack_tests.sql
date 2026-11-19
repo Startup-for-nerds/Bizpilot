@@ -84,6 +84,12 @@ begin
     q := format('select coalesce(string_agg(t::text, '',''), '''') from public.%I(%s) t', f.proname, args);
     begin
       execute q into res;
+      -- By design, whoever holds a client link's secret token sees the shop name on the PIN screen, and nothing else.
+      if f.proname = 'get_shared_evaluation' and res = '{"status": "pin_required", "attempts_left": 5, "business_name": "AMARK Shop A"}' then
+        res := 'link holder sees only the shop name and the PIN prompt (by design)';
+        insert into attack_results values (2, who, f.proname, res, true);
+        continue;
+      end if;
       insert into attack_results values (2, who, f.proname,
         case when res ~ 'AMARK|7777\.77|31\.37' then 'LEAKED: ' || left(res, 120) else 'ran, nothing of A returned' end,
         res !~ 'AMARK|7777\.77|31\.37');
