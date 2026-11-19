@@ -101,6 +101,7 @@ Since 16 Nov 2026 the root `Security.md` and `Optimization.md` are the owner's o
 | Where results are recorded | `Changelog.md` (Speed, Security entries, attack-test table) | `docs/PROGRESS_REPORT.md` and dated report files | **`Changelog.md`** (owner, 16 Nov 2026). `docs/PROGRESS_REPORT.md` stays the short status summary |
 | Rate limits (rule 12) | Every public endpoint, including search and exports | Database functions called straight from the browser (lists, search) have no rate limit; Edge Functions will | **Open gap.** Covered by the rate-limiting stage before the Vercel preview |
 | Caching (Optimization rules 3, 17) | Cache rarely-changing data; stale-while-revalidate | Cache only after measuring (archived Performance.md §6.3); no SWR library | **Both:** measure first (Optimization rule 6 agrees). A new library such as TanStack Query needs owner approval (§5) |
+| Reset link lifetime (Security rule 11) | One-time codes expire within minutes | Password reset links last 1 hour (Supabase applies the same setting to sign-up confirmation links) | **BizPilot**, owner 19 Nov 2026 (D-15). Every other one-time code BizPilot makes (PINs, future MFA codes) still expires within minutes |
 
 **Rules in `Security.md` and `Optimization.md` that BizPilot does not meet yet** (not conflicts; to plan in, not to fix unasked):
 - Rule 13 bot protection (CAPTCHA and honeypot on sign-up, sign-in, reset).
