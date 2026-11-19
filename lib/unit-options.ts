@@ -1,3 +1,5 @@
+import { round2 } from "./format";
+
 /** Units offered in the Unit dropdown (Products & Services). "Other…" lets the owner type any other unit. */
 export type UnitGroup = { label: string; units: string[] };
 
@@ -20,4 +22,5 @@ export const unitGroups = (type: "product" | "service") => (type === "service" ?
 
 /** A service priced per hour: appointment price = hourly rate x duration. */
 export const isHourly = (unit: string | null | undefined) => ["hour", "hours", "hr", "hrs", "h"].includes((unit ?? "").trim().toLowerCase());
-export const hourlyPrice = (rate: number, minutes: number) => Math.round(((rate * minutes) / 60 + Number.EPSILON) * 100) / 100;
+// round2 rounds like Postgres, so a cashier's price always matches public.service_price (migration 035).
+export const hourlyPrice = (rate: number, minutes: number) => round2((rate * minutes) / 60);

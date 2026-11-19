@@ -124,8 +124,9 @@ function AppointmentsTab() {
 }
 
 function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appointment | null; defaultStart?: string; onClose: () => void; onSaved: (m: string) => void }) {
-  const { appointments, appointmentsApi, appointmentStaff, customers, staff, products } = useWorkspace();
-  const services = products.rows.filter((p) => p.is_active && !p.is_dish && p.item_type === "service");
+  const { appointments, appointmentsApi, appointmentStaff, customers, staff, products, role } = useWorkspace();
+  const priceLocked = role !== "owner" && role !== "admin"; // migration 035
+  const services =products.rows.filter((p) => p.is_active && !p.is_dish && p.item_type === "service");
   const start = new Date(Date.now() + 3600000); start.setMinutes(0, 0, 0);
   const initMin = appt?.duration_minutes ?? 60;
   const [f, setF] = useState({
@@ -193,8 +194,10 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
             <div className="flex gap-2"><input className="field" inputMode="decimal" aria-label="Duration" value={f.duration} onChange={(e) => changeDuration(e.target.value, f.durUnit)} />
               <select className="field w-28" aria-label="Duration unit" value={f.durUnit} onChange={(e) => changeDuration(f.duration, e.target.value as "min" | "hr")}><option value="min">minutes</option><option value="hr">hours</option></select></div>
           </FormRow>
-          <FormRow label="Price (PHP)" hint={hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). You can still change it.` : "Leave empty to use the catalog price."}>
-            <input className="field" inputMode="decimal" value={f.price} onChange={(e) => { setPriceTouched(true); set("price", e.target.value); }} /></FormRow>
+          <FormRow label="Price (PHP)" hint={priceLocked && (f.product_id || appt)
+              ? (hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). Only the owner or an admin can change prices.` : "Only the owner or an admin can change prices.")
+              : hourlySvc ? `${money(Number(hourlySvc.selling_price))} per hour × ${Math.round((mins / 60) * 100) / 100} hour(s). You can still change it.` : "Leave empty to use the catalog price."}>
+            <input className="field" inputMode="decimal" value={f.price} readOnly={priceLocked && !!(f.product_id || appt)} onChange={(e) => { setPriceTouched(true); set("price", e.target.value); }} /></FormRow>
         </div>
         <fieldset>
           <legend className="text-sm font-semibold">Employees</legend>
@@ -234,7 +237,8 @@ function AppointmentForm({ appt, defaultStart, onClose, onSaved }: { appt: Appoi
 }
 
 function FinishForm({ appt, onClose, onDone }: { appt: Appointment; onClose: () => void; onDone: (m: string) => void }) {
-  const { appointmentsApi } = useWorkspace();
+  const { appointmentsApi, role } = useWorkspace();
+  const priceLocked = role !== "owner" && role !== "admin"; // migration 035
   const [price, setPrice] = useState(String(appt.price));
   const [paid, setPaid] = useState(String(appt.price));
   const [method, setMethod] = useState("Cash");
@@ -253,7 +257,7 @@ function FinishForm({ appt, onClose, onDone }: { appt: Appointment; onClose: () 
       <Form onSubmit={save} error={error} submitLabel="Mark done and record sale" onCancel={onClose}>
         <p className="text-sm text-slate-500">This records one sale for the customer and staff member on this appointment.</p>
         <div className="grid gap-4 sm:grid-cols-2">
-          <FormRow label="Final price (PHP)"><input className="field" inputMode="decimal" value={price} onChange={(e) => { setPrice(e.target.value); if (paid === price) setPaid(e.target.value); }} /></FormRow>
+          <FormRow label="Final price (PHP)" hint={priceLocked ? "Only the owner or an admin can change prices." : undefined}><input className="field" inputMode="decimal" value={price} readOnly={priceLocked} onChange={(e) => { setPrice(e.target.value); if (paid === price) setPaid(e.target.value); }} /></FormRow>
           <FormRow label="Amount received (PHP)" hint="Less than the price leaves a balance to collect."><input className="field" inputMode="decimal" value={paid} onChange={(e) => setPaid(e.target.value)} /></FormRow>
           <FormRow label="Payment method"><select className="field" value={method} onChange={(e) => setMethod(e.target.value)}>{["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"].map((m) => <option key={m}>{m}</option>)}</select></FormRow>
           <FormRow label="Date"><DatePicker value={date} onChange={(v) => setDate(v)} /></FormRow>

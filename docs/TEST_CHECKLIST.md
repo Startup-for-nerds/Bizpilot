@@ -365,7 +365,65 @@ Run `supabase/migrations/032_totals_in_database.sql` in the Supabase SQL Editor 
 - [ ] **Sign-in is lighter:** in the browser's developer tools (Network tab), signing in no longer downloads the `sales`, `expenses`, `purchases` or `sale_staff` tables.
 - [ ] Record a sale, an expense and a purchase: each list refreshes by itself.
 
-## 30. Projected sales and days of stock left — migrations 033 and 034 (already on the live project, 18 Nov)
+## 30. Upper limits and price lock — run migration 035, BEFORE using this app version
+Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Editor first. Then `npm run dev` on the branch with 035 and sign in.
+- [ ] **Owner:** record a sale and change a product's price on the line (for example ₱50 → ₱45). It saves.
+- [ ] **Owner:** try a quantity of 2,000,000. You see "A quantity can be at most 1,000,000. Check for a typing mistake" and nothing is saved.
+- [ ] **Owner:** try an expense of ₱200,000,000. You see "An amount can be at most ₱100,000,000…".
+- [ ] **Manager or staff login:** in New sale, pick a listed product. The unit price fills in and cannot be changed. A **custom item** can still be priced by hand, and a **discount** can still be given.
+- [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
+- [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
+- [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 31. Report number fixes: run migration 036, BEFORE using this app version
+Run `supabase/migrations/036_report_number_fixes.sql` in the Supabase SQL Editor first, and switch the app to this version right after (migration first, app straight after). In between, the old app and the new database (or the other way round) disagree about which expenses are "Uncategorized"; nothing breaks, but labels and the filter may not match until both are updated. Then `npm run dev` on `fix/report-numbers` and sign in.
+- [ ] **Overview → Top sellers**, last 30 days: "dgrr" shows **₱351.00** (after the ₱12 discount), the same as the sale.
+- [ ] **Expenses:** "Offie Sups" says **Uncategorized**, not General. The **Uncategorized** filter finds it.
+- [ ] Add an expense with no category: it says Uncategorized, and the Uncategorized filter finds it. Delete it afterwards.
+- [ ] An expense in a real category still shows that category and is found by that category's filter.
+- [ ] **Reports → Export data:** the uncategorized expense says "Uncategorized" in the category column, not "General".
+
+## 32. Small screen fixes (no database change)
+`npm run dev` on `fix/small-ui-bugs`.
+- [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away, and "Go to BizPilot" takes you to the sign-in screen.
+- [ ] Open a real invite link: it still shows the invite and the sign-in form.
+- [ ] Sign-in screen: the password box has no "At least 6 characters" hint. Press Sign in with empty boxes: "Enter your email and password."
+- [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.
+- [ ] **Reports → Profit & loss** for a period where expenses are far bigger than sales: the net profit line says "(loss bigger than sales)", not a huge percentage.
+
+## 33. Lists refresh after a save (no database change)
+`npm run dev` on `fix/list-refresh`.
+- [ ] **Expenses:** add an expense. It shows in the list and the count goes up straight away, without reloading. Edit its amount: the list shows the new amount. Delete it: it disappears and the count goes down.
+- [ ] Same with a search typed in the Expenses search box.
+- [ ] With more than 10 expenses, go to page 2 and edit or delete one there: you stay on page 2 and the count is right. Deleting the only row on the last page takes you back one page.
+- [ ] **Customers** and **Inventory → Suppliers:** add one, then delete it. The list follows each time.
+- [ ] **Employees** (and Projects or Appointments if you use them): add and delete a test record; the list follows.
+
+## 34. Forgot password (no database change)
+**First, in the Supabase dashboard (once):**
+1. Authentication → URL configuration → Redirect URLs: add `<each address you open BizPilot on>/reset`, e.g. `http://localhost:3000/reset` and `http://192.168.254.134:3000/reset`.
+2. Authentication → Email templates → Reset password: make the link `{{ .RedirectTo }}?token_hash={{ .TokenHash }}&type=recovery`.
+3. Leave the email link lifetime at 1 hour (decision D-15).
+Until custom SMTP is set up, only addresses in your Supabase team receive the email. Then `npm run dev` on `feat/forgot-password`.
+- [ ] Sign-in screen → **Forgot password?** → your team email → **Send reset link**: the "If an account uses this email…" message. Try an email with no account: the same message.
+- [ ] Open the email on another device or browser → **Continue** → set a new password twice → you land in the app with "Password changed. Other devices will be signed out within the hour."
+- [ ] Open the same email link again: "This reset link does not work". **Send a new link** opens the reset request.
+- [ ] Sign in with the new password on the other device.
+
+## 35. Sliding sidebar, phone menu and section addresses (no database change)
+`npm run dev` on `feat/sidebar-and-addresses`.
+- [ ] **Computer:** press the button next to the BizPilot mark. The sidebar slides to a strip of icons and the page gets wider. Hover an icon: its name shows. Press the button again: it slides back.
+- [ ] Shrink it, then refresh: it is still the strip, with no jump while loading.
+- [ ] **Phone** (or a narrow window): ☰ opens the menu from the left. Tap a section, tap outside, or press X: it closes.
+- [ ] Open Reports, then refresh: still Reports. Open Sales, then Expenses, then press Back twice: Sales, then Reports.
+- [ ] With a staff login that cannot see reports, open `/#reports`: you land on the Overview, and Reports never opens.
+
+## 36. Favicon and Page not found (no database change)
+`npm run dev` on `feat/icon-and-404`.
+- [ ] The browser tab shows the BizPilot mark (dark green square with a briefcase).
+- [ ] Open `/does-not-exist`: "Page not found" in a BizPilot card; "Go to BizPilot" takes you to the app.
+
+## 37. Projected sales and days of stock left — migrations 033 and 034 (already on the live project, 18 Nov)
 Both migrations are applied, so there is nothing to run first. **There is no screen for these yet:** this section checks the database answers, so the Insights tab can be built on something known to be right. Do it in the Supabase SQL Editor, signed in as yourself.
 
 Paste this, replacing `YOUR-BUSINESS-ID` (Settings shows it, or use the first row of `select id, name from businesses`):
@@ -384,3 +442,4 @@ select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, current_date));
 - [ ] **A new item is held back, not guessed at.** An item first sold under two weeks ago has `"enough_data": false`, no `days_left` and no `runout_date`.
 - [ ] **The counts describe your whole catalogue.** `counted` plus `skipped` equals the number of active, stock-tracked products you have — not the number of rows returned.
 - [ ] **A staff login sees only what it should.** Sign in as a cashier without "See all sales" and run the same two queries: the forecast is built only from their own sales, and neither answer contains a cost price, a profit or a stock value anywhere.
+

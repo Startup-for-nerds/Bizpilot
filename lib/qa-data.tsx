@@ -52,15 +52,15 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
   if (qaData === "worst") return worst;
   if (qaData === "empty") return kind === "sales" ? [] : worst;
   if (qaData === "one") return kind === "sales" ? worst.slice(1, 2) : worst;
-  return kind === "sales" // huge: 1,200 sales spread over two years
-    ? Array.from({ length: 1200 }, (_, i) => ({ ...WORST_SALES[i % WORST_SALES.length], id: `h${i}`, sale_date: dateOnly(i % 730) })) as unknown as T[]
+  return kind === "sales" // huge: 6,000 sales spread over two years
+    ? Array.from({ length: 6000 }, (_, i) => ({ ...WORST_SALES[i % WORST_SALES.length], id: `h${i}`, sale_date: dateOnly(i % 730) })) as unknown as T[]
     : worst;
 }
 
 /** Dev-only switch shown at the bottom of the screen in demo mode. Switching reloads the page with ?data=… */
 export function QaDataSwitch() {
   if (process.env.NODE_ENV === "production") return null;
-  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "1,200 rows"]];
+  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"]];
   return (
     <div style={{ position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, display: "flex", gap: 2, padding: 3, borderRadius: 999, background: "#e5e7eb", font: "12px system-ui", boxShadow: "0 1px 4px rgba(0,0,0,.15)" }} aria-label="QA data (dev only)">
       {opts.map(([v, label]) => (

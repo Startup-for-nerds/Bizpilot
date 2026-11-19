@@ -1,5 +1,6 @@
 import { round2, toNumber } from "./format";
 import type { Category, Customer, Expense, Sale } from "./types";
+import { expenseCategory } from "./expenses";
 
 /** Shapes returned by sales_report() and expense_report() (migration 008). */
 export type SalesReportData = {
@@ -62,7 +63,7 @@ export function demoSalesReport(sales: Sale[], customers: Customer[], from: stri
 
 export function demoExpenseReport(expenses: Expense[], categories: Category[], from: string, to: string, f: ExpenseReportFilter): ExpenseReportData {
   const { granularity, bucket, keys } = buckets(from, to);
-  const cat = (e: Expense) => categories.find((c) => c.id === e.category_id)?.name ?? (e.category?.trim() || "Uncategorized");
+  const cat = (e: Expense) => expenseCategory(e, categories);
   const rows = expenses.filter((e) => e.expense_date >= from && e.expense_date <= to
     && (!f.category || (f.category === "none" ? !e.category_id : e.category_id === f.category)) && (!f.method || e.payment_method === f.method))
     .sort((a, b) => b.expense_date.localeCompare(a.expense_date));

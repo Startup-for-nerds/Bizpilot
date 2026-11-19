@@ -11,12 +11,12 @@ import { dateLabel, money, moneyShort } from "@/lib/format";
 import { PeriodPicker, usePeriod } from "../PeriodPicker";
 import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { StatusBadge } from "./Sales";
+import { downloadCsv } from "@/lib/csv";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
 };
-const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function SalesReportView() {
   const chart = useThemeColors();
@@ -57,11 +57,7 @@ export default function SalesReportView() {
       ["Date", "Customer", "Items", "Subtotal (PHP)", "Discount (PHP)", "Total (PHP)", "Received (PHP)", "Balance (PHP)", "Status"],
       ...r.data.rows.map((x) => [x.sale_date, x.customer, x.description, x.subtotal, x.discount_amount, x.amount, x.amount_paid, x.balance, x.payment_status]),
     ];
-    const csv = "﻿" + rows.map((x) => x.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-sales-${range.from}-to-${range.to}.csv`;
-    a.click(); URL.revokeObjectURL(url);
+    downloadCsv(rows, `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-sales-${range.from}-to-${range.to}.csv`);
   }
 
   async function exportPDF() {

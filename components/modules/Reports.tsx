@@ -8,6 +8,7 @@ import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import { LoadingState } from "../ui";
 import type { NavFilter } from "@/lib/dashboard";
+import { downloadCsv } from "@/lib/csv";
 
 // Each report tab loads when opened, so the chart library is not downloaded for tabs nobody looks at.
 const loading = () => <LoadingState />;
@@ -17,8 +18,6 @@ const CashFlowView = dynamic(() => import("./CashFlowReport"), { loading });
 const AutomatedReports = dynamic(() => import("./AutomatedReports"), { loading });
 const SalesReportView = dynamic(() => import("./SalesReport"), { loading });
 const ExpenseReportView = dynamic(() => import("./ExpenseReport"), { loading });
-
-const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function Reports({ initial, goTo }: { initial?: NavFilter; goTo?: (section: string, filter?: NavFilter) => void }) {
   const { sales, expenses, customers, categories, receipts, business, loadReportTables, can, isDemo } = useWorkspace();
@@ -56,13 +55,7 @@ export default function Reports({ initial, goTo }: { initial?: NavFilter; goTo?:
         ...e.data.map((x) => ["Expense", x.date, x.description, x.party, x.category ?? "", x.payment_method, x.amount, "", "", "", x.receipts]),
       ];
     }
-    const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n"); // BOM so Excel reads UTF-8
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-activity.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(rows, `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-activity.csv`);
   }
 
   const tabs = (

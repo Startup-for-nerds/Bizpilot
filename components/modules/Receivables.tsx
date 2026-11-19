@@ -9,9 +9,9 @@ import type { NavFilter } from "@/lib/dashboard";
 import { dateLabel, money } from "@/lib/format";
 import { EmptyState, ErrorState, LoadingState, SkeletonStats, StatList } from "../ui";
 import { StatusBadge } from "./Sales";
+import { downloadCsv } from "@/lib/csv";
 
 const BUCKET_TONE: Record<string, string> = { d0_30: "bg-slate-100 text-slate-700", d31_60: "bg-amber-50 text-amber-700", d61_90: "bg-amber-100 text-amber-800", d90_plus: "bg-rose-50 text-rose-700" };
-const csvCell = (v: unknown) => `"${String(v ?? "").replaceAll('"', '""')}"`;
 
 export default function ReceivablesView({ goTo }: { goTo?: (section: string, filter?: NavFilter) => void }) {
   const { receivables, business, sales, customers } = useWorkspace();
@@ -39,11 +39,7 @@ export default function ReceivablesView({ goTo }: { goTo?: (section: string, fil
       ["Customer", "Sale date", "Items", "Total (PHP)", "Received (PHP)", "Balance (PHP)", "Days outstanding", "Age group", "Status"],
       ...data.sales.map((x) => [x.customer, x.sale_date, x.description, x.amount, x.amount_paid, x.balance, x.days, BUCKET_LABEL[x.bucket], x.payment_status]),
     ];
-    const csv = "﻿" + rows.map((r) => r.map(csvCell).join(",")).join("\r\n");
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
-    const a = document.createElement("a");
-    a.href = url; a.download = `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-receivables-${data.as_of}.csv`;
-    a.click(); URL.revokeObjectURL(url);
+    downloadCsv(rows, `${(business?.name ?? "bizpilot").replace(/[^\w-]+/g, "_")}-receivables-${data.as_of}.csv`);
   }
 
   async function exportPDF() {
