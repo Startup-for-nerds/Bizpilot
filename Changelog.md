@@ -38,7 +38,6 @@
 **Entry template**
 
 ```markdown
-
 ### YYYY-MM-DD — [Type] Short title
 
 - **What changed:** plain words.
@@ -121,6 +120,29 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Fixed] Lists refresh straight after a save, edit or delete
+
+- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded. The list stays on the page you are on (page 2 stays page 2, with the counts and totals updated); if you delete the last row of a page, it steps back one page.
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026. The shared table code updated its own copy of the rows after a save but did not tell the lists that load from the database to refresh.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, item 8, approved by the owner).
+- **Files:** `lib/useBusinessTable.ts`, `lib/useServerList.ts`.
+- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. Paging, with 12 test expenses (all deleted afterwards): an edit and a delete on page 2 keep page 2 with the right count; with a search active, deleting the last row of page 2 steps back to page 1 with the right total. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
+- **How to undo:** revert the commit on `fix/list-refresh`.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
+
+- **What changed:**
+  - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
+  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete", with a "Go to BizPilot" button, instead of loading forever. As before, such a link clears any older invite saved in the browser.
+  - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
+- **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
+- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message and button, also at 360 px with no sideways scroll, and clears an older saved invite; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
+- **How to undo:** revert the commit on `fix/small-ui-bugs`.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Fixed] Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036)
 
 - **What changed:**
@@ -132,27 +154,6 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** on the scratch database: 036 applied twice; test 13 passes (9 checks, including a discount that does not divide evenly) and fails on the old code; Top sellers matches independent SQL on 300 random discounted sales, and on that data all items add up to the sales total exactly (in general each item is rounded on its own, so the items can differ from the sales total by up to half a centavo each, the same as the Sales report); an outsider and a signed-out visitor are still refused. `npm test` 16/16, type-check and `npm run build` pass. **Not checked:** 036 on the live project (the owner runs it), and the screens after 036 on live (checklist section 31). **Deploy:** run 036 and switch the app to this version together, migration first.
 - **How to undo:** revert the two commits on `fix/report-numbers`; on a database that already ran 036, re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030, `export_activity` from 032 and `alter table public.expenses alter column category set default 'General'`.
 - **Follow-up:** optionally clear the leftover "General" text from old rows (changes existing data, so only with the owner's OK). Not needed for anything to work.
-
-### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
-
-  - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
-  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete", with a "Go to BizPilot" button, instead of loading forever. As before, such a link clears any older invite saved in the browser.
-  - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
-- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
-- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
-- **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
-- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message and button, also at 360 px with no sideways scroll, and clears an older saved invite; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
-- **How to undo:** revert the commit on `fix/small-ui-bugs`.
-
-### 2026-11-19 — [Fixed] Lists refresh straight after a save, edit or delete
-
-- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded. The list stays on the page you are on (page 2 stays page 2, with the counts and totals updated); if you delete the last row of a page, it steps back one page.
-- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026. The shared table code updated its own copy of the rows after a save but did not tell the lists that load from the database to refresh.
-- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, item 8, approved by the owner).
-- **Files:** `lib/useBusinessTable.ts`, `lib/useServerList.ts`.
-- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. Paging, with 12 test expenses (all deleted afterwards): an edit and a delete on page 2 keep page 2 with the right count; with a search active, deleting the last row of page 2 steps back to page 1 with the right total. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
-- **How to undo:** revert the commit on `fix/list-refresh`.
-- **Follow-up:** none.
 
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 
@@ -279,7 +280,6 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** type-check, production build, `npm test` (12 passed, 4 of them new for CSV cells: formula starts, negatives, quotes, empty values, non-Latin text, BOM and line ends). In demo mode, an expense edited to description `=1+1` and vendor `@SUM(A1)` exported from Export data as `'=1+1` and `'@SUM(A1)`, with every amount unchanged and no console errors. Not checked: opening the file in Excel itself; the other five report exports in the browser (same helper call, covered by the type-check).
 - **How to undo:** revert the commit on `fix/csv-formula-cells`.
 - **Follow-up:** Claude co-author lines on commits already on GitHub stay; removing them would mean rewriting history on every branch (owner to decide).
-
 ### 2026-11-18 — [Scope] Analytics build brief for Stage 2
 
 - **What changed:** Added `docs/ANALYTICS_BUILD_BRIEF.md`, the full work list for Stage 2 analytics (for Kirk). It covers:
