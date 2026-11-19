@@ -374,3 +374,12 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
 - [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
 - [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 35. Sliding sidebar, phone menu and section addresses (no database change)
+`npm run dev` on `feat/sidebar-and-addresses`.
+- [ ] **Computer:** press the button next to the BizPilot mark. The sidebar slides to a strip of icons and the page gets wider. Hover an icon: its name shows. Press the button again: it slides back.
+- [ ] Shrink it, then refresh: it is still the strip, with no jump while loading.
+- [ ] **Phone** (or a narrow window): ☰ opens the menu from the left. Tap a section, tap outside, or press X: it closes.
+- [ ] Open Reports, then refresh: still Reports. Open Sales, then Expenses, then press Back twice: Sales, then Reports.
+- [ ] With a staff login that cannot see reports, open `/#reports`: you land on the Overview, and Reports never opens.
+
