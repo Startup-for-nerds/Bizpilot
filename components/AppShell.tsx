@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import {
-  AlertTriangle, BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, X, type LucideIcon,
+  AlertTriangle, BriefcaseBusiness, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import type { NavFilter } from "@/lib/dashboard";
 import { hasModule } from "@/lib/modules";
 import { LoadingState } from "./ui";
 import { sectionFromHash, sectionSlug } from "@/lib/sections";
+import { currentSidebar, setSidebar, type Sidebar } from "@/lib/sidebar";
+import MenuDrawer from "./MenuDrawer";
 
 // Each screen's code (and the chart library some of them use) downloads only when that screen is first opened.
 const screen = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => dynamic(load, { loading: () => <LoadingState /> });
@@ -71,6 +73,27 @@ export default function AppShell() {
   }, [namesKey, section]);
   // Screens behind a permission wait until permissions are known, so they never open briefly for someone without it.
   const waitsForPerms = !permsLoaded && (section === "Reports" || section === "Projects" || section === "Menu");
+  // Computer sidebar: full or icons (remembered on this device). Phones and tablets: the menu drawer.
+  const [bar, setBar] = useState<Sidebar>("full");
+  useEffect(() => { setBar(currentSidebar()); }, []);
+  const aside = useRef<HTMLElement>(null);
+  function toggleBar() {
+    const next: Sidebar = bar === "full" ? "icons" : "full";
+    setBar(next);
+    setSidebar(next); // the panel slides (CSS on <html data-sidebar>)
+    const content = () => { document.documentElement.dataset.sidebarContent = next; };
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    // Shrinking: the content widens at once and the panel slides over it. Growing: the content makes room after the slide.
+    if (next === "icons" || reduce || !aside.current) { content(); return; }
+    const el = aside.current;
+    const done = () => { el.removeEventListener("transitionend", done); clearTimeout(t); content(); };
+    const t = setTimeout(done, 250);
+    el.addEventListener("transitionend", done);
+  }
+  const [drawer, setDrawer] = useState(false);
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
 
@@ -82,14 +105,27 @@ export default function AppShell() {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-64 flex-col overflow-y-auto border-r border-slate-200 bg-surface px-4 py-6 lg:flex">
-        <div className="mb-8 flex items-center gap-3 px-2"><div className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={19} /></div><div className="text-lg font-bold">BizPilot</div></div>
-        <nav aria-label="Main" className="space-y-0.5">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} className={`nav-item ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} />{n.name}</button>)}</nav>
+      <aside ref={aside} className="app-sidebar fixed inset-y-0 left-0 z-20 hidden w-64 border-r border-slate-200 bg-surface lg:block">
+        {/* Full menu: names and icons. */}
+        <div className="sidebar-full flex h-full flex-col overflow-y-auto px-4 py-6" inert={bar === "icons"}>
+          <div className="mb-8 flex items-center gap-3 px-2">
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={19} /></div>
+            <div className="text-lg font-bold">BizPilot</div>
+            <button onClick={toggleBar} aria-label="Shrink menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="-mr-2 ml-auto grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftClose size={19} strokeWidth={1.75} /></button>
+          </div>
+          <nav id="app-sidebar-nav" aria-label="Main" className="space-y-0.5">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} className={`nav-item ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} />{n.name}</button>)}</nav>
+        </div>
+        {/* Icon strip: the right 64 px, which stays on screen when the panel slides 192 px to the left. */}
+        <div className="sidebar-rail absolute inset-y-0 right-0 flex w-16 flex-col items-center py-6" inert={bar === "full"}>
+          <div className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={19} /></div>
+          <button onClick={toggleBar} aria-label="Show full menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="mb-4 grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftOpen size={19} strokeWidth={1.75} /></button>
+          <nav aria-label="Main" className="flex flex-col items-center gap-1">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} data-tip={n.name} className={`rail-item ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} /><span className="sr-only">{n.name}</span></button>)}</nav>
+        </div>
       </aside>
 
-      <main className="lg:pl-64">
+      <main className="app-main">
         <header className="sticky top-0 z-10 flex min-h-[64px] items-center justify-between gap-3 border-b border-slate-200 bg-surface px-4 pt-[env(safe-area-inset-top)] md:px-8">
-          <div className="flex min-w-0 items-center gap-3"><div className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-brand text-on-brand lg:hidden"><BriefcaseBusiness size={18} /></div>
+          <div className="flex min-w-0 items-center gap-3"><button ref={menuButton} onClick={() => setDrawer(true)} aria-label="Open menu" aria-expanded={drawer} aria-controls="menu-drawer" className="-ml-2 grid h-11 w-11 shrink-0 place-items-center rounded-full text-ink hover:bg-slate-100 lg:hidden"><MenuIcon size={22} strokeWidth={1.75} /></button>
             <div className="min-w-0"><p className="truncate text-base font-semibold">{business?.name}</p><p className="truncate text-xs text-slate-500">{business?.industry}</p></div></div>
           <div className="flex shrink-0 items-center gap-3">
             <div aria-hidden className="hidden h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-sm font-semibold text-slate-600 sm:flex">{(user?.email?.[0] ?? "D").toUpperCase()}</div>
@@ -97,10 +133,8 @@ export default function AppShell() {
           </div>
         </header>
 
-        {/* Phone and tablet navigation: the sidebar is hidden below the lg breakpoint. */}
-        <nav aria-label="Main" className="flex gap-1 overflow-x-auto border-b border-slate-200 bg-surface px-3 py-2 lg:hidden">
-          {NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} className={`nav-item !w-auto shrink-0 whitespace-nowrap ${section === n.name ? "active" : ""}`}><n.icon size={17} strokeWidth={1.75} />{n.name}</button>)}
-        </nav>
+        {/* Phones and tablets: the menu opens as a drawer from the ☰ button (no tab strip, no bottom bar). */}
+        <MenuDrawer open={drawer} onClose={closeDrawer} items={NAV} current={section} onPick={(name) => { setSection(name); setDrawer(false); }} returnFocusTo={menuButton} />
 
         <div className="px-4 pb-16 pt-6 md:px-8 md:pt-8 2xl:px-10">
           {isDemo && <div role="note" className="mb-6 flex items-start gap-3 rounded-xl border border-amber-600 bg-amber-50 px-4 py-3 text-sm text-ink"><AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" /><span><strong className="font-semibold">Preview mode.</strong> This is sample data and nothing is saved. Connect Supabase to sign in and keep your records.</span></div>}
