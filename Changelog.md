@@ -123,6 +123,31 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Fixed] The six review findings on the analytics functions (migration 037)
+
+- **What changed:** Everything in `docs/REVIEW_ANALYTICS_033_034.md` is addressed, and both functions now meet `docs/ANALYTICS_BUILD_BRIEF.md` §3 and §4 steps 0-2. 033 and 034 are already on the live project, so they were left alone and this is a new migration (Agents.md §3).
+  1. **A part-forecast is refused instead of quietly shown.** `sales_forecast` now needs `view_reports` **and** `view_all_sales`. Because it runs as the signed-in person, row-level security was narrowing the forecast to that person's own sales: a cashier saw "PHP 100 a day" for a PHP 1,100 shop with nothing to say it was their slice. A part-figure presented as the whole is worse than no figure.
+  2. **Today is no longer counted as a whole day.** Every window ends yesterday. Counting a part-day dragged every average down — 12.5% in the review's example, and worse the earlier in the day you looked. Today is still reported separately as `month_actual_so_far`.
+  3. **The median replaced the average.** 034 caught a freak sale on a weekday that had sold only once or twice; it could not catch the same freak sale on a weekday that sells every week, where eight ordinary Thursdays plus one PHP 60M order still averaged PHP 7.5M. 034's gate stays, because it answers a different question.
+  4. **An oversold item no longer gets a run-out date in the past.** Stock at or below zero returns status `out_now`, `days_left` 0 and no date.
+  5. **Dead stock is told apart from a new item.** Four statuses — `ok`, `out_now`, `not_selling`, `not_enough_data` — where before both of the last two came back as a bare "not enough data". The screen would have said "still gathering history" about stock that is actually dead, which is the very thing the dead-stock analytic exists to find.
+  6. **"Today" falls back to Manila.** New `manila_today()`; `current_date` is UTC on Supabase and reads as yesterday until 8am local.
+- **Also added, from the brief:** `sales.sold_at` with a trigger that fills it for a sale recorded today and leaves a back-dated one empty, plus a one-time backfill for sales entered on the day they happened (step 0); and the trend factor, usual range, month figure and accuracy check the forecast was missing (step 1). The unused `sales.sale_time` column from 033 is dropped, guarded so it can only go if it holds no data. It held none.
+- **Two problems found while testing, not in the review:**
+  - **The trend factor had the same weakness as the average.** It compared period *totals*, so the PHP 60M order pinned it at the 1.3 clamp and lifted every projection by 30% — the median fix was being undone one layer down. It now compares the middle day of each period, which is what "is business picking up" actually means. Verified: the same fixture that projected 1430 now projects 1100.
+  - **The accuracy check took 1.8 seconds.** Written the obvious way it re-derived a weekday median from `sales` for each of 4 weeks x 7 days: 28 separate 56-day scans. The daily totals are now gathered once and every later step reads them from memory. **1,780 ms → 18.6 ms** on 60,000 sales, same answers.
+- **Two more found on a last read-through, before anything was pushed:**
+  - **`stock_runout` was gated too tightly.** It asked for `view_reports`, which neither the brief (§3) nor the review requires: stock quantities are not money and anyone who can open Products already sees stock on hand. The reader this answer serves best is the clerk doing the reordering, who may have "Manage stock" and no reports permission at all, so the gate locked out exactly the right person. Only the inventory module is checked now. The Insights **tab** still needs `view_reports` — that is the screen's job, not the function's.
+  - **An item that had run out lost its use-per-day.** The figure was only worked out when stock was above zero, but "you are selling 2 a day and you have none left" is the most useful thing that can be said about an empty shelf, and it is what decides how urgently to reorder. Only `days_left` and the run-out date need stock in hand.
+
+- **Why:** the screens are built on these functions next, and two of the findings change the numbers people would see.
+- **Feature / task:** Stage 2 analytics, after review.
+- **Files:** `supabase/migrations/037_analytics_review_fixes.sql`, `supabase/tests/14_test_037_review_fixes.sql`
+- **Verified:** On a scratch Postgres 16: all 38 migrations from an empty database, 037 re-applied twice (the first draft was not idempotent — the `sale_time` guard failed on the second run once the column was gone, and now defers that check). One test per finding, each with a fixture anchored to a fixed date. Both permission gates checked separately, including the case the finding is really about: someone who has "See reports" but not "See all sales". Regression: suites 09, 10, 12 and 13 pass, and **260 of 260 attack checks pass**. Speed on 60,000 sales / 2,400 tracked products: `sales_forecast` 18.6 ms, `stock_runout` 6-9 ms.
+- **Not verified:** not applied to the live project, and no screen uses either function yet.
+- **How to undo:** revert this migration; 033 and 034 are untouched and would take effect again. `sales.sold_at` and its trigger can be dropped; the backfill only wrote rows that were null.
+- **Follow-up:** the Insights tab and Overview cards (brief step 0 and steps 1-2). The review's note that live was changed before review stands: 033 and 034 were applied at the owner's request, but with their comments stripped, so the live copies do not match the files by plain text. 037 was applied as committed.
+
 ### 2026-11-19 — [Changed] Migration 036 applied to the live project
 
 - **What changed:** `036_report_number_fixes.sql` was run on the live project BizpilotFINAL through the Supabase connector, at the owner's explicit request.

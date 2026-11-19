@@ -443,3 +443,24 @@ select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, current_date));
 - [ ] **The counts describe your whole catalogue.** `counted` plus `skipped` equals the number of active, stock-tracked products you have — not the number of rows returned.
 - [ ] **A staff login sees only what it should.** Sign in as a cashier without "See all sales" and run the same two queries: the forecast is built only from their own sales, and neither answer contains a cost price, a profit or a stock value anywhere.
 
+
+## 38. Analytics review fixes — run migration 037 first
+Run `supabase/migrations/037_analytics_review_fixes.sql` in the Supabase SQL Editor. There is still no screen for these, so this checks the database answers, as section 37 did. Two of these fixes change the numbers, so they are worth your eye before the Insights tab is built on them.
+
+```sql
+select jsonb_pretty(sales_forecast('YOUR-BUSINESS-ID', 14, null));
+select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, null));
+```
+Leaving the last value as `null` is deliberate: it checks the function works out Manila's date for itself.
+
+- [ ] **A cashier is refused, not given a half-answer.** Sign in as someone without "See all sales" and run the first query. It must refuse with *"You need the 'See all sales' permission, because a forecast covers the whole business"*. Before this fix they got a forecast built only from their own sales, with nothing to say so — it looked like the shop's figure.
+- [ ] **Today is not treated as a finished day.** `to` in the answer is **yesterday's** date, not today's. Run it in the morning: the projection must not dip just because today has barely started.
+- [ ] **Today is still visible.** `month_actual_so_far` includes today's sales.
+- [ ] **One unusual day no longer moves the forecast.** If you have had a single very large sale, find that weekday: `projected` should look like an ordinary day of that weekday, while `high` still shows the big one happened. Before this fix a ₱60M order on one Thursday projected ₱7.5M for every Thursday.
+- [ ] **Business picking up or slowing down.** `trend` is near `1.0` for a steady shop, below for a slowing one, above for a growing one, and never outside 0.7–1.3.
+- [ ] **It says how reliable it is.** `usually_within_percent` is a number once you have about 12 weeks of history, and `null` before that. A big number here means the forecast is not to be trusted yet, and that is the honest answer.
+- [ ] **Stock you have run out of doesn't get a date in the past.** An item at zero or below shows `"status": "out_now"`, `days_left` 0 and **no** `runout_date`.
+- [ ] **Stock that stopped selling is not called "new".** An item you used to sell but haven't in a month shows `"status": "not_selling"`, not `not_enough_data`. This is your dead stock.
+- [ ] **A genuinely new item is still held back.** First sold under two weeks ago → `"status": "not_enough_data"`, no numbers.
+- [ ] **The four counts add up.** `counted + out_of_stock + not_selling + still_gathering` equals your active stock-tracked products.
+- [ ] **New sales record their time.** Record a sale today, then check it in the SQL Editor: `select description, sold_at from sales order by created_at desc limit 5;` — today's sale has a time. Now record one with an older date: that one's `sold_at` stays empty, because the time isn't known. This is what busiest-hours will be built from, so it needs to start collecting now.

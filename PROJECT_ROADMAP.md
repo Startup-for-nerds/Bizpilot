@@ -73,15 +73,15 @@ Nothing new starts until these are done, so new work does not sit on untested wo
 
 ### Stage 2 — Analytics on the data BizPilot already has 🟡
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
-Review of the first two functions: `docs/REVIEW_ANALYTICS_033_034.md` (19 Nov 2026).
+Review of the first two functions: `docs/REVIEW_ANALYTICS_033_034.md` (19 Nov 2026). All six findings answered by migration 037, with a test each (`supabase/tests/14_test_037_review_fixes.sql`).
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
 
 **For launch (retail and restaurants/cafes):**
 
 | For | Analytics | Order |
 |---|---|---|
-| Both | ✅ **Projected sales** (moving averages and day-of-week patterns) — migrations 033 and 034, live 18 Nov. Database side only; no screen uses it yet | 1st |
-| Both | ✅ **Days of stock left and run-out dates** — migration 033, live 18 Nov. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-14). Database side only; no screen uses it yet | 2nd |
+| Both | ✅ **Projected sales** — migrations 033, 034 and 037. Weekday medians (not averages, so one freak sale cannot move it), a trend factor, a usual range, the month figure and an "usually within X%" accuracy check measured against the last 4 weeks. **037 is not on live yet.** Database side only; no screen uses it | 1st |
+| Both | ✅ **Days of stock left and run-out dates** — migrations 033 and 037. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-17). Four statuses: has a date, out of stock now, not selling, still gathering. **037 is not on live yet.** Database side only; no screen uses it | 2nd |
 | Both | ⬜ Fast and slow movers, trend per item | 3rd |
 | Retail | Reorder suggestions; slow and dead stock | 4th |
 | Restaurants | Menu engineering (popularity against profit per dish); food cost trend | 5th |
