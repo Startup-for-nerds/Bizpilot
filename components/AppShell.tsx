@@ -89,7 +89,8 @@ export default function AppShell() {
     // Version B (glide): the content takes its new width at once, then glides from where it was to its new place
     // with the panel (transform only, Optimization.md rule 22). 192 px = 256 px full sidebar - 64 px icon strip.
     document.documentElement.dataset.sidebarContent = next;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches || !mainRef.current) return;
+    // Only on computers (the sidebar is not shown below 1024 px) and not with reduced motion.
+    if (!window.matchMedia("(min-width: 1024px)").matches || window.matchMedia("(prefers-reduced-motion: reduce)").matches || !mainRef.current) return;
     glide.current?.cancel();
     glide.current = mainRef.current.animate(
       [{ transform: `translateX(${next === "icons" ? 192 : -192}px)` }, { transform: "translateX(0)" }],
