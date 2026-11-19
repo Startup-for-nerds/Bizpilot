@@ -119,6 +119,19 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
+
+- **What changed:**
+  - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
+  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete" instead of loading forever.
+  - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
+- **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
+- **Verified:** `npm test` 18/18, type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message, also at 360 px with no sideways scroll; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
+- **How to undo:** revert the commit on `fix/small-ui-bugs`.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 
 - **What changed:** `docs/DEV_UPDATE_2026-11-17.md` (what changed on `working` from 13 to 16 Nov and how the lists and totals code works now) is committed, with a short note at the top saying what has changed since it was written.

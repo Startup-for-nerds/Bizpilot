@@ -374,3 +374,12 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
 - [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
 - [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 32. Small screen fixes (no database change)
+`npm run dev` on `fix/small-ui-bugs`.
+- [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away.
+- [ ] Open a real invite link: it still shows the invite and the sign-in form.
+- [ ] Sign-in screen: the password box has no "At least 6 characters" hint. Press Sign in with empty boxes: "Enter your email and password."
+- [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.
+- [ ] **Reports → Profit & loss** for a period where expenses are far bigger than sales: the net profit line says "(loss bigger than sales)", not a huge percentage.
+
