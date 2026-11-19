@@ -41,7 +41,7 @@ export function filterExpenses(rows: Expense[], f: ExpenseFilter, categories: Ca
   const term = f.q.trim().toLowerCase();
   return rows
     .filter((e) =>
-      (f.category === "all" || (f.category === "none" ? !e.category_id && !e.category?.trim() : e.category_id === f.category)) &&
+      (f.category === "all" || (f.category === "none" ? !e.category_id : e.category_id === f.category)) &&
       (f.method === "all" || e.payment_method === f.method) &&
       (!f.from || e.expense_date >= f.from) && (!f.to || e.expense_date <= f.to) &&
       (!term || [e.description, e.vendor, e.notes, expenseCategory(e, categories)].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [e.amount])))

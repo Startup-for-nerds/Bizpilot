@@ -119,6 +119,18 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Fixed] Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036)
+
+- **What changed:**
+  - **Top sellers** on the Overview (and "Best sellers" in automated reports) now count each item's sales after the sale discount, shared across the sale's items by value, the same way the Profit report already did. Before, a 3 × ₱121 sale with a ₱12 discount showed ₱363 under Top sellers and ₱351 everywhere else.
+  - **Expenses with no category** show "Uncategorized" everywhere. An old category text column still defaulted to "General" (since migration 004), and the app never filled it in, so every expense saved without a category showed "General" in the Expenses list, was missed by the "Uncategorized" filter, and was exported as "General". The default is gone, and the list, search, filters and Export data read only the chosen category; Export data writes "Uncategorized", like the Expense report. While categories are still loading, an expense with a real category shows no category instead of a wrong "Uncategorized". Old rows keep the leftover text, but nothing reads it.
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026; confirmed live with a ₱1 test expense that was deleted straight after.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 1 and 2).
+- **Files:** `supabase/migrations/036_report_number_fixes.sql`, `supabase/tests/13_test_036_report_numbers.sql`, `lib/expenses.ts`, `lib/expenses.test.ts`, `lib/reports.ts`, `lib/paging.ts`, `components/modules/Expenses.tsx`.
+- **Verified:** on the scratch database: 036 applied twice; test 13 passes (9 checks, including a discount that does not divide evenly) and fails on the old code; Top sellers matches independent SQL on 300 random discounted sales, and on that data all items add up to the sales total exactly (in general each item is rounded on its own, so the items can differ from the sales total by up to half a centavo each, the same as the Sales report); an outsider and a signed-out visitor are still refused. `npm test` 16/16, type-check and `npm run build` pass. **Not checked:** 036 on the live project (the owner runs it), and the screens after 036 on live (checklist section 31). **Deploy:** run 036 and switch the app to this version together, migration first.
+- **How to undo:** revert the two commits on `fix/report-numbers`; on a database that already ran 036, re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030, `export_activity` from 032 and `alter table public.expenses alter column category set default 'General'`.
+- **Follow-up:** optionally clear the leftover "General" text from old rows (changes existing data, so only with the owner's OK). Not needed for anything to work.
+
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 
 - **What changed:** `docs/DEV_UPDATE_2026-11-17.md` (what changed on `working` from 13 to 16 Nov and how the lists and totals code works now) is committed, with a short note at the top saying what has changed since it was written.

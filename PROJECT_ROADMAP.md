@@ -66,6 +66,8 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
    - ✅ Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) passed on 19 Nov.
    - ✅ Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) passed on 19 Nov.
+6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
+   - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, branch `fix/report-numbers`). Tested on the scratch database; not yet run on live (checklist section 31).
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
@@ -175,7 +177,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **036**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **037** (036, report number fixes, is on `fix/report-numbers`, not yet live). Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).

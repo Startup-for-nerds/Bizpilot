@@ -374,3 +374,12 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
 - [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
 - [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 31. Report number fixes: run migration 036, BEFORE using this app version
+Run `supabase/migrations/036_report_number_fixes.sql` in the Supabase SQL Editor first, and switch the app to this version right after (migration first, app straight after). In between, the old app and the new database (or the other way round) disagree about which expenses are "Uncategorized"; nothing breaks, but labels and the filter may not match until both are updated. Then `npm run dev` on `fix/report-numbers` and sign in.
+- [ ] **Overview → Top sellers**, last 30 days: "dgrr" shows **₱351.00** (after the ₱12 discount), the same as the sale.
+- [ ] **Expenses:** "Offie Sups" says **Uncategorized**, not General. The **Uncategorized** filter finds it.
+- [ ] Add an expense with no category: it says Uncategorized, and the Uncategorized filter finds it. Delete it afterwards.
+- [ ] An expense in a real category still shows that category and is found by that category's filter.
+- [ ] **Reports → Export data:** the uncategorized expense says "Uncategorized" in the category column, not "General".
+
