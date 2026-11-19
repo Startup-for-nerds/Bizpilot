@@ -377,7 +377,7 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 
 ## 32. Small screen fixes (no database change)
 `npm run dev` on `fix/small-ui-bugs`.
-- [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away.
+- [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away, and "Go to BizPilot" takes you to the sign-in screen.
 - [ ] Open a real invite link: it still shows the invite and the sign-in form.
 - [ ] Sign-in screen: the password box has no "At least 6 characters" hint. Press Sign in with empty boxes: "Enter your email and password."
 - [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.

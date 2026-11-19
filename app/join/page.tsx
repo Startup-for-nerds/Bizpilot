@@ -15,7 +15,8 @@ function JoinFlow() {
     const m = document.createElement("meta"); m.name = "robots"; m.content = "noindex, nofollow"; document.head.appendChild(m);
     const t = window.location.hash.replace(/^#/, "").trim();
     setToken(t); setChecked(true);
-    if (t) { savePendingInvite(t); previewInvite(t).then(setP); }
+    savePendingInvite(t); // an empty link clears any older saved invite, as before
+    if (t) previewInvite(t).then(setP);
     return () => { m.remove(); };
   }, []);
   if (isDemo) return <main className="flex min-h-screen items-center justify-center p-5"><div className="card max-w-md p-8 text-sm text-slate-600">Invite links work only when BizPilot is connected to Supabase. This is the demo.</div></main>;
@@ -25,6 +26,7 @@ function JoinFlow() {
         <div className="card p-6 sm:p-8" role="alert">
           <h1 className="text-xl font-extrabold">This invite link is incomplete</h1>
           <p className="mt-2 text-sm leading-6 text-slate-600">Open the full link from your invite message, or ask the business owner to send a new one.</p>
+          <a href="/" className="btn btn-primary mt-5 w-full sm:w-auto">Go to BizPilot</a>
         </div>
       </main>
     );

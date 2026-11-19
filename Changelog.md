@@ -123,12 +123,12 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 - **What changed:**
   - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
-  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete" instead of loading forever.
+  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete", with a "Go to BizPilot" button, instead of loading forever. As before, such a link clears any older invite saved in the browser.
   - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
 - **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
 - **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
 - **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
-- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message, also at 360 px with no sideways scroll; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
+- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message and button, also at 360 px with no sideways scroll, and clears an older saved invite; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
 - **How to undo:** revert the commit on `fix/small-ui-bugs`.
 - **Follow-up:** none.
 
