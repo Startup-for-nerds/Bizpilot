@@ -379,6 +379,7 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 `npm run dev` on `fix/list-refresh`.
 - [ ] **Expenses:** add an expense. It shows in the list and the count goes up straight away, without reloading. Edit its amount: the list shows the new amount. Delete it: it disappears and the count goes down.
 - [ ] Same with a search typed in the Expenses search box.
+- [ ] With more than 10 expenses, go to page 2 and edit or delete one there: you stay on page 2 and the count is right. Deleting the only row on the last page takes you back one page.
 - [ ] **Customers** and **Inventory → Suppliers:** add one, then delete it. The list follows each time.
 - [ ] **Employees** (and Projects or Appointments if you use them): add and delete a test record; the list follows.
 

@@ -122,11 +122,11 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ### 2026-11-19 — [Fixed] Lists refresh straight after a save, edit or delete
 
-- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded.
+- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded. The list stays on the page you are on (page 2 stays page 2, with the counts and totals updated); if you delete the last row of a page, it steps back one page.
 - **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026. The shared table code updated its own copy of the rows after a save but did not tell the lists that load from the database to refresh.
 - **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, item 8, approved by the owner).
-- **Files:** `lib/useBusinessTable.ts`.
-- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
+- **Files:** `lib/useBusinessTable.ts`, `lib/useServerList.ts`.
+- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. Paging, with 12 test expenses (all deleted afterwards): an edit and a delete on page 2 keep page 2 with the right count; with a search active, deleting the last row of page 2 steps back to page 1 with the right total. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
 - **How to undo:** revert the commit on `fix/list-refresh`.
 - **Follow-up:** none.
 
