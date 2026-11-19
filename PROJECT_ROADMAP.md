@@ -69,6 +69,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
 6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
    - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, branch `fix/report-numbers`). Tested on the scratch database; not yet run on live (checklist section 31).
    - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (branch `fix/small-ui-bugs`, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
+   - 🟡 Lists refresh straight after a save, edit or delete (branch `fix/list-refresh`, no database change). Checked on live with test records deleted after; owner check: checklist section 33.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).

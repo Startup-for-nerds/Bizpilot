@@ -315,6 +315,7 @@ You need the owner login and one staff or manager login in the same business (Se
 - [ ] Expenses: same paging, search (description, vendor, notes, category or amount), category, payment method and dates, with the total of all matches.
 - [ ] Customers: 50 at a time in A–Z order with Load more; each row's Sales, Total spent and Owed match the customer's page. A customer's page lists their sales 50 at a time with the right totals.
 - [ ] Signed in as a staff member without "See all sales": Sales and customer figures count only their own sales.
+
 ## 26. New look: Midnight Emerald design (from branch `abib`, now in `working`) — no migration
 Run `npm run dev` on `working`. Check on a phone (or the browser's phone view at 390 px wide) and on a computer.
 - [ ] The app opens in **light** (Midnight Emerald light): pale grey-green background, white lists, dark text, a Deep Pine **BizPilot** mark and buttons. The active menu item is pale green with a gold marker on its right edge. Nothing is blue or purple.
@@ -382,6 +383,7 @@ Run `supabase/migrations/036_report_number_fixes.sql` in the Supabase SQL Editor
 - [ ] Add an expense with no category: it says Uncategorized, and the Uncategorized filter finds it. Delete it afterwards.
 - [ ] An expense in a real category still shows that category and is found by that category's filter.
 - [ ] **Reports → Export data:** the uncategorized expense says "Uncategorized" in the category column, not "General".
+
 ## 32. Small screen fixes (no database change)
 `npm run dev` on `fix/small-ui-bugs`.
 - [ ] Signed out, open `/join` (nothing after it): "This invite link is incomplete" shows straight away, and "Go to BizPilot" takes you to the sign-in screen.
@@ -389,4 +391,12 @@ Run `supabase/migrations/036_report_number_fixes.sql` in the Supabase SQL Editor
 - [ ] Sign-in screen: the password box has no "At least 6 characters" hint. Press Sign in with empty boxes: "Enter your email and password."
 - [ ] Press "Create account": the line under the title reads "Set up BizPilot for your business."; the password hint "At least 6 characters" shows.
 - [ ] **Reports → Profit & loss** for a period where expenses are far bigger than sales: the net profit line says "(loss bigger than sales)", not a huge percentage.
+
+## 33. Lists refresh after a save (no database change)
+`npm run dev` on `fix/list-refresh`.
+- [ ] **Expenses:** add an expense. It shows in the list and the count goes up straight away, without reloading. Edit its amount: the list shows the new amount. Delete it: it disappears and the count goes down.
+- [ ] Same with a search typed in the Expenses search box.
+- [ ] With more than 10 expenses, go to page 2 and edit or delete one there: you stay on page 2 and the count is right. Deleting the only row on the last page takes you back one page.
+- [ ] **Customers** and **Inventory → Suppliers:** add one, then delete it. The list follows each time.
+- [ ] **Employees** (and Projects or Appointments if you use them): add and delete a test record; the list follows.
 
