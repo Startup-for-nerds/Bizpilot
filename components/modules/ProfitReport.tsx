@@ -9,6 +9,7 @@ import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
 import { PRESET_LABEL, rangeFor, type NavFilter, type Preset } from "@/lib/dashboard";
 import type { ProfitReport } from "@/lib/profit";
+import { marginText } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
 import { Badge, EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
 import { downloadCsv } from "@/lib/csv";
@@ -17,7 +18,6 @@ const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
 };
-const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
 const tone = (n: number) => (n < 0 ? "text-rose-600" : "");
 
 /** Today, this week (Monday to today) and this month, so owners can see profit at a glance. */
@@ -155,9 +155,9 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
               <tbody className="divide-y divide-slate-100">
                 <tr><td className="py-2.5">Sales{s.discounts > 0 && <span className="ml-2 text-xs text-slate-400">after {money(s.discounts)} discounts</span>}</td><td className="py-2.5 text-right font-semibold">{money(s.sales)}</td></tr>
                 <tr><td className="py-2.5 text-slate-600">− Cost of goods sold</td><td className="py-2.5 text-right">{money(s.cogs)}</td></tr>
-                <tr className="bg-slate-50 font-bold"><td className="px-2 py-2.5">Gross profit <span className="font-normal text-slate-400">({pct(s.gross_margin_pct)} of sales)</span></td><td className={`px-2 py-2.5 text-right ${tone(s.gross_profit)}`}>{money(s.gross_profit)}</td></tr>
+                <tr className="bg-slate-50 font-bold"><td className="px-2 py-2.5">Gross profit <span className="font-normal text-slate-400">({marginText(s.gross_margin_pct)} of sales)</span></td><td className={`px-2 py-2.5 text-right ${tone(s.gross_profit)}`}>{money(s.gross_profit)}</td></tr>
                 <tr><td className="py-2.5 text-slate-600">− Expenses</td><td className="py-2.5 text-right">{money(s.expenses)}</td></tr>
-                <tr className="bg-slate-50 text-base font-extrabold"><td className="px-2 py-3">Net profit (estimate) <span className="text-sm font-normal text-slate-400">({pct(s.net_margin_pct)} of sales)</span></td><td className={`px-2 py-3 text-right ${tone(s.net_profit)}`}>{money(s.net_profit)}</td></tr>
+                <tr className="bg-slate-50 text-base font-extrabold"><td className="px-2 py-3">Net profit (estimate) <span className="text-sm font-normal text-slate-400">({marginText(s.net_margin_pct)} of sales)</span></td><td className={`px-2 py-3 text-right ${tone(s.net_profit)}`}>{money(s.net_profit)}</td></tr>
               </tbody>
             </table>
             {cats.length > 0 && (
@@ -222,7 +222,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
                         <td className="px-5 py-3 text-right">{money(i.revenue)}</td>
                         <td className="px-5 py-3 text-right text-slate-500">{money(i.cogs)}</td>
                         <td className={`px-5 py-3 text-right font-bold ${tone(i.profit)}`}>{money(i.profit)}</td>
-                        <td className="px-5 py-3 text-right text-slate-500">{pct(i.margin_pct)}</td>
+                        <td className="px-5 py-3 text-right text-slate-500">{marginText(i.margin_pct)}</td>
                       </tr>
                     ))}
                   </tbody>

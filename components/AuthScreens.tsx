@@ -62,7 +62,8 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setMessage("");
-    if (!email.trim() || password.length < 6) { setMessage("Enter your email and a password of at least 6 characters."); return; }
+    if (mode === "login" && (!email.trim() || !password)) { setMessage("Enter your email and password."); return; }
+    if (mode === "signup" && (!email.trim() || password.length < 6)) { setMessage("Enter your email and a password of at least 6 characters."); return; }
     setBusy(true);
     const result = mode === "login" ? await signIn(email, password) : await signUp(email, password);
     setBusy(false);
@@ -75,12 +76,12 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
         <Logo title="BizPilot" subtitle="Business clarity starts here." />
         {notice}
         <h2 className="text-xl font-bold">{mode === "login" ? "Welcome back" : "Create your account"}</h2>
-        <p className="mb-5 mt-1 text-sm text-slate-500">Sign in to access your business workspace.</p>
+        <p className="mb-5 mt-1 text-sm text-slate-500">{mode === "login" ? "Sign in to access your business workspace." : "Set up BizPilot for your business."}</p>
         <div className="space-y-3">
           <label className="block text-sm font-semibold">Email address
             <input className="field mt-2 font-normal" type="email" autoComplete="email" placeholder="e.g. owner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
           <label className="block text-sm font-semibold">Password
-            <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder="At least 6 characters" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? "At least 6 characters" : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
           <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
         </div>
         {message && <p role="alert" className="mt-4 text-sm text-rose-600">{message}</p>}
