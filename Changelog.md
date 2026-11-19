@@ -127,9 +127,9 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Why:** owner's request: the sidebar slid smoothly but the Overview snapped to its new width. Two versions on separate branches (`feat/smooth-sidebar-stretch`, `feat/smooth-sidebar-glide`) so the owner can try both and pick one. Within the speed rules; no exception needed.
 - **Feature / task:** sidebar (follow-up to the five improvements).
 - **Files:** `components/AppShell.tsx`, `app/globals.css` (`.app-frame` clips the right edge during the glide).
-- **Verified:** `npm test` 26/26, type-check and `npm run build` pass. **Not checked:** frame timings (the Browser pane was hidden, which pauses animation, so they could not be measured) and how it looks; the owner is testing it. Reduced motion: instant, as before.
+- **Verified:** `npm test` 26/26, type-check and `npm run build` pass. Measured on the live Overview at 1280 px (dev server, 6 toggles): 12 of 104 frames over 20 ms, exactly 2 per toggle at the start (one layout and chart redraw), worst 102 ms, 6 long tasks; version A (stretch) on the same page: 34 of 52 frames late, 22 long tasks. Reduced motion: instant, as before.
 - **How to undo:** do not merge this branch, or revert its commits.
-- **Follow-up:** the owner picks A or B; the other branch is deleted.
+- **Follow-up:** the owner chose B (19 Nov); `feat/smooth-sidebar-stretch` is deleted. The one hitch at the start of each toggle is probably the Overview re-rendering; not looked into yet.
 
 ### 2026-11-19 — [Changed] Migration 036 applied to the live project
 
