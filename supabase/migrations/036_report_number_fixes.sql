@@ -7,10 +7,11 @@
 --    (categories live in category_id since migration 004), so every new expense got 'General' there, showed
 --    "General" in the Expenses list and was missed by the "Uncategorized" filter.
 --    expenses_filtered (Expenses list, search) now reads category_id only: 'none' means no category_id, and
---    search matches the category's name or "Uncategorized". Old rows keep their leftover text; nothing reads it.
+--    search matches the category's name or "Uncategorized". Export data (export_activity) leaves the category blank
+--    for an uncategorized expense instead of writing the leftover text. Old rows keep that text; nothing reads it.
 -- Security.md rules 4, 7, 14, 18: same membership and permission checks, same security mode and grants, no SQL built
 -- from text, same fields returned. Undo: re-run the dashboard_summary body from 027, expenses_filtered from 030,
--- and `alter table public.expenses alter column category set default 'General'`.
+-- export_activity from 032, and `alter table public.expenses alter column category set default 'General'`.
 
 alter table public.expenses alter column category drop default;
 
@@ -145,3 +146,49 @@ revoke all on function public.expenses_filtered(uuid, text, text, text, text, da
 
 revoke all on function public.expenses_filtered(uuid, text, text, text, text, date, date) from public, anon;
 grant execute on function public.expenses_filtered(uuid, text, text, text, text, date, date) to authenticated;
+
+------------------------------------------------------------------
+-- 3. Export data: identical to 032 except the expense category line
+------------------------------------------------------------------
+create or replace function public.export_activity(p_business_id uuid, p_kind text, p_cursor jsonb default null, p_limit int default 1000)
+returns jsonb
+language plpgsql stable security invoker set search_path = public, pg_temp as $$
+declare
+  v_limit int := least(greatest(coalesce(p_limit, 1000), 1), 1000);
+  c_date date := (p_cursor ->> 'd')::date; c_created timestamptz := (p_cursor ->> 'c')::timestamptz; c_id uuid := (p_cursor ->> 'id')::uuid;
+  v_rows jsonb; v_next jsonb;
+begin
+  perform public.list_guard(p_business_id, null, null);
+  if p_kind not in ('sales', 'expenses') then raise exception 'Unknown export kind' using errcode = '22023'; end if;
+  if p_kind = 'sales' then
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', s.id, 'date', s.sale_date, 'created_at', s.created_at, 'description', s.description, 'party', coalesce(c.name, ''),
+             'payment_method', coalesce(s.payment_method, ''), 'amount', s.amount, 'amount_paid', s.amount_paid,
+             'balance', round(s.amount - s.amount_paid, 2), 'payment_status', s.payment_status,
+             'receipts', (select count(*) from public.attachments a where a.business_id = p_business_id and a.sale_id = s.id))
+             order by s.sale_date desc, s.created_at desc, s.id desc), '[]'::jsonb)
+      into v_rows
+      from (select * from public.sales s where s.business_id = p_business_id
+               and (p_cursor is null or (s.sale_date, s.created_at, s.id) < (c_date, c_created, c_id))
+             order by s.sale_date desc, s.created_at desc, s.id desc limit v_limit + 1) s
+      left join public.customers c on c.id = s.customer_id and c.business_id = s.business_id;
+  else
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'id', e.id, 'date', e.expense_date, 'created_at', e.created_at, 'description', e.description, 'party', coalesce(e.vendor, ''),
+             'category', coalesce(cat.name, ''), 'payment_method', coalesce(e.payment_method, ''), 'amount', e.amount,
+             'receipts', (select count(*) from public.attachments a where a.business_id = p_business_id and a.expense_id = e.id))
+             order by e.expense_date desc, e.created_at desc, e.id desc), '[]'::jsonb)
+      into v_rows
+      from (select * from public.expenses e where e.business_id = p_business_id
+               and (p_cursor is null or (e.expense_date, e.created_at, e.id) < (c_date, c_created, c_id))
+             order by e.expense_date desc, e.created_at desc, e.id desc limit v_limit + 1) e
+      left join public.categories cat on cat.id = e.category_id and cat.business_id = e.business_id;
+  end if;
+  if jsonb_array_length(v_rows) > v_limit then
+    v_rows := v_rows - v_limit;
+    v_next := jsonb_build_object('d', v_rows -> (v_limit - 1) ->> 'date', 'c', v_rows -> (v_limit - 1) ->> 'created_at', 'id', v_rows -> (v_limit - 1) ->> 'id');
+  end if;
+  return jsonb_build_object('rows', v_rows, 'next_cursor', v_next);
+end $$;
+revoke all on function public.export_activity(uuid, text, jsonb, int) from public, anon;
+grant execute on function public.export_activity(uuid, text, jsonb, int) to authenticated;

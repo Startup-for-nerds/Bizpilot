@@ -4,9 +4,10 @@ import { dayKey } from "./format";
 export const EXPENSE_METHODS = ["Cash", "GCash", "Maya", "Bank transfer", "Card", "Other"];
 export const RECURRENCE_LABEL = { none: "Does not repeat", weekly: "Weekly", monthly: "Monthly", quarterly: "Every 3 months", yearly: "Yearly" } as const;
 
-/** Category name from the shared categories table; falls back to the legacy text column. */
+/** Category name from the shared categories table. The old `category` text column is not read: it used to default
+ *  to "General" (until migration 036), so it says nothing about the expense. */
 export function expenseCategory(e: Pick<Expense, "category_id" | "category">, cats: Category[]): string {
-  return cats.find((c) => c.id === e.category_id)?.name ?? (e.category?.trim() || "Uncategorized");
+  return cats.find((c) => c.id === e.category_id)?.name ?? "Uncategorized";
 }
 
 /** Next due date for a recurring expense (stored now, used by scheduled jobs later). */

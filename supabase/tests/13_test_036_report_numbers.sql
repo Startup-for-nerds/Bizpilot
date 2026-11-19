@@ -74,6 +74,13 @@ begin
   r := public.list_expenses(biz, 't036 rent');
   if jsonb_array_length(r -> 'rows') <> 1 then raise exception 'FAIL search by real category name: expected 1 row, got %', jsonb_array_length(r -> 'rows'); end if;
   raise notice 'ok: search by a real category name still works';
+
+  r := public.export_activity(biz, 'expenses');
+  select x ->> 'category' into v from jsonb_array_elements(r -> 'rows') x where x ->> 'description' = 'T036 leftover text';
+  if v is distinct from '' then raise exception 'FAIL export: uncategorized expense exported with category "%"', v; end if;
+  select x ->> 'category' into v from jsonb_array_elements(r -> 'rows') x where x ->> 'description' = 'T036 real category';
+  if v is distinct from 'T036 Rent' then raise exception 'FAIL export: real category exported as "%"', v; end if;
+  raise notice 'ok: Export data leaves the category blank for an uncategorized expense, and names a real one';
 end $$;
 
 rollback;
