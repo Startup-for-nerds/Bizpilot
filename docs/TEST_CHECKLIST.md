@@ -417,3 +417,8 @@ Until custom SMTP is set up, only addresses in your Supabase team receive the em
 - [ ] **Phone** (or a narrow window): ☰ opens the menu from the left. Tap a section, tap outside, or press X: it closes.
 - [ ] Open Reports, then refresh: still Reports. Open Sales, then Expenses, then press Back twice: Sales, then Reports.
 - [ ] With a staff login that cannot see reports, open `/#reports`: you land on the Overview, and Reports never opens.
+
+## 36. Favicon and Page not found (no database change)
+`npm run dev` on `feat/icon-and-404`.
+- [ ] The browser tab shows the BizPilot mark (dark green square with a briefcase).
+- [ ] Open `/does-not-exist`: "Page not found" in a BizPilot card; "Go to BizPilot" takes you to the app.
