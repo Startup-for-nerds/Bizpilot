@@ -9,6 +9,7 @@ import { useWorkspace } from "@/lib/workspace";
 import type { NavFilter } from "@/lib/dashboard";
 import { hasModule } from "@/lib/modules";
 import { LoadingState } from "./ui";
+import { takeNotice } from "@/lib/notice";
 
 // Each screen's code (and the chart library some of them use) downloads only when that screen is first opened.
 const screen = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => dynamic(load, { loading: () => <LoadingState /> });
@@ -45,6 +46,9 @@ export default function AppShell() {
   const setSection = (s: string, filter?: NavFilter) => setNav((c) => ({ section: s, filter, n: c.n + 1 }));
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
+
+  // A notice carried from another page (e.g. "Password changed" from /reset), shown once.
+  useEffect(() => { const n = takeNotice(); if (n) notify(n); }, [notify]);
 
   useEffect(() => {
     if (!notice) return;
