@@ -42,43 +42,47 @@ export default function AppShell() {
   const { business, user, isDemo, signOut, notice, notify, can, permsLoaded } = useWorkspace();
   // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
   const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
-  const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>({ section: "Overview", n: 0 });
-  const section = nav.section;
+  // Each section has its own address (/#reports). AppShell is never server-rendered (app/page.tsx shows a loader until
+  // the workspace is ready), so the first frame can already read the address.
+  const names = NAV.map((n) => n.name);
+  const namesKey = names.join("|");
+  const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>(() => ({ section: typeof window === "undefined" ? "Overview" : sectionFromHash(window.location.hash, names), n: 0 }));
+  // What is shown: a section no longer in this person's menu (e.g. once their permissions load) shows Overview at once.
+  const section = names.includes(nav.section) ? nav.section : "Overview";
   // Every navigation remounts the target tab (new key), so dashboard filters are applied fresh.
   const setSection = (s: string, filter?: NavFilter) => {
     setNav((c) => ({ section: s, filter, n: c.n + 1 }));
     const hash = "#" + sectionSlug(s);
     if (window.location.hash !== hash) window.history.pushState(null, "", hash); // pushState, not location.hash: no hashchange loop
   };
-  // Each section has its own address (/#reports): read it on first load, follow Back and Forward, and fall back to
-  // Overview when the section is not in this person's menu (checked again once their permissions have loaded).
-  const names = NAV.map((n) => n.name);
-  const namesKey = names.join("|");
   const namesRef = useRef(names);
-  namesRef.current = names;
+  useEffect(() => { namesRef.current = names; });
+  // Correct an address that names a section this person cannot open; follow Back and Forward.
   useEffect(() => {
-    const go = () => {
-      const s = sectionFromHash(window.location.hash, namesRef.current);
-      setNav((c) => ({ section: s, n: c.n + 1 }));
-      if (window.location.hash && window.location.hash !== "#" + sectionSlug(s)) window.history.replaceState(null, "", "#" + sectionSlug(s));
-    };
-    if (window.location.hash) go();
+    const fixAddress = (s: string) => { if (window.location.hash && window.location.hash !== "#" + sectionSlug(s)) window.history.replaceState(null, "", "#" + sectionSlug(s)); };
+    fixAddress(sectionFromHash(window.location.hash, namesRef.current));
+    const go = () => { const s = sectionFromHash(window.location.hash, namesRef.current); setNav((c) => ({ section: s, n: c.n + 1 })); fixAddress(s); };
     window.addEventListener("popstate", go);
     return () => window.removeEventListener("popstate", go);
   }, []);
   useEffect(() => {
-    if (namesKey.split("|").includes(section)) return;
+    if (namesKey.split("|").includes(nav.section)) return;
     setNav((c) => ({ section: "Overview", n: c.n + 1 }));
     window.history.replaceState(null, "", "#overview");
-  }, [namesKey, section]);
-  // Screens behind a permission wait until permissions are known, so they never open briefly for someone without it.
+  }, [namesKey, nav.section]);
+  // Screens behind a permission wait until this business's permissions are known, so they never open briefly for someone without it.
   const waitsForPerms = !permsLoaded && (section === "Reports" || section === "Projects" || section === "Menu");
-  // Computer sidebar: full or icons (remembered on this device). Phones and tablets: the menu drawer.
-  const [bar, setBar] = useState<Sidebar>("full");
-  useEffect(() => { setBar(currentSidebar()); }, []);
+  // Computer sidebar: full or icons (remembered on this device, also set on <html> by the server). Phones and tablets: the menu drawer.
+  const [bar, setBar] = useState<Sidebar>(() => currentSidebar());
   const aside = useRef<HTMLElement>(null);
+  const fullToggle = useRef<HTMLButtonElement>(null);
+  const railToggle = useRef<HTMLButtonElement>(null);
+  const pendingGrow = useRef<(() => void) | null>(null);
+  const toggled = useRef(false);
   function toggleBar() {
+    pendingGrow.current?.(); // a grow still waiting for its slide to end is cancelled, so it cannot undo this toggle
     const next: Sidebar = bar === "full" ? "icons" : "full";
+    toggled.current = true;
     setBar(next);
     setSidebar(next); // the panel slides (CSS on <html data-sidebar>)
     const content = () => { document.documentElement.dataset.sidebarContent = next; };
@@ -86,10 +90,23 @@ export default function AppShell() {
     // Shrinking: the content widens at once and the panel slides over it. Growing: the content makes room after the slide.
     if (next === "icons" || reduce || !aside.current) { content(); return; }
     const el = aside.current;
-    const done = () => { el.removeEventListener("transitionend", done); clearTimeout(t); content(); };
+    const cancel = () => { el.removeEventListener("transitionend", onEnd); clearTimeout(t); pendingGrow.current = null; };
+    const done = () => { cancel(); content(); };
+    const onEnd = (e: TransitionEvent) => { if (e.target === el && e.propertyName === "transform") done(); };
     const t = setTimeout(done, 250);
-    el.addEventListener("transitionend", done);
+    el.addEventListener("transitionend", onEnd);
+    pendingGrow.current = cancel;
   }
+  // After a toggle, keyboard focus moves to the toggle in the layer now showing (the other one has just become inert).
+  useEffect(() => {
+    if (!toggled.current) return;
+    (bar === "icons" ? railToggle : fullToggle).current?.focus();
+  }, [bar]);
+  // The strip scrolls on short screens, so its tooltips are placed against the sidebar, not inside the strip.
+  const tipAt = (e: React.SyntheticEvent<HTMLButtonElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty("--tip-y", `${r.top + r.height / 2}px`);
+  };
   const [drawer, setDrawer] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeDrawer = useCallback(() => setDrawer(false), []);
@@ -111,15 +128,15 @@ export default function AppShell() {
           <div className="mb-8 flex items-center gap-3 px-2">
             <div className="grid h-9 w-9 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={19} /></div>
             <div className="text-lg font-bold">BizPilot</div>
-            <button onClick={toggleBar} aria-label="Shrink menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="-mr-2 ml-auto grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftClose size={19} strokeWidth={1.75} /></button>
+            <button ref={fullToggle} onClick={toggleBar} aria-label="Shrink menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="-mr-2 ml-auto grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftClose size={19} strokeWidth={1.75} /></button>
           </div>
           <nav id="app-sidebar-nav" aria-label="Main" className="space-y-0.5">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} className={`nav-item ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} />{n.name}</button>)}</nav>
         </div>
         {/* Icon strip: the right 64 px, which stays on screen when the panel slides 192 px to the left. */}
-        <div className="sidebar-rail absolute inset-y-0 right-0 flex w-16 flex-col items-center py-6" inert={bar === "full"}>
+        <div className="sidebar-rail absolute inset-y-0 right-0 flex w-16 flex-col items-center pt-6" inert={bar === "full"}>
           <div className="mb-3 grid h-9 w-9 place-items-center rounded-xl bg-brand text-on-brand"><BriefcaseBusiness size={19} /></div>
-          <button onClick={toggleBar} aria-label="Show full menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="mb-4 grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftOpen size={19} strokeWidth={1.75} /></button>
-          <nav aria-label="Main" className="flex flex-col items-center gap-1">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} aria-current={section === n.name ? "page" : undefined} data-tip={n.name} className={`rail-item ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} /><span className="sr-only">{n.name}</span></button>)}</nav>
+          <button ref={railToggle} onClick={toggleBar} aria-label="Show full menu" aria-expanded={bar === "full"} aria-controls="app-sidebar-nav" className="mb-4 grid h-11 w-11 place-items-center rounded-full text-slate-500 hover:bg-slate-100"><PanelLeftOpen size={19} strokeWidth={1.75} /></button>
+          <nav aria-label="Main" className="rail-nav flex min-h-0 w-full flex-1 flex-col items-center gap-1 overflow-y-auto pb-6">{NAV.map((n) => <button key={n.name} onClick={() => setSection(n.name)} onMouseEnter={tipAt} onFocus={tipAt} aria-current={section === n.name ? "page" : undefined} data-tip={n.name} className={`rail-item shrink-0 ${section === n.name ? "active" : ""}`}><n.icon size={19} strokeWidth={1.75} /><span className="sr-only">{n.name}</span></button>)}</nav>
         </div>
       </aside>
 

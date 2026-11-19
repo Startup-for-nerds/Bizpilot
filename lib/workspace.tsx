@@ -947,20 +947,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const missingD2 = "Run supabase/migrations/024_member_permissions.sql in Supabase (see README).";
   const [perms, setPerms] = useState<Perms>(ALL_PERMS);
   const [teamPerms, setTeamPerms] = useState<Workspace["teamPerms"]>({});
-  const [permsLoaded, setPermsLoaded] = useState(false);
+  // Which business the loaded permissions belong to: permsLoaded is true only once this business's answer is in.
+  const [permsFor, setPermsFor] = useState<string | null>(null);
   const loadPerms = useCallback(async () => {
-    if (isDemo || !supabase || !business) { setPerms(ALL_PERMS); setTeamPerms({}); setPermsLoaded(true); return; }
-    setPermsLoaded(false);
+    if (isDemo || !supabase || !business) { setPerms(ALL_PERMS); setTeamPerms({}); return; }
     const { data, error: err } = await supabase.rpc("my_permissions", { p_business_id: business.id });
-    if (err || !data) { setPerms(ALL_PERMS); setPermsLoaded(true); return; } // migration not run yet: the database still allows everything
+    setPermsFor(business.id);
+    if (err || !data) { setPerms(ALL_PERMS); return; } // migration not run yet: the database still allows everything
     setPerms({ ...roleTemplate(role), ...(data as Partial<Perms>) });
-    setPermsLoaded(true);
     if (role === "owner" || role === "admin") {
       const t = await supabase.rpc("team_permissions", { p_business_id: business.id });
       setTeamPerms(Object.fromEntries(((t.data ?? []) as { user_id: string; perms: Perms; customized: boolean }[]).map((r) => [r.user_id, { perms: r.perms, customized: r.customized }])));
     }
   }, [isDemo, business, role]);
   useEffect(() => { loadPerms(); }, [loadPerms]);
+  const permsLoaded = isDemo || !supabase || (!!business && permsFor === business.id);
   const can = useCallback((k: PermKey) => perms[k] !== false, [perms]);
   async function setMemberPermission(userId: string, key: PermKey, value: boolean): Promise<Result> {
     if (isDemo) return { error: "In demo mode there are no other members." };

@@ -214,14 +214,17 @@ input[type="checkbox"][role="switch"]:disabled { opacity: .5; cursor: not-allowe
 .sidebar-rail { pointer-events: none; }
 [data-sidebar="icons"] .sidebar-full { opacity: 0; pointer-events: none; }
 [data-sidebar="icons"] .sidebar-rail { opacity: 1; pointer-events: auto; }
+.rail-nav { scrollbar-width: none; }
+.rail-nav::-webkit-scrollbar { display: none; }
 .rail-item {
   position: relative; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 10px; color: rgb(var(--slate-500));
 }
 .rail-item.active { color: rgb(var(--blue-600)); background: rgb(var(--emerald-50)); box-shadow: inset -3px 0 0 rgb(var(--blue-600)); }
 @media (hover: hover) and (pointer: fine) { .rail-item:not(.active):hover { background: rgb(var(--slate-50)); color: rgb(var(--ink)); } }
 /* The section's name next to an icon, on hover (mouse only) and on keyboard focus. */
+/* position: fixed inside the transformed sidebar places it against the sidebar, so the scrolling strip cannot clip it. */
 .rail-item[data-tip]::after {
-  content: attr(data-tip); position: absolute; left: calc(100% + 12px); top: 50%; transform: translateY(-50%);
+  content: attr(data-tip); position: fixed; left: 268px; top: var(--tip-y, 0px); transform: translateY(-50%);
   white-space: nowrap; padding: 4px 8px; border-radius: 8px; font-size: 13px; line-height: 18px; font-weight: 500;
   background: rgb(var(--toast)); color: rgb(var(--on-toast)); opacity: 0; pointer-events: none; transition: opacity 120ms ease;
 }
