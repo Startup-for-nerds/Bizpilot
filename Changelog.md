@@ -80,6 +80,7 @@ Things that went wrong, so they are not repeated. Add a line here whenever a Mis
 
 | Date | What went wrong | Cause | What to do differently | Fixed in |
 | --- | --- | --- | --- | --- |
+| 2026-11-19 | `npm test` reported 18 tests on a branch that has 15 | `.test-build/` keeps compiled tests from other branches, and the runner runs everything in it | Delete `.test-build` before `npm test` after switching branches | Counts corrected in the 19 Nov entries |
 | 2026-11-18 | The repo was re-infected on 17 Nov by the same account as on 13 Nov | Sigurd-28's access was kept after the first attack | Remove access from an account that pushed malware until its owner and computer are proven clean; check the activity log before every pull | Branches restored and Sigurd-28 removed from the organization, 18 Nov |
 | 2026-11-16 | Planned and merged without first reading `PRD.md`, `Design_System.md` and `Performance.md`, although `Agents.md` says to read them every session | The assistant read only the roadmap and progress files | Read every rule file listed in `Agents.md` §0 before planning or building | Rule files now point at the owner's files; memory note added |
 | 2026-11-16 | `npx tsc` downloaded an unrelated, deprecated npm package called `tsc` before dependencies were installed | `node_modules` was missing, so `npx` fetched a package of that name | Run `npm ci` first and call `node_modules/.bin/tsc`; never `npx` a tool the project should already have | Nothing was added to the project; only npm's cache |
@@ -118,6 +119,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Fixed] Lists refresh straight after a save, edit or delete
+
+- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded.
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026. The shared table code updated its own copy of the rows after a save but did not tell the lists that load from the database to refresh.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, item 8, approved by the owner).
+- **Files:** `lib/useBusinessTable.ts`.
+- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
+- **How to undo:** revert the commit on `fix/list-refresh`.
+- **Follow-up:** none.
 
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 

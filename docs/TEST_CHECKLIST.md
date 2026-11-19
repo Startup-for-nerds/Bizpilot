@@ -374,3 +374,11 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
 - [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
 - [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 33. Lists refresh after a save (no database change)
+`npm run dev` on `fix/list-refresh`.
+- [ ] **Expenses:** add an expense. It shows in the list and the count goes up straight away, without reloading. Edit its amount: the list shows the new amount. Delete it: it disappears and the count goes down.
+- [ ] Same with a search typed in the Expenses search box.
+- [ ] **Customers** and **Inventory → Suppliers:** add one, then delete it. The list follows each time.
+- [ ] **Employees** (and Projects or Appointments if you use them): add and delete a test record; the list follows.
+
