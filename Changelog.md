@@ -121,6 +121,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Migration 036 applied to the live project
+
+- **What changed:** `036_report_number_fixes.sql` was run on the live project BizpilotFINAL through the Supabase connector, at the owner's explicit request.
+- **Why:** so Top sellers, the Uncategorized filter and Export data are right on live (see the 036 entry below).
+- **Feature / task:** Stage 1, site review fixes.
+- **Files:** none in the repository (database only); this entry, `docs/PROGRESS_REPORT.md`, `PROJECT_ROADMAP.md`.
+- **Verified:** before: the three live functions were the versions from 027/030/032 that 036 replaces, and the "General" default was there; their definitions were saved first. After, on live: Top sellers for "dgrr" (last 30 days) is ₱351.00 (was ₱363.00), the Uncategorized filter finds "Offie Sups", Export data writes "Uncategorized", the default is gone, 036 is in the migration history, and signed-out visitors still cannot run the dashboard function. Read-only checks; the ones run as the owner were inside a transaction that was rolled back. No data changed.
+- **How to undo:** re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030 and `export_activity` from 032, then `alter table public.expenses alter column category set default 'General'`.
+- **Follow-up:** the app at 192.168.254.134:3000 runs from the owner's OneDrive copy; until `working` is pulled there, its Expenses list still shows "General" for uncategorized expenses (the filter already works).
+
 ### 2026-11-19 — [Changed] Site-review fixes and the five improvements merged into `working`
 
 - **What changed:** merged into `working`, in this order: `fix/report-numbers`, `fix/small-ui-bugs`, `fix/list-refresh`, `feat/forgot-password`, `feat/sidebar-and-addresses`, `feat/icon-and-404`, and `docs/improvements-design` (design and plan). The only code clash was the import lines in `components/AppShell.tsx` (both kept). Changelog, test checklist and roadmap clashes were resolved by keeping every branch's text word for word.
