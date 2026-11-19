@@ -58,7 +58,7 @@ Steps 1 and 2 are the ones to demo first. One step per branch and per pull reque
 
 ### Who can see what
 
-The app already has ten permission switches (`lib/permissions.ts`, enforced in the database by migrations 024 and 027). Analytics must follow them. These are the **suggested defaults; confirm them with the owner** (question 1 in §6):
+The app already has ten permission switches (`lib/permissions.ts`, enforced in the database by migrations 024 and 027). Analytics must follow them. The owner confirmed these on 19 Nov 2026 (question 1 in §6):
 
 | Part | Shown to | Why |
 |---|---|---|
@@ -185,7 +185,7 @@ Owners and admins always pass every switch. `has_perm()` already handles that.
   - subtract `sale_return` movements (stock put back);
   - divide by 28, or by the days since the item's first use if that is shorter.
 - **Ingredients are already covered:** selling a dish writes `recipe_use` movements for its ingredients (migration 015). So the same calculation gives ingredient run-out dates with no extra work, as long as the dish itself isn't stock-tracked.
-- **Not counted as use for now:** `damaged` and `adjustment` movements. Waste tracking is a separate Stage 4 item (owner question 4 in §6).
+- **Not counted as use for now:** `damaged` and `adjustment` movements. Waste tracking is a separate Stage 4 item (owner's answer to question 5 in §6).
 
 **Calculation:**
 - Days left = `stock_qty ÷ daily use`.
@@ -237,7 +237,7 @@ Owners and admins always pass every switch. `has_perm()` already handles that.
 
 **Reorder suggestion** (uses step 2):
 - Suggested quantity = daily use × (supplier lead time + days of cover) − stock on hand, rounded up. Show it only when the result is above 0.
-- Defaults: 3 days of lead time and 7 days of cover. Ask the owner whether these should be settings, per business or per supplier (question 3 in §6).
+- Defaults: 3 days of lead time and 7 days of cover. Fixed for now; a per-business setting comes later (owner's answer to question 3 in §6).
 - With `view_costs`: an estimated cost, using the current product cost from `cost_data`.
 
 **Dead stock:** tracked, active products with stock above 0 and no sale in the last 30 days, where the product is older than 30 days.
@@ -256,7 +256,7 @@ Owners and admins always pass every switch. `has_perm()` already handles that.
 
 **Menu engineering** (the usual popularity × profit grid):
 - **Period:** the last 30 days by default, with a date range to change it.
-- **Dishes counted:** products with `is_dish` sold in the period. Ask the owner whether active dishes with 0 sales should count (question 4 in §6).
+- **Dishes counted:** products with `is_dish` sold in the period. Active dishes with 0 sales are listed too, as "No sales in this period" with the Dogs (owner's answer to question 4 in §6).
 - **Popularity:** a dish's share of all dish servings sold. It's "popular" when its share is at least 70% of an equal share. With 10 dishes, an equal share is 10%, so popular means 7% or more.
 - **Profit:** average profit per serving = (net sales − cost) ÷ servings, using each sale line's own cost snapshot from `visible_item_costs`. It's "high profit" when it's at least the average across all dishes, weighted by servings.
 - **The four groups, each with one plain action:**
@@ -339,12 +339,14 @@ For every step, the `Agents.md` §7 checklist. In short:
 
 ---
 
-## 6. Questions for the owner (with a suggested default)
+## 6. Questions for the owner: answered 19 Nov 2026
 
-| # | Question | Suggested default |
+The owner accepted all six suggested answers (19 Nov 2026, decision D-13 in `Changelog.md`).
+
+| # | Question | Owner's answer |
 |---|---|---|
 | 1 | Who sees Insights? | `view_reports` for the tab; sales-based parts also need `view_all_sales`; cost parts need `view_costs` (§3) |
-| 2 | Should staff without "See all sales" get any forecast (for example their own sales)? | No, not for launch |
+| 2 | Should staff without "See all sales" get any forecast (for example their own sales)? | No, not for launch: refuse with a plain message |
 | 3 | Reorder: lead time and days of cover, as settings? Per business or per supplier? | Fixed 3 + 7 days at first; a per-business setting later |
 | 4 | Menu engineering: count active dishes with 0 sales in the period? | Yes, listed as "No sales in this period" and placed with the Dogs |
 | 5 | Should damaged stock count as "use" for run-out dates? | No, until waste tracking (Stage 4) is decided |

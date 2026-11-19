@@ -71,6 +71,8 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
 | D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
 | D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
+| D-13 | 2026-11-19 | Analytics: Insights needs "See reports", sales-based parts also "See all sales", cost parts "See cost prices"; no forecast for staff without "See all sales" at launch; reorder fixed at 3 + 7 days; 0-sale dishes listed in menu engineering; damaged stock not counted as use; each forecast card gets its own Overview switch | Owner accepted all six suggested answers; `docs/ANALYTICS_BUILD_BRIEF.md` §6 | Yes |
+| D-14 | 2026-11-19 | Only owners and admins change prices; discounts and custom items stay open to everyone who records sales | Owner's choice after attack test 7; migration 035 | Yes |
 
 ## Mistakes and lessons
 
@@ -116,6 +118,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Decision] Owner's answers to the analytics questions; live checks 22, 24 and 26–30 passed
+
+- **What changed:**
+  - The owner accepted all six suggested answers in `docs/ANALYTICS_BUILD_BRIEF.md` §6 (decision D-13). The brief now shows them as answers, and its other mentions of "ask the owner" are updated.
+  - The brief (`docs/analytics-brief`) is merged into `working`, so Kirk gets it with a normal pull.
+  - The owner checked checklist sections 22, 24 and 26–30 on the live project and reported that all pass. The roadmap marks paging (Stage 1, item 5) done and the click-through tests (item 4) partly done.
+  - D-14 added to the Decisions table for the price-lock choice already recorded in the 035 entries.
+- **Why:** Kirk needs the answers to build the screens; the checks close Stage 1 work that was waiting on the owner.
+- **Feature / task:** Stage 1 items 4 and 5; Stage 2.
+- **Files:** `docs/ANALYTICS_BUILD_BRIEF.md`, `PROJECT_ROADMAP.md`, this file.
+- **Verified:** the owner's own report for the live checks; not re-run by the assistant.
+- **How to undo:** revert the commit and the brief merge.
+- **Follow-up:** answer 2 means Kirk's `sales_forecast` must refuse staff without "See all sales" (finding 1 in `docs/REVIEW_ANALYTICS_033_034.md`). Still open on the checklist: sections 17, 18–21, 23, 25 and the full retail and restaurant flows.
 
 ### 2026-11-19 — [Decision] Review of Kirk's analytics migrations 033 and 034
 
