@@ -155,9 +155,9 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
               <tbody className="divide-y divide-slate-100">
                 <tr><td className="py-2.5">Sales{s.discounts > 0 && <span className="ml-2 text-xs text-slate-400">after {money(s.discounts)} discounts</span>}</td><td className="py-2.5 text-right font-semibold">{money(s.sales)}</td></tr>
                 <tr><td className="py-2.5 text-slate-600">− Cost of goods sold</td><td className="py-2.5 text-right">{money(s.cogs)}</td></tr>
-                <tr className="bg-slate-50 font-bold"><td className="px-2 py-2.5">Gross profit <span className="font-normal text-slate-400">({marginText(s.gross_margin_pct)} of sales)</span></td><td className={`px-2 py-2.5 text-right ${tone(s.gross_profit)}`}>{money(s.gross_profit)}</td></tr>
+                <tr className="bg-slate-50 font-bold"><td className="px-2 py-2.5">Gross profit <span className="font-normal text-slate-400">({marginText(s.gross_margin_pct, " of sales")})</span></td><td className={`px-2 py-2.5 text-right ${tone(s.gross_profit)}`}>{money(s.gross_profit)}</td></tr>
                 <tr><td className="py-2.5 text-slate-600">− Expenses</td><td className="py-2.5 text-right">{money(s.expenses)}</td></tr>
-                <tr className="bg-slate-50 text-base font-extrabold"><td className="px-2 py-3">Net profit (estimate) <span className="text-sm font-normal text-slate-400">({marginText(s.net_margin_pct)} of sales)</span></td><td className={`px-2 py-3 text-right ${tone(s.net_profit)}`}>{money(s.net_profit)}</td></tr>
+                <tr className="bg-slate-50 text-base font-extrabold"><td className="px-2 py-3">Net profit (estimate) <span className="text-sm font-normal text-slate-400">({marginText(s.net_margin_pct, " of sales")})</span></td><td className={`px-2 py-3 text-right ${tone(s.net_profit)}`}>{money(s.net_profit)}</td></tr>
               </tbody>
             </table>
             {cats.length > 0 && (

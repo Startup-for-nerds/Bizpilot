@@ -16,3 +16,9 @@ test("a loss as big as sales, or bigger, is said in words instead of a huge perc
   eq(marginText(-100), "loss equal to sales");
   eq(marginText(-34433.3), "loss bigger than sales");
 });
+
+test("a suffix such as ' of sales' follows a percentage, but not the words for a big loss", () => {
+  eq(marginText(12.5, " of sales"), "12.5% of sales");
+  eq(marginText(-34433.3, " of sales"), "loss bigger than sales");
+  eq(marginText(-100, " of sales"), "loss equal to sales");
+});
