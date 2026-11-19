@@ -374,3 +374,9 @@ Run `supabase/migrations/035_limits_and_price_lock.sql` in the Supabase SQL Edit
 - [ ] **Manager login:** open a product in Products & Services. Selling price cannot be changed ("Only the owner or an admin can change a saved price"); other fields still save.
 - [ ] **Manager or staff login** (Services on): book a listed service. The price is filled in and cannot be changed; for an hourly service it follows the length. Open an existing appointment: its price cannot be changed. Mark one done: the final price cannot be changed.
 - [ ] **Owner or admin:** all of the above prices can be changed.
+
+## 36. Favicon and Page not found (no database change)
+`npm run dev` on `feat/icon-and-404`.
+- [ ] The browser tab shows the BizPilot mark (dark green square with a briefcase).
+- [ ] Open `/does-not-exist`: "Page not found" in a BizPilot card; "Go to BizPilot" takes you to the app.
+

@@ -119,6 +119,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Design] BizPilot favicon and "Page not found"
+
+- **What changed:** the browser tab shows the BizPilot mark (Deep Pine square with the briefcase) instead of a blank icon. A wrong address shows a BizPilot card, "Page not found", with a "Go to BizPilot" button, instead of Next.js's plain black page.
+- **Why:** both looked unfinished in the 19 Nov walk-through; owner's request.
+- **Feature / task:** five improvements, Task 5 (`docs/superpowers/plans/2026-11-19-five-improvements.md`).
+- **Files:** `app/icon.svg`, `app/not-found.tsx`.
+- **Verified:** build passes; on a local dev server `/icon.svg` answers 200 and the page head links it; `/does-not-exist` answers 404 with the card, at 360 px with no sideways scroll, in light and dark (button colours checked). `npm test` 12/12. **Not checked:** how the icon looks at 16 px in a real browser tab (only the file and the link were checked).
+- **How to undo:** revert the commit on `feat/icon-and-404`.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
 
 - **What changed:** `docs/DEV_UPDATE_2026-11-17.md` (what changed on `working` from 13 to 16 Nov and how the lists and totals code works now) is committed, with a short note at the top saying what has changed since it was written.
