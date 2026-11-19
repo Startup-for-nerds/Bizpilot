@@ -218,6 +218,19 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** type-check, production build, `npm test` (12 passed, 4 of them new for CSV cells: formula starts, negatives, quotes, empty values, non-Latin text, BOM and line ends). In demo mode, an expense edited to description `=1+1` and vendor `@SUM(A1)` exported from Export data as `'=1+1` and `'@SUM(A1)`, with every amount unchanged and no console errors. Not checked: opening the file in Excel itself; the other five report exports in the browser (same helper call, covered by the type-check).
 - **How to undo:** revert the commit on `fix/csv-formula-cells`.
 - **Follow-up:** Claude co-author lines on commits already on GitHub stay; removing them would mean rewriting history on every branch (owner to decide).
+### 2026-11-18 — [Scope] Analytics build brief for Stage 2
+
+- **What changed:** Added `docs/ANALYTICS_BUILD_BRIEF.md`, the full work list for Stage 2 analytics (for Kirk). It covers:
+  - the order: groundwork, projected sales, stock run-out, movers, reorder/dead stock, menu engineering, busiest hours;
+  - the method and "not enough data yet" rule for each;
+  - who may see each part under the permission switches, and how costs must be read (migration 027);
+  - suggested function names, tests, and open questions for the owner.
+- **Why:** Kirk asked which analytics to build. The roadmap only listed them by name.
+- **Feature / task:** Roadmap Stage 2.
+- **Files:** `docs/ANALYTICS_BUILD_BRIEF.md`, `PROJECT_ROADMAP.md` (one pointer line), this entry.
+- **Verified:** Table and column names, the 027 cost functions, the permission keys, `recipe_use` movements, the `sales.amount` / `subtotal` share formula and the Overview gating were checked against the migrations and code on `working` at `af32de2`. No code or migration was written; nothing was tested.
+- **How to undo:** Delete the brief and the pointer line in the roadmap, or revert the commit that adds them.
+- **Follow-up:** The owner answers the questions in §6 of the brief and says "Go" before any step starts. The migration number (033 next) is agreed first.
 
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 
