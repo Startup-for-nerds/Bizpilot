@@ -7,7 +7,8 @@ export const RECURRENCE_LABEL = { none: "Does not repeat", weekly: "Weekly", mon
 /** Category name from the shared categories table. The old `category` text column is not read: it used to default
  *  to "General" (until migration 036), so it says nothing about the expense. */
 export function expenseCategory(e: Pick<Expense, "category_id" | "category">, cats: Category[]): string {
-  return cats.find((c) => c.id === e.category_id)?.name ?? "Uncategorized";
+  if (!e.category_id) return "Uncategorized";
+  return cats.find((c) => c.id === e.category_id)?.name ?? ""; // categories still loading: say nothing rather than something wrong
 }
 
 /** Next due date for a recurring expense (stored now, used by scheduled jobs later). */

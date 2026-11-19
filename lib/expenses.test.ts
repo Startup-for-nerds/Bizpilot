@@ -21,3 +21,7 @@ test("the Uncategorized filter (demo mode) includes an expense with leftover 'Ge
   const got = filterExpenses([e("none-1", null), e("rent-1", "c1")], { q: "", category: "none", method: "all", from: "", to: "" }, [rent]);
   eq(got.map((x) => x.id).join(","), "none-1");
 });
+
+test("an expense whose category has not loaded yet is not called Uncategorized", () => {
+  eq(expenseCategory({ category_id: "c1", category: null }, []), "");
+});

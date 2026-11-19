@@ -7,8 +7,9 @@
 --    (categories live in category_id since migration 004), so every new expense got 'General' there, showed
 --    "General" in the Expenses list and was missed by the "Uncategorized" filter.
 --    expenses_filtered (Expenses list, search) now reads category_id only: 'none' means no category_id, and
---    search matches the category's name or "Uncategorized". Export data (export_activity) leaves the category blank
---    for an uncategorized expense instead of writing the leftover text. Old rows keep that text; nothing reads it.
+--    search matches the category's name or "Uncategorized". Export data (export_activity) writes "Uncategorized" for
+--    an uncategorized expense, like the Expense report, instead of the leftover text. Old rows keep that text; nothing
+--    reads it.
 -- Security.md rules 4, 7, 14, 18: same membership and permission checks, same security mode and grants, no SQL built
 -- from text, same fields returned. Undo: re-run the dashboard_summary body from 027, expenses_filtered from 030,
 -- export_activity from 032, and `alter table public.expenses alter column category set default 'General'`.
@@ -142,7 +143,6 @@ language sql stable security invoker set search_path = public, pg_temp as $$
           or lower(coalesce(c.name, 'Uncategorized')) like p_pat
           or (p_amt is not null and (abs(e.amount - p_amt::numeric) < 0.005 or to_char(e.amount, 'FM999999999990.00') like '%' || p_amt || '%')))
 $$;
-revoke all on function public.expenses_filtered(uuid, text, text, text, text, date, date) from public, anon;
 
 revoke all on function public.expenses_filtered(uuid, text, text, text, text, date, date) from public, anon;
 grant execute on function public.expenses_filtered(uuid, text, text, text, text, date, date) to authenticated;
@@ -175,7 +175,7 @@ begin
   else
     select coalesce(jsonb_agg(jsonb_build_object(
              'id', e.id, 'date', e.expense_date, 'created_at', e.created_at, 'description', e.description, 'party', coalesce(e.vendor, ''),
-             'category', coalesce(cat.name, ''), 'payment_method', coalesce(e.payment_method, ''), 'amount', e.amount,
+             'category', coalesce(cat.name, 'Uncategorized'), 'payment_method', coalesce(e.payment_method, ''), 'amount', e.amount,
              'receipts', (select count(*) from public.attachments a where a.business_id = p_business_id and a.expense_id = e.id))
              order by e.expense_date desc, e.created_at desc, e.id desc), '[]'::jsonb)
       into v_rows

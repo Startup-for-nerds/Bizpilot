@@ -18,6 +18,21 @@ select set_config('t036.biz', :'biz', false);
 select public.create_sale(:'biz', null, '2020-01-15', 'Cash', 0, 12, null, '[{"name":"Widget","quantity":3,"unit_price":121}]'::jsonb);
 select public.create_sale(:'biz', null, '2020-01-15', 'Cash', 0, 40, null, '[{"name":"Gadget","quantity":1,"unit_price":100},{"name":"Gizmo","quantity":1,"unit_price":300}]'::jsonb);
 
+-- A discount that does not divide evenly: 3 different items at 100.00, discount 0.01 (total 299.99). Each item's
+-- share is 99.9967 and is rounded on its own, so Top sellers can differ from the sales total by up to half a
+-- centavo per item (the Sales report rounds the same way).
+select public.create_sale(:'biz', null, '2020-01-16', 'Cash', 0, 0.01, null, '[{"name":"Alpha","quantity":1,"unit_price":100},{"name":"Bravo","quantity":1,"unit_price":100},{"name":"Charlie","quantity":1,"unit_price":100}]'::jsonb);
+do $$
+declare
+  biz uuid := current_setting('t036.biz')::uuid;
+  top jsonb := public.dashboard_summary(biz, '2020-01-16', '2020-01-16') -> 'top_items';
+  rev numeric; n int;
+begin
+  select sum((t ->> 'revenue')::numeric), count(*) into rev, n from jsonb_array_elements(top) t;
+  if abs(rev - 299.99) > 0.005 * n then raise exception 'FAIL uneven discount: items add up to %, sale is 299.99', rev; end if;
+  raise notice 'ok: with an uneven discount, top sellers are within half a centavo per item of the sales total (% vs 299.99)', rev;
+end $$;
+
 do $$
 declare
   biz uuid := current_setting('t036.biz')::uuid;
@@ -77,10 +92,10 @@ begin
 
   r := public.export_activity(biz, 'expenses');
   select x ->> 'category' into v from jsonb_array_elements(r -> 'rows') x where x ->> 'description' = 'T036 leftover text';
-  if v is distinct from '' then raise exception 'FAIL export: uncategorized expense exported with category "%"', v; end if;
+  if v is distinct from 'Uncategorized' then raise exception 'FAIL export: uncategorized expense exported with category "%"', v; end if;
   select x ->> 'category' into v from jsonb_array_elements(r -> 'rows') x where x ->> 'description' = 'T036 real category';
   if v is distinct from 'T036 Rent' then raise exception 'FAIL export: real category exported as "%"', v; end if;
-  raise notice 'ok: Export data leaves the category blank for an uncategorized expense, and names a real one';
+  raise notice 'ok: Export data says Uncategorized for an uncategorized expense (like the other reports), and names a real one';
 end $$;
 
 rollback;
