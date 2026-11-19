@@ -21,7 +21,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Email delivery | ⏸ Built, never set up. |
 
 - **Latest code:** branch `working` (16 Nov 2026): `kirky-dog` (migrations 024–030) plus the new look from `abib`. `abib`'s migration 024 (list search) was not merged because it clashes with 027; see `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8.1.
-- **Live database:** Supabase project in Singapore, migrations 001–032 (030 on 15 Nov, 031 and 032 on 16 Nov 2026, checked).
+- **Live database:** Supabase project in Singapore, migrations 001–036 (030 on 15 Nov, 031 and 032 on 16 Nov, 033–034 Kirk's analytics, 035 and 036 on 19 Nov 2026, checked).
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 
 ---
@@ -55,7 +55,7 @@ Decisions already made that do not change: Supabase-first backend (money, stock 
 ### Stage 1 — Close what is open ⬜ (do this first)
 Nothing new starts until these are done, so new work does not sit on untested work.
 
-1. ⬜ **Fix Download PDF.** A bug in a feature marked done. Needs from the owner: which report, which branch, phone or desktop, and what happens.
+1. ✅ **Download PDF: no bug.** The owner confirmed on 19 Nov 2026 that it works; nothing to fix.
 2. ✅ **Fix "division by zero" when booking an appointment with no employee** (fixed by migration 029, live 13 Nov). Found 12 Nov on the scratch database; comes from migration 022, so very likely on live. The one-line fix is inside migration 029.
 3. ✅ **Build E for launch** (built 13 Nov, on GitHub and live; the owner's click-through test, checklist section 24, is still open):
    - **Hide cost prices and profit** (027): the tenth permission switch. Matters for launch: cashiers and crew should not see cost prices, stock value, dish costs or profit. They can type a cost when adding stock or a product but cannot read it back.
@@ -68,8 +68,8 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - ✅ Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) passed on 19 Nov.
 6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
    - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, merged into `working`). Tested on the scratch database and applied to the live project on 19 Nov 2026; checked there: Top sellers ₱351, the Uncategorized filter finds the expense, Export says Uncategorized. Owner check: checklist section 31.
-   - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (branch `fix/small-ui-bugs`, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
-   - 🟡 Lists refresh straight after a save, edit or delete (branch `fix/list-refresh`, no database change). Checked on live with test records deleted after; owner check: checklist section 33.
+   - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (merged into `working` 19 Nov 2026, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
+   - 🟡 Lists refresh straight after a save, edit or delete (merged into `working` 19 Nov 2026, no database change). Checked on live with test records deleted after; owner check: checklist section 33.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
@@ -107,9 +107,9 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 | **Restaurant extras worth considering before launch:** waste and spoilage tracking | Medium. Not approved yet. | Whether it is needed for launch |
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.
-- 🟡 **Forgot password** (branch `feat/forgot-password`, decision D-15): built and checked on a local dev server; live test after the dashboard steps in checklist section 34. **Switch-on step for customers:** custom SMTP for auth emails (needs a domain).
-- 🟡 **Sliding sidebar, phone menu drawer, an address per section** (branch `feat/sidebar-and-addresses`): built and checked on the live project from a local dev server; owner check: checklist section 35.
-- 🟡 **BizPilot favicon and Page not found** (branch `feat/icon-and-404`): built and checked on a local dev server; owner check: checklist section 36.
+- 🟡 **Forgot password** (merged into `working` 19 Nov 2026, decision D-15): built and checked on a local dev server; live test after the dashboard steps in checklist section 34. **Switch-on step for customers:** custom SMTP for auth emails (needs a domain).
+- 🟡 **Sliding sidebar, phone menu drawer, an address per section** (merged into `working` 19 Nov 2026): built and checked on the live project from a local dev server. On a computer the Overview glides with the panel (version B, chosen by the owner 19 Nov; version A was deleted); owner check: checklist section 35.
+- 🟡 **BizPilot favicon and Page not found** (merged into `working` 19 Nov 2026): built and checked on a local dev server; owner check: checklist section 36.
 
 ### Stage 5 — Rate limiting, then the "send to us" endpoint ⬜
 - Rate limiting in Edge Functions (planned with Upstash Redis). Required before any endpoint is open to the internet.
@@ -182,21 +182,19 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **037** (036, report number fixes, applied to live 19 Nov 2026). Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–036 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, and 036, report number fixes, applied 19 Nov 2026). The next free number is **037**. Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).
 - **Two kinds of "recurring":** recurring appointments (029) create their dates up front and need no timer. Recurring billing (Stage 4) needs a database timer.
-- Read `Agents.md` first, then follow `Security.md` and `Performance.md` on every change.
+- Read `Agents.md` first, then follow `Security.md` and `Optimization.md` on every change (they replaced the old `Security.md` and `Performance.md` on 16 Nov 2026).
 
 ---
 
 ## 7. Decisions waiting for the owner
 
-1. Download PDF: which report, which branch, which device, and what happens.
-2. Build E: finish the screens for hiding costs and changing roles now (needed for launch), or pause while the team agrees who builds what.
-3. Which POS products the target restaurants use, if any (decides whether Stage 6 is ever needed).
-4. The "needs from the owner" column in Stage 4, and whether waste tracking is needed for launch.
-6. Whether email delivery should be switched on before launch.
+1. Which POS products the target restaurants use, if any (decides whether Stage 6 is ever needed).
+2. The "needs from the owner" column in Stage 4, and whether waste tracking is needed for launch.
+3. Whether email delivery should be switched on before launch.
 7. A launch date or target, so the stages can be sized against it.
 5. Quality checks and alerts: not a launch industry; confirm it waits until after launch.

@@ -121,6 +121,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Docs] Roadmap brought up to date
+
+- **What changed:** `PROJECT_ROADMAP.md`: Download PDF marked as no bug (owner confirmed 19 Nov); the 19 Nov fixes and the five improvements now say "merged into `working`" instead of naming branches that are deleted; the sidebar line says version B (glide) was chosen; migration numbers say 001–036 are live; the rules point to `Optimization.md` instead of the retired `Performance.md`; the owner's open decisions drop Download PDF and Build E (built 13 Nov) and are renumbered.
+- **Why:** owner's request; the roadmap still described work as open or on branches that no longer exist.
+- **Feature / task:** docs.
+- **Files:** `PROJECT_ROADMAP.md`, `Changelog.md`.
+- **Verified:** read through; no code changed.
+- **How to undo:** revert this commit.
+
 ### 2026-11-19 — [Design] Version B (glide): the content glides with the sliding sidebar
 
 - **What changed:** On a computer, when the sidebar shrinks to icons or grows back, the content takes its new width at once and glides 192 px into place over the same 200 ms as the panel, so nothing snaps. Movement only (`transform`, Web Animations), within `Optimization.md` rule 22; the page is laid out once per toggle. Text and charts take their new width at the start of the glide. Below computer width nothing changes.
