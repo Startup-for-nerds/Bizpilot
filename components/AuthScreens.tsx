@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { SkeletonStats } from "./ui";
+import { RESET_SENT_TEXT } from "@/lib/password-reset";
 
 const INDUSTRIES = ["Retail", "Restaurant & Cafe", "Distribution & Wholesale", "Professional Services", "Other"];
 
@@ -51,17 +52,27 @@ export function FullScreenError({ message, onRetry, onSignOut }: { message: stri
   );
 }
 
-export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
-  const { signIn, signUp } = useWorkspace();
-  const [mode, setMode] = useState<"login" | "signup">("login");
+export function AuthScreen({ notice, initialMode = "login" }: { notice?: ReactNode; initialMode?: "login" | "signup" | "forgot" } = {}) {
+  const { signIn, signUp, requestPasswordReset } = useWorkspace();
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">(initialMode);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [sent, setSent] = useState(false);
+  const go = (m: "login" | "signup" | "forgot") => { setMode(m); setMessage(""); setSent(false); };
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setMessage("");
+    if (mode === "forgot") {
+      if (!email.trim()) { setMessage("Enter your email address."); return; }
+      setBusy(true);
+      await requestPasswordReset(email);
+      setBusy(false);
+      setSent(true);
+      return;
+    }
     if (mode === "login" && (!email.trim() || !password)) { setMessage("Enter your email and password."); return; }
     if (mode === "signup" && (!email.trim() || password.length < 6)) { setMessage("Enter your email and a password of at least 6 characters."); return; }
     setBusy(true);
@@ -70,26 +81,42 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
     if (result) setMessage(result);
   }
 
+  const title = mode === "login" ? "Welcome back" : mode === "signup" ? "Create your account" : "Reset your password";
+  const lead = mode === "login" ? "Sign in to access your business workspace." : mode === "signup" ? "Set up BizPilot for your business." : "Enter your email and we will send you a link to set a new password.";
+
   return (
     <main className="flex min-h-screen items-center justify-center p-5">
       <form onSubmit={submit} className="card w-full max-w-md p-6 sm:p-8">
         <Logo title="BizPilot" subtitle="Business clarity starts here." />
         {notice}
-        <h2 className="text-xl font-bold">{mode === "login" ? "Welcome back" : "Create your account"}</h2>
-        <p className="mb-5 mt-1 text-sm text-slate-500">{mode === "login" ? "Sign in to access your business workspace." : "Set up BizPilot for your business."}</p>
-        <div className="space-y-3">
-          <label className="block text-sm font-semibold">Email address
-            <input className="field mt-2 font-normal" type="email" autoComplete="email" placeholder="e.g. owner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
-          <label className="block text-sm font-semibold">Password
-            <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? "At least 6 characters" : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-          <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create account"}</button>
-        </div>
+        <h2 className="text-xl font-bold">{title}</h2>
+        <p className="mb-5 mt-1 text-sm text-slate-500">{lead}</p>
+        {mode === "forgot" && sent ? (
+          <p role="status" className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-base text-ink">{RESET_SENT_TEXT}</p>
+        ) : (
+          <div className="space-y-3">
+            <label className="block text-sm font-semibold">Email address
+              <input className="field mt-2 font-normal" type="email" autoComplete="email" placeholder="e.g. owner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
+            {mode !== "forgot" && (
+              <label className="block text-sm font-semibold">Password
+                <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? "At least 6 characters" : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+            )}
+            {mode === "login" && <p className="text-right text-sm"><button type="button" className="link" onClick={() => go("forgot")}>Forgot password?</button></p>}
+            <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</button>
+          </div>
+        )}
         {message && <p role="alert" className="mt-4 text-sm text-rose-600">{message}</p>}
         <p className="mt-5 text-center text-sm text-slate-500">
-          {mode === "login" ? "New to BizPilot?" : "Already have an account?"}{" "}
-          <button type="button" className="link" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setMessage(""); }}>
-            {mode === "login" ? "Create account" : "Sign in"}
-          </button>
+          {mode === "forgot" ? (
+            <button type="button" className="link" onClick={() => go("login")}>Back to sign in</button>
+          ) : (
+            <>
+              {mode === "login" ? "New to BizPilot?" : "Already have an account?"}{" "}
+              <button type="button" className="link" onClick={() => go(mode === "login" ? "signup" : "login")}>
+                {mode === "login" ? "Create account" : "Sign in"}
+              </button>
+            </>
+          )}
         </p>
       </form>
     </main>

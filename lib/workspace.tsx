@@ -72,6 +72,8 @@ type Workspace = {
   notify: (message: string) => void;
   signIn: (email: string, password: string) => Promise<string | null>;
   signUp: (email: string, password: string) => Promise<string | null>;
+  /** Asks Supabase for a reset email. Says nothing back on purpose (Security.md rule 28). */
+  requestPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
   createBusiness: (name: string, industry: string) => Promise<string | null>;
   retry: () => void;
@@ -1169,6 +1171,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return null;
   };
 
+  const requestPasswordReset = async (email: string) => {
+    if (!supabase) return;
+    const { error: err } = await supabase.auth.resetPasswordForEmail(email.trim(), { redirectTo: `${window.location.origin}/reset` });
+    if (err && process.env.NODE_ENV !== "production") console.error("Password reset request:", err.message);
+  };
+
   const signOut = async () => {
     if (supabase) await supabase.auth.signOut();
   };
@@ -1195,7 +1203,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     listSales, listExpenses, listCustomers, listVersion,
     isDemo, status, error, user, business, role,
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
-    notice, notify: setNotice,
+    notice, notify: setNotice, requestPasswordReset,
     signIn, signUp, signOut, createBusiness, retry,
     loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, productCost, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
   };
