@@ -81,7 +81,8 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
     }
   }, [demo, businessId, reload]);
 
-  // After a change, put the row the database returned into the list instead of downloading the table again.
+  // After a change, put the row the database returned into the list instead of downloading the table again,
+  // and bump `version` so screens that page this table in the database (useServerList) refresh too.
   // shortcut: correct only while no trigger changes other rows of the same table; such a table passes refetch (products does).
   const place = (row: T) =>
     setRows((r) => [row, ...r.filter((x) => x.id !== row.id)].sort((a, b) => {
@@ -102,7 +103,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       .select(columns)
       .single();
     if (err) return { error: explain(err) };
-    if (refetch) await reload(); else place(data as unknown as T);
+    if (refetch) await reload(); else { place(data as unknown as T); bump(); }
     return { error: null, row: data as unknown as T };
   };
 
@@ -120,7 +121,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       .select(columns);
     if (err) return { error: explain(err) };
     if (!data?.length) return { error: "Nothing was updated. You may not have permission." };
-    if (refetch) await reload(); else place(data[0] as unknown as T);
+    if (refetch) await reload(); else { place(data[0] as unknown as T); bump(); }
     return { error: null };
   };
 
@@ -138,7 +139,7 @@ export function useBusinessTable<T extends { id: string }>(table: string, opts: 
       .select("id");
     if (err) return { error: explain(err) };
     if (!data?.length) return { error: "Nothing was deleted. Only owners, admins, and managers can delete." };
-    if (refetch) await reload(); else setRows((r) => r.filter((x) => x.id !== id));
+    if (refetch) await reload(); else { setRows((r) => r.filter((x) => x.id !== id)); bump(); }
     return { error: null };
   };
 

@@ -75,7 +75,7 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 - **Spacing:** Tailwind 4 px scale. Screen gutter 16 px on phones, 32 px on desktop. 24–32 px between sections.
 - **Radius:** `rounded-md` 8 (tags) · `rounded-lg` 10 · `rounded-xl` 14 (inputs, buttons, notes) · `rounded-2xl` 20 (sheets) · lists and cards 16.
 - **Elevation:** none. `shadow-*` classes are switched off. Layers are separated by hairline outlines; anything floating (toasts, sheets) gets a `slate-300` outline.
-- **Motion:** buttons scale to 0.97 on press (160 ms, `cubic-bezier(0.23, 1, 0.32, 1)`); sheets and toasts rise 16 px and fade in over 200 ms. Nothing bounces, lists and amounts never animate, and reduced motion swaps movement for a short fade.
+- **Motion:** buttons scale to 0.97 on press (160 ms, `cubic-bezier(0.23, 1, 0.32, 1)`); sheets and toasts rise 16 px and fade in over 200 ms. The menu drawer slides in from the left and the desktop sidebar slides to its icon strip, both 200 ms on the same curve, `transform` and `opacity` only; the content's width changes in one step, never animated. Nothing bounces, lists and amounts never animate, and reduced motion swaps movement for a short fade.
 
 ---
 
@@ -96,8 +96,9 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 ## 4. Layout
 
 ### 4.1 App frame (`components/AppShell.tsx`)
-- **Desktop (≥ 1024 px):** fixed left sidebar 256 px on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). The active item has a Deep Pine fill (`emerald-50`), `ink` text, a gold icon and a gold marker on its right edge.
-- **Phone and tablet:** a header with the business name, and a horizontal tab strip of the same menu under it. There is no bottom navigation bar and no floating add button.
+- **Desktop (≥ 1024 px):** fixed left sidebar on `surface` with the BizPilot mark and the menu built from enabled modules (`lib/modules.ts`). Two states, switched by the button next to the mark and remembered on the device (`bp-sidebar` cookie, read on the server so nothing jumps): **full** (256 px, icons and names) and **icons** (a 64 px strip; the name shows as a tooltip on hover and keyboard focus and stays readable by screen readers). The active item has a Deep Pine fill (`emerald-50`), `ink` text, a gold icon and a gold marker on its right edge (in the strip: a 44 px square).
+- **Phone and tablet:** a header with a ☰ button and the business name. ☰ opens the same menu as a drawer from the left (`components/MenuDrawer.tsx`, `min(280px, 85vw)`, `slate-300` outline, dim backdrop). It closes on a pick, the backdrop, X or Esc; while open, focus stays inside and the page does not scroll. There is no tab strip, no bottom navigation bar and no floating add button.
+- Each section has its own address after `#` (e.g. `/#reports`, `lib/sections.ts`), so Refresh, Back and Forward keep the place.
 - Content fills the width beside the sidebar (16 px gutter on phones, 32 px on desktop, 40 px from 1536 px). Only running paragraphs keep a reading width. The page title (`text-3xl`) is the only title; screens do not repeat it inside a box.
 
 ### 4.2 List screen anatomy

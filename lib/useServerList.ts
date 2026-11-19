@@ -69,9 +69,11 @@ export function useServerList<T>({ query, version, remote, fetchPage, demoRows, 
   const fetchRef = useRef(fetchPage);
   fetchRef.current = fetchPage;
 
-  const load = useCallback(async (id: number, pageNo: number, cursor: unknown | null) => {
-    const r = await fetchRef.current(cursor);
-    if (id !== reqId.current) return; // a newer request replaced this one
+  const pageRef = useRef(page); pageRef.current = page;
+  const cursorsRef = useRef(cursors); cursorsRef.current = cursors;
+
+  /** Put one fetched page on screen. Totals and extras arrive with page 1 only. */
+  const apply = useCallback((pageNo: number, r: { data?: SearchPage<T>; error?: string | null }) => {
     if (r.error || !r.data) { setError(r.error ?? "Could not load this list."); setStatus("error"); return; }
     const { rows: list, next: nx, total: t, amount: a, ...rest } = r.data;
     setRows(list);
@@ -81,6 +83,29 @@ export function useServerList<T>({ query, version, remote, fetchPage, demoRows, 
     if (pageNo === 1) { setTotal(t ?? null); setAmount(a ?? null); setExtra(rest); }
     setError(null); setStatus("ready"); loaded.current = true;
   }, []);
+
+  const load = useCallback(async (id: number, pageNo: number, cursor: unknown | null) => {
+    const r = await fetchRef.current(cursor);
+    if (id !== reqId.current) return; // a newer request replaced this one
+    apply(pageNo, r);
+  }, [apply]);
+
+  /** After a save or delete: refresh the page on screen. Past page 1, page 1 is fetched alongside for the totals,
+   *  and if the page on screen is now empty (its last row was deleted) the list steps back one page. */
+  const refresh = useCallback(async (id: number) => {
+    const pageNo = pageRef.current, cursor = cursorsRef.current[pageNo - 1];
+    if (pageNo === 1 || cursor == null) return load(id, 1, null);
+    const [first, cur] = await Promise.all([fetchRef.current(null), fetchRef.current(cursor)]);
+    if (id !== reqId.current) return;
+    if (first.error || !first.data) return apply(1, first);
+    const { total: t, amount: a, ...rest } = first.data;
+    setTotal(t ?? null); setAmount(a ?? null); setExtra(Object.fromEntries(Object.entries(rest).filter(([k]) => k !== "rows" && k !== "next")));
+    if (cur.data && cur.data.rows.length === 0) {
+      if (pageNo - 1 === 1) return apply(1, first);
+      return load(id, pageNo - 1, cursorsRef.current[pageNo - 2]);
+    }
+    apply(pageNo, cur);
+  }, [apply, load]);
 
   // A new search or filter: back to page 1. Show the loader in the list right away; ask once typing pauses.
   useEffect(() => {
@@ -99,14 +124,14 @@ export function useServerList<T>({ query, version, remote, fetchPage, demoRows, 
     return () => clearTimeout(t);
   }, [query, remote, debounceMs, load]);
 
-  // The records changed (a save or delete): refresh quietly from page 1, keeping the rows on screen until the answer arrives.
+  // The records changed (a save or delete): refresh the page on screen quietly, keeping its rows until the answer arrives.
   const seenVersion = useRef(version);
   useEffect(() => {
     if (version === seenVersion.current) return;
     seenVersion.current = version;
     if (!remote || !loaded.current) return;
-    load(++reqId.current, 1, null);
-  }, [version, remote, load]);
+    refresh(++reqId.current);
+  }, [version, remote, refresh]);
 
   const pageCountRemote = total != null ? Math.max(1, Math.ceil(total / PAGE_SIZE)) : page + (hasNext ? 1 : 0);
   const goTo = useCallback((pageNo: number) => {

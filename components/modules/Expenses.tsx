@@ -32,7 +32,7 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
     const term = q.trim().toLowerCase();
     return expenses.rows
       .filter((e) =>
-        (cat === "all" || (cat === "none" ? !e.category_id && !e.category : e.category_id === cat)) &&
+        (cat === "all" || (cat === "none" ? !e.category_id : e.category_id === cat)) &&
         (method === "all" || e.payment_method === method) &&
         (!from || e.expense_date >= from) && (!to || e.expense_date <= to) &&
         (!term || ([e.description, e.vendor, e.notes, expenseCategory(e, categories.rows)].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, [e.amount]))))

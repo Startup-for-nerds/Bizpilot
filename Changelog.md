@@ -71,6 +71,9 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-10 | 2026-11-16 | Decimal quantities and centavo amounts stay allowed despite `Security.md` rule 34 | Recipes and weighed stock need them; the rest of rule 34 still applies | Yes |
 | D-11 | 2026-11-16 | Results are recorded in this `Changelog.md` | Owner's choice; the owner's rule files expect it | Yes |
 | D-12 | 2026-11-16 | The read rule on appointments, appointment staff and employees uses the once-per-query membership form | Same meaning, measured 506 ms → 38 ms per Appointments page on 30,000 appointments | Yes |
+| D-13 | 2026-11-19 | Analytics: Insights needs "See reports", sales-based parts also "See all sales", cost parts "See cost prices"; no forecast for staff without "See all sales" at launch; reorder fixed at 3 + 7 days; 0-sale dishes listed in menu engineering; damaged stock not counted as use; each forecast card gets its own Overview switch | Owner accepted all six suggested answers; `docs/ANALYTICS_BUILD_BRIEF.md` §6 | Yes |
+| D-14 | 2026-11-19 | Only owners and admins change prices; discounts and custom items stay open to everyone who records sales | Owner's choice after attack test 7; migration 035 | Yes |
+| D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
 
 ## Mistakes and lessons
 
@@ -78,6 +81,7 @@ Things that went wrong, so they are not repeated. Add a line here whenever a Mis
 
 | Date | What went wrong | Cause | What to do differently | Fixed in |
 | --- | --- | --- | --- | --- |
+| 2026-11-19 | `npm test` reported 18 tests on a branch that has 15 | `.test-build/` keeps compiled tests from other branches, and the runner runs everything in it | Delete `.test-build` before `npm test` after switching branches | Counts corrected in the 19 Nov entries |
 | 2026-11-18 | The repo was re-infected on 17 Nov by the same account as on 13 Nov | Sigurd-28's access was kept after the first attack | Remove access from an account that pushed malware until its owner and computer are proven clean; check the activity log before every pull | Branches restored and Sigurd-28 removed from the organization, 18 Nov |
 | 2026-11-16 | Planned and merged without first reading `PRD.md`, `Design_System.md` and `Performance.md`, although `Agents.md` says to read them every session | The assistant read only the roadmap and progress files | Read every rule file listed in `Agents.md` §0 before planning or building | Rule files now point at the owner's files; memory note added |
 | 2026-11-16 | `npx tsc` downloaded an unrelated, deprecated npm package called `tsc` before dependencies were installed | `node_modules` was missing, so `npx` fetched a package of that name | Run `npm ci` first and call `node_modules/.bin/tsc`; never `npx` a tool the project should already have | Nothing was added to the project; only npm's cache |
@@ -116,6 +120,122 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-19 — [Changed] Migration 036 applied to the live project
+
+- **What changed:** `036_report_number_fixes.sql` was run on the live project BizpilotFINAL through the Supabase connector, at the owner's explicit request.
+- **Why:** so Top sellers, the Uncategorized filter and Export data are right on live (see the 036 entry below).
+- **Feature / task:** Stage 1, site review fixes.
+- **Files:** none in the repository (database only); this entry, `docs/PROGRESS_REPORT.md`, `PROJECT_ROADMAP.md`.
+- **Verified:** before: the three live functions were the versions from 027/030/032 that 036 replaces, and the "General" default was there; their definitions were saved first. After, on live: Top sellers for "dgrr" (last 30 days) is ₱351.00 (was ₱363.00), the Uncategorized filter finds "Offie Sups", Export data writes "Uncategorized", the default is gone, 036 is in the migration history, and signed-out visitors still cannot run the dashboard function. Read-only checks; the ones run as the owner were inside a transaction that was rolled back. No data changed.
+- **How to undo:** re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030 and `export_activity` from 032, then `alter table public.expenses alter column category set default 'General'`.
+- **Follow-up:** the app at 192.168.254.134:3000 runs from the owner's OneDrive copy; until `working` is pulled there, its Expenses list still shows "General" for uncategorized expenses (the filter already works).
+
+### 2026-11-19 — [Changed] Site-review fixes and the five improvements merged into `working`
+
+- **What changed:** merged into `working`, in this order: `fix/report-numbers`, `fix/small-ui-bugs`, `fix/list-refresh`, `feat/forgot-password`, `feat/sidebar-and-addresses`, `feat/icon-and-404`, and `docs/improvements-design` (design and plan). The only code clash was the import lines in `components/AppShell.tsx` (both kept). Changelog, test checklist and roadmap clashes were resolved by keeping every branch's text word for word.
+- **Why:** owner's request after the live walk-through.
+- **Feature / task:** Stage 1 site-review fixes; Stage 4 smaller changes.
+- **Files:** see the six entries below.
+- **Verified:** on `working` after the merges: every Changelog entry and checklist section 31–36 compared word for word with its branch; `npm test` 26/26, type-check and `npm run build` pass; on a local dev server with the live project: `/#reports` opens Reports with the new sidebar and no tab strip, the loss reads "loss bigger than sales", `/icon.svg` answers 200 and a wrong address answers 404. **Not done:** nothing pushed to GitHub; migration 036 not run on live; the Supabase dashboard steps for password reset (checklist section 34).
+- **How to undo:** `git reset --hard 18092d5` on `working` before it is pushed (discards all seven merges), or revert each merge commit.
+- **Follow-up:** run migration 036 and switch the app to this version together; the dashboard steps in section 34; then checklist sections 31–36.
+
+### 2026-11-19 — [Design] BizPilot favicon and "Page not found"
+
+- **What changed:** the browser tab shows the BizPilot mark (Deep Pine square with the briefcase) instead of a blank icon. A wrong address shows a BizPilot card, "Page not found", with a "Go to BizPilot" button, instead of Next.js's plain black page.
+- **Why:** both looked unfinished in the 19 Nov walk-through; owner's request.
+- **Feature / task:** five improvements, Task 5 (`docs/superpowers/plans/2026-11-19-five-improvements.md`).
+- **Files:** `app/icon.svg`, `app/not-found.tsx`.
+- **Verified:** build passes; on a local dev server `/icon.svg` answers 200 and the page head links it; `/does-not-exist` answers 404 with the card, at 360 px with no sideways scroll, in light and dark (button colours checked). `npm test` 12/12. **Not checked:** how the icon looks at 16 px in a real browser tab (only the file and the link were checked).
+- **How to undo:** revert the commit on `feat/icon-and-404`.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Design] Sliding sidebar, phone menu drawer, and an address per section
+
+- **What changed:**
+  - **Computers:** a button next to the BizPilot mark shrinks the sidebar to a 64 px strip of icons (names show on hover and keyboard focus) and back. The panel slides; the Overview, lists and charts get the extra width. The choice is remembered on that device (cookie `bp-sidebar`, read on the server, so the page never jumps on load).
+  - **Phones and tablets:** the sideways tab strip is gone. A ☰ button opens the menu as a drawer from the left; it closes on a pick, the backdrop, X or Esc, keeps focus inside while open and locks page scrolling.
+  - **Addresses:** each section has its own address (`/#sales`, `/#reports` …). Refresh keeps the section, Back and Forward move between sections, and a section not in this person's menu falls back to Overview, also after their permissions load (Reports, Projects and Menu wait for permissions before opening).
+  - `Design_System.md` §4.1 and the motion line describe the new frame.
+- **Why:** owner's request after the 19 Nov walk-through: more room on computers, a clearer menu on phones, and addresses that survive Refresh and Back. Owner chose the icon strip over hiding the sidebar fully.
+- **Feature / task:** five improvements, Tasks 3–4 (`docs/superpowers/plans/2026-11-19-five-improvements.md`).
+- **Files:** `lib/sections.ts` (+ test), `lib/sidebar.ts` (+ test), `lib/workspace.tsx` (`permsLoaded`), `components/AppShell.tsx`, `components/MenuDrawer.tsx`, `components/AuthScreens.tsx` (loading placeholder), `app/layout.tsx`, `app/globals.css`, `Design_System.md`.
+- **Verified:** `npm test` 15/15, type-check and build pass. On the live project from a local dev server: Refresh, Back and Forward across sections; `#projects` (not enabled) and a nonsense address fall back to Overview with the address corrected; Overview "View all" goes to `#sales`. Desktop 1280 px: shrink and grow (content widens at once, makes room after the slide), icons centred in the strip, tooltip on hover, the server already sends the icon state so nothing jumps. Phone 375 px: drawer open/close by ☰, Esc, backdrop and a pick; focus starts on the current section, stays inside after 14 Tabs and returns to ☰; scroll lock; light and dark; no sideways scroll. **Not checked:** a staff login without "See reports" (no such login available; the same fall-back path was checked with `#projects`), tooltip on keyboard focus by eye (CSS rule present), a real phone (only the emulated one), and the reduced-motion fade by eye (CSS rule present).
+- **How to undo:** revert the commits on `feat/sidebar-and-addresses`.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Added] Forgot password
+
+- **What changed:**
+  - **Sign-in screen:** "Forgot password?" opens a reset request. It always answers "If an account uses this email, a reset link is on its way…", whatever happened, so it never tells whether an email has an account (Security.md rule 28).
+  - **New page `/reset`:** opened from the email link. It asks for a tap on **Continue** before using the one-time link (email scanners can otherwise use it up), then asks for the new password twice. After saving, other devices are signed out (within the hour) and the app opens with "Password changed. Other devices will be signed out within the hour."
+  - A broken, used or expired link says so and offers "Send a new link".
+- **Why:** `PRD.md` F1 promises password reset by expiring link; there was none, so an owner who forgot their password was locked out. Owner's request after the 19 Nov walk-through.
+- **Feature / task:** five improvements, Tasks 1–2 (`docs/superpowers/plans/2026-11-19-five-improvements.md`); decision D-15.
+- **Files:** `lib/password-reset.ts` (+ test), `lib/notice.ts`, `lib/workspace.tsx` (`requestPasswordReset`), `components/AuthScreens.tsx`, `components/AppShell.tsx`, `app/reset/page.tsx`, `Agents.md` §10.
+- **Verified:** `npm test` (helpers: token from the link, password checks, the one message), type-check and build pass. In a browser on a local dev server: the forgot card, the same message for any email (also when the request fails), Back to sign in; `/reset` with no token, with a made-up token (Continue → "This reset link does not work", token removed from the address), "Send a new link"; 360 px and dark mode. **Not checked:** a real reset email and the new-password form, which need the owner's Supabase dashboard steps (checklist section 34) and an address in the Supabase team.
+- **How to undo:** revert the commits on `feat/forgot-password`.
+- **Follow-up:** custom SMTP for auth emails, so customers (not only the Supabase team) receive reset emails. Bot protection on the form stays an open gap (Security.md rule 13).
+
+### 2026-11-19 — [Fixed] Loss shown in words, incomplete invite links, sign-in wording
+
+- **What changed:**
+  - **Reports → Profit & loss:** when the loss is as big as sales or bigger, the margin reads "loss equal to sales" or "loss bigger than sales" instead of a number such as "-34433.3% of sales". CSV and PDF keep the number.
+  - **Invite page:** opening `/join` without the code after `#` shows "This invite link is incomplete", with a "Go to BizPilot" button, instead of loading forever. As before, such a link clears any older invite saved in the browser.
+  - **Sign-in screen:** the Create account screen no longer says "Sign in to access…"; the "At least 6 characters" hint and check apply only when creating an account. An empty sign-in now says "Enter your email and password."
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 4–7).
+- **Files:** `lib/profit.ts`, `lib/profit.test.ts`, `components/modules/ProfitReport.tsx`, `app/join/page.tsx`, `components/AuthScreens.tsx`.
+- **Verified:** `npm test` 16/16 (run with a clean `.test-build`), type-check and `npm run build` pass. In a browser on this branch (local dev server pointed at a fake Supabase address, no real keys): `/join` shows the new message and button, also at 360 px with no sideways scroll, and clears an older saved invite; `/join#abc123` still shows the invite notice and sign-in; the sign-in and create-account wording is right. **Not checked:** the "loss bigger than sales" line on screen (unit-tested only; it needs real data), and lint (`next lint` is not set up in this project).
+- **How to undo:** revert the commit on `fix/small-ui-bugs`.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Fixed] Lists refresh straight after a save, edit or delete
+
+- **What changed:** after adding, editing or deleting an expense, customer, supplier (and other records saved the same way), the list now shows the change at once. Before, the Expenses list kept showing the old rows (and the old count) until the page was reloaded. The list stays on the page you are on (page 2 stays page 2, with the counts and totals updated); if you delete the last row of a page, it steps back one page.
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026. The shared table code updated its own copy of the rows after a save but did not tell the lists that load from the database to refresh.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, item 8, approved by the owner).
+- **Files:** `lib/useBusinessTable.ts`, `lib/useServerList.ts`.
+- **Verified:** on the live project, from a local dev server of this branch (public Supabase URL and key only), signed in by the owner, with every test record deleted straight after: Expenses add, edit and delete (also with a search active), Customers add and delete, Suppliers add and delete, and the Overview's expense total going up and back down. Paging, with 12 test expenses (all deleted afterwards): an edit and a delete on page 2 keep page 2 with the right count; with a search active, deleting the last row of page 2 steps back to page 1 with the right total. `npm test` 12/12, type-check and `npm run build` pass. **Not checked:** Employees, Projects and Appointments lists (same code path, not clicked through); no automated test for this hook (the project has no React test setup).
+- **How to undo:** revert the commit on `fix/list-refresh`.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Fixed] Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036)
+
+- **What changed:**
+  - **Top sellers** on the Overview (and "Best sellers" in automated reports) now count each item's sales after the sale discount, shared across the sale's items by value, the same way the Profit report already did. Before, a 3 × ₱121 sale with a ₱12 discount showed ₱363 under Top sellers and ₱351 everywhere else.
+  - **Expenses with no category** show "Uncategorized" everywhere. An old category text column still defaulted to "General" (since migration 004), and the app never filled it in, so every expense saved without a category showed "General" in the Expenses list, was missed by the "Uncategorized" filter, and was exported as "General". The default is gone, and the list, search, filters and Export data read only the chosen category; Export data writes "Uncategorized", like the Expense report. While categories are still loading, an expense with a real category shows no category instead of a wrong "Uncategorized". Old rows keep the leftover text, but nothing reads it.
+- **Why:** found in the owner-requested walk-through of the running app on 19 Nov 2026; confirmed live with a ₱1 test expense that was deleted straight after.
+- **Feature / task:** Stage 1, site review fixes (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`, items 1 and 2).
+- **Files:** `supabase/migrations/036_report_number_fixes.sql`, `supabase/tests/13_test_036_report_numbers.sql`, `lib/expenses.ts`, `lib/expenses.test.ts`, `lib/reports.ts`, `lib/paging.ts`, `components/modules/Expenses.tsx`.
+- **Verified:** on the scratch database: 036 applied twice; test 13 passes (9 checks, including a discount that does not divide evenly) and fails on the old code; Top sellers matches independent SQL on 300 random discounted sales, and on that data all items add up to the sales total exactly (in general each item is rounded on its own, so the items can differ from the sales total by up to half a centavo each, the same as the Sales report); an outsider and a signed-out visitor are still refused. `npm test` 16/16, type-check and `npm run build` pass. **Not checked:** 036 on the live project (the owner runs it), and the screens after 036 on live (checklist section 31). **Deploy:** run 036 and switch the app to this version together, migration first.
+- **How to undo:** revert the two commits on `fix/report-numbers`; on a database that already ran 036, re-run the `dashboard_summary` body from 027, `expenses_filtered` from 030, `export_activity` from 032 and `alter table public.expenses alter column category set default 'General'`.
+- **Follow-up:** optionally clear the leftover "General" text from old rows (changes existing data, so only with the owner's OK). Not needed for anything to work.
+
+### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
+
+- **What changed:** `docs/DEV_UPDATE_2026-11-17.md` (what changed on `working` from 13 to 16 Nov and how the lists and totals code works now) is committed, with a short note at the top saying what has changed since it was written.
+- **Why:** The analytics brief points Kirk to it, but it existed only on the owner's PC. Owner's request.
+- **Feature / task:** Team handover.
+- **Files:** `docs/DEV_UPDATE_2026-11-17.md`, this entry.
+- **Verified:** read in full before sharing; it holds no keys, passwords or personal details.
+- **How to undo:** revert the commit.
+- **Follow-up:** none.
+
+### 2026-11-19 — [Decision] Owner's answers to the analytics questions; live checks 22, 24 and 26–30 passed
+
+- **What changed:**
+  - The owner accepted all six suggested answers in `docs/ANALYTICS_BUILD_BRIEF.md` §6 (decision D-13). The brief now shows them as answers, and its other mentions of "ask the owner" are updated.
+  - The brief (`docs/analytics-brief`) is merged into `working`, so Kirk gets it with a normal pull.
+  - The owner checked checklist sections 22, 24 and 26–30 on the live project and reported that all pass. The roadmap marks paging (Stage 1, item 5) done and the click-through tests (item 4) partly done.
+  - D-14 added to the Decisions table for the price-lock choice already recorded in the 035 entries.
+- **Why:** Kirk needs the answers to build the screens; the checks close Stage 1 work that was waiting on the owner.
+- **Feature / task:** Stage 1 items 4 and 5; Stage 2.
+- **Files:** `docs/ANALYTICS_BUILD_BRIEF.md`, `PROJECT_ROADMAP.md`, this file.
+- **Verified:** the owner's own report for the live checks; not re-run by the assistant.
+- **How to undo:** revert the commit and the brief merge.
+- **Follow-up:** answer 2 means Kirk's `sales_forecast` must refuse staff without "See all sales" (finding 1 in `docs/REVIEW_ANALYTICS_033_034.md`). Still open on the checklist: sections 17, 18–21, 23, 25 and the full retail and restaurant flows.
 
 ### 2026-11-19 — [Decision] Review of Kirk's analytics migrations 033 and 034
 
@@ -218,6 +338,19 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** type-check, production build, `npm test` (12 passed, 4 of them new for CSV cells: formula starts, negatives, quotes, empty values, non-Latin text, BOM and line ends). In demo mode, an expense edited to description `=1+1` and vendor `@SUM(A1)` exported from Export data as `'=1+1` and `'@SUM(A1)`, with every amount unchanged and no console errors. Not checked: opening the file in Excel itself; the other five report exports in the browser (same helper call, covered by the type-check).
 - **How to undo:** revert the commit on `fix/csv-formula-cells`.
 - **Follow-up:** Claude co-author lines on commits already on GitHub stay; removing them would mean rewriting history on every branch (owner to decide).
+### 2026-11-18 — [Scope] Analytics build brief for Stage 2
+
+- **What changed:** Added `docs/ANALYTICS_BUILD_BRIEF.md`, the full work list for Stage 2 analytics (for Kirk). It covers:
+  - the order: groundwork, projected sales, stock run-out, movers, reorder/dead stock, menu engineering, busiest hours;
+  - the method and "not enough data yet" rule for each;
+  - who may see each part under the permission switches, and how costs must be read (migration 027);
+  - suggested function names, tests, and open questions for the owner.
+- **Why:** Kirk asked which analytics to build. The roadmap only listed them by name.
+- **Feature / task:** Roadmap Stage 2.
+- **Files:** `docs/ANALYTICS_BUILD_BRIEF.md`, `PROJECT_ROADMAP.md` (one pointer line), this entry.
+- **Verified:** Table and column names, the 027 cost functions, the permission keys, `recipe_use` movements, the `sales.amount` / `subtotal` share formula and the Overview gating were checked against the migrations and code on `working` at `af32de2`. No code or migration was written; nothing was tested.
+- **How to undo:** Delete the brief and the pointer line in the roadmap, or revert the commit that adds them.
+- **Follow-up:** The owner answers the questions in §6 of the brief and says "Go" before any step starts. The migration number (033 next) is agreed first.
 
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 

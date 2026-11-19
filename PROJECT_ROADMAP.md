@@ -61,13 +61,18 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - **Hide cost prices and profit** (027): the tenth permission switch. Matters for launch: cashiers and crew should not see cost prices, stock value, dish costs or profit. They can type a cost when adding stock or a product but cannot read it back.
    - **Change a member's role** (028): owner or admin moves someone between staff, manager and admin; switches reset to the new role's template; audit-logged.
    - Migration 029 is still needed for launch because it carries the booking bug fix from item 2. Its **recurring appointments** screens are a services feature and move to "After launch" (section 4).
-4. ⬜ **Owner's live click-through tests:** `docs/TEST_CHECKLIST.md`. Launch-critical first: section 17 (security foundation), invites and permissions with a cashier login (sections 21 and 22), and daily actions after the speed pass (section 23), plus a full run of the retail and restaurant flows (inventory, purchases, menu, ingredient deduction). Evaluations and PIN links (sections 18 to 20) are services features and can follow.
-5. 🟡 **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
+4. 🟡 **Owner's live click-through tests:** `docs/TEST_CHECKLIST.md`. **19 Nov 2026: the owner checked sections 22, 24 and 26–30 on live and all passed.** Still open: sections 17, 18–21, 23 and 25, and the full retail and restaurant flows. Launch-critical first: section 17 (security foundation), invites and permissions with a cashier login (sections 21 and 22), and daily actions after the speed pass (section 23), plus a full run of the retail and restaurant flows (inventory, purchases, menu, ingredient deduction). Evaluations and PIN links (sections 18 to 20) are services features and can follow.
+5. ✅ **Pagination and filtering in the database for long lists** (security foundation part 2). Replaces the 5,000-row loads. The file import in Stage 3 needs this first.
    - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
-   - 🟡 Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) is still open.
-   - 🟡 Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) is still open.
+   - ✅ Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) passed on 19 Nov.
+   - ✅ Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) passed on 19 Nov.
+6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
+   - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, merged into `working`). Tested on the scratch database and applied to the live project on 19 Nov 2026; checked there: Top sellers ₱351, the Uncategorized filter finds the expense, Export says Uncategorized. Owner check: checklist section 31.
+   - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (branch `fix/small-ui-bugs`, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
+   - 🟡 Lists refresh straight after a save, edit or delete (branch `fix/list-refresh`, no database change). Checked on live with test records deleted after; owner check: checklist section 33.
 
 ### Stage 2 — Analytics on the data BizPilot already has ⬜
+Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
 No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
 
 **For launch (retail and restaurants/cafes):**
@@ -102,6 +107,9 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 | **Restaurant extras worth considering before launch:** waste and spoilage tracking | Medium. Not approved yet. | Whether it is needed for launch |
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.
+- 🟡 **Forgot password** (branch `feat/forgot-password`, decision D-15): built and checked on a local dev server; live test after the dashboard steps in checklist section 34. **Switch-on step for customers:** custom SMTP for auth emails (needs a domain).
+- 🟡 **Sliding sidebar, phone menu drawer, an address per section** (branch `feat/sidebar-and-addresses`): built and checked on the live project from a local dev server; owner check: checklist section 35.
+- 🟡 **BizPilot favicon and Page not found** (branch `feat/icon-and-404`): built and checked on a local dev server; owner check: checklist section 36.
 
 ### Stage 5 — Rate limiting, then the "send to us" endpoint ⬜
 - Rate limiting in Edge Functions (planned with Upstash Redis). Required before any endpoint is open to the internet.
@@ -174,7 +182,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **036**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–035 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, applied 19 Nov 2026). The next free number is **037** (036, report number fixes, applied to live 19 Nov 2026). Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).

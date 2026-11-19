@@ -30,3 +30,13 @@ export function demoProfit(sales: Sale[], expenses: Expense[], categories: Categ
   }
   return rep;
 }
+
+/** A margin as the report shows it. At -100% or below the loss is as big as sales or bigger, and a percentage
+ *  such as "-34433.3%" says nothing useful, so it is put in words. `suffix` (e.g. " of sales") follows a
+ *  percentage only. Margins arrive rounded to 0.1, so "loss equal to sales" covers -100.04% to -99.95%. */
+export function marginText(v: number | null, suffix = ""): string {
+  if (v == null) return "—";
+  if (v < -100) return "loss bigger than sales";
+  if (v === -100) return "loss equal to sales";
+  return `${v}%${suffix}`;
+}
