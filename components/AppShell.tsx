@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ComponentType } from "react";
+import { useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle, BriefcaseBusiness, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, X, type LucideIcon,
@@ -9,6 +9,7 @@ import { useWorkspace } from "@/lib/workspace";
 import type { NavFilter } from "@/lib/dashboard";
 import { hasModule } from "@/lib/modules";
 import { LoadingState } from "./ui";
+import { sectionFromHash, sectionSlug } from "@/lib/sections";
 
 // Each screen's code (and the chart library some of them use) downloads only when that screen is first opened.
 const screen = <P,>(load: () => Promise<{ default: ComponentType<P> }>) => dynamic(load, { loading: () => <LoadingState /> });
@@ -36,13 +37,40 @@ const BASE_NAV: { name: string; icon: LucideIcon }[] = [
 const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: boolean) => [...BASE_NAV.slice(0, 4), ...(projects ? [{ name: "Projects", icon: FolderKanban }] : []), ...(services ? [{ name: "Services", icon: CalendarClock }] : []), ...(menu ? [{ name: "Menu", icon: ChefHat }] : []), ...(inventory ? [{ name: "Inventory", icon: Boxes }] : []), ...BASE_NAV.slice(4)];
 
 export default function AppShell() {
-  const { business, user, isDemo, signOut, notice, notify, can } = useWorkspace();
+  const { business, user, isDemo, signOut, notice, notify, can, permsLoaded } = useWorkspace();
   // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
   const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
   const [nav, setNav] = useState<{ section: string; filter?: NavFilter; n: number }>({ section: "Overview", n: 0 });
   const section = nav.section;
   // Every navigation remounts the target tab (new key), so dashboard filters are applied fresh.
-  const setSection = (s: string, filter?: NavFilter) => setNav((c) => ({ section: s, filter, n: c.n + 1 }));
+  const setSection = (s: string, filter?: NavFilter) => {
+    setNav((c) => ({ section: s, filter, n: c.n + 1 }));
+    const hash = "#" + sectionSlug(s);
+    if (window.location.hash !== hash) window.history.pushState(null, "", hash); // pushState, not location.hash: no hashchange loop
+  };
+  // Each section has its own address (/#reports): read it on first load, follow Back and Forward, and fall back to
+  // Overview when the section is not in this person's menu (checked again once their permissions have loaded).
+  const names = NAV.map((n) => n.name);
+  const namesKey = names.join("|");
+  const namesRef = useRef(names);
+  namesRef.current = names;
+  useEffect(() => {
+    const go = () => {
+      const s = sectionFromHash(window.location.hash, namesRef.current);
+      setNav((c) => ({ section: s, n: c.n + 1 }));
+      if (window.location.hash && window.location.hash !== "#" + sectionSlug(s)) window.history.replaceState(null, "", "#" + sectionSlug(s));
+    };
+    if (window.location.hash) go();
+    window.addEventListener("popstate", go);
+    return () => window.removeEventListener("popstate", go);
+  }, []);
+  useEffect(() => {
+    if (namesKey.split("|").includes(section)) return;
+    setNav((c) => ({ section: "Overview", n: c.n + 1 }));
+    window.history.replaceState(null, "", "#overview");
+  }, [namesKey, section]);
+  // Screens behind a permission wait until permissions are known, so they never open briefly for someone without it.
+  const waitsForPerms = !permsLoaded && (section === "Reports" || section === "Projects" || section === "Menu");
   const hour = new Date().getHours();
   const greeting = hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
 
@@ -81,7 +109,7 @@ export default function AppShell() {
             {section === "Overview" && <p className="mt-1 text-base text-slate-500">{can("view_all_sales") ? "Here is what is recorded in your business so far." : "Here is your own work so far this month."}</p>}
           </div>
 
-          {section === "Overview" ? (can("view_all_sales") ? <Dashboard goTo={setSection} /> : <MyWork goTo={setSection} />) :
+          {waitsForPerms ? <LoadingState /> : section === "Overview" ? (can("view_all_sales") ? <Dashboard goTo={setSection} /> : <MyWork goTo={setSection} />) :
             section === "Sales" ? <Sales key={nav.n} initial={nav.filter} /> :
             section === "Expenses" ? <Expenses key={nav.n} initial={nav.filter} /> :
             section === "Products & Services" ? <Products key={nav.n} initial={nav.filter} /> :

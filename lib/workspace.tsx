@@ -178,6 +178,8 @@ type Workspace = {
   };
   /** Build D2: what the signed-in person may do. The database enforces it; screens use it to hide what cannot be used. */
   perms: Perms;
+  /** False while this person's permissions are still loading (they start as "everything allowed"). */
+  permsLoaded: boolean;
   can: (key: PermKey) => boolean;
   /** Owner/admin: each member's switches, and changing one (applies at once, written to the audit log). */
   teamPerms: Record<string, { perms: Perms; customized: boolean }>;
@@ -945,11 +947,14 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const missingD2 = "Run supabase/migrations/024_member_permissions.sql in Supabase (see README).";
   const [perms, setPerms] = useState<Perms>(ALL_PERMS);
   const [teamPerms, setTeamPerms] = useState<Workspace["teamPerms"]>({});
+  const [permsLoaded, setPermsLoaded] = useState(false);
   const loadPerms = useCallback(async () => {
-    if (isDemo || !supabase || !business) { setPerms(ALL_PERMS); setTeamPerms({}); return; }
+    if (isDemo || !supabase || !business) { setPerms(ALL_PERMS); setTeamPerms({}); setPermsLoaded(true); return; }
+    setPermsLoaded(false);
     const { data, error: err } = await supabase.rpc("my_permissions", { p_business_id: business.id });
-    if (err || !data) { setPerms(ALL_PERMS); return; } // migration not run yet: the database still allows everything
+    if (err || !data) { setPerms(ALL_PERMS); setPermsLoaded(true); return; } // migration not run yet: the database still allows everything
     setPerms({ ...roleTemplate(role), ...(data as Partial<Perms>) });
+    setPermsLoaded(true);
     if (role === "owner" || role === "admin") {
       const t = await supabase.rpc("team_permissions", { p_business_id: business.id });
       setTeamPerms(Object.fromEntries(((t.data ?? []) as { user_id: string; perms: Perms; customized: boolean }[]).map((r) => [r.user_id, { perms: r.perms, customized: r.customized }])));
@@ -1197,7 +1202,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     canDelete: isDemo || role === "owner" || role === "admin" || role === "manager",
     notice, notify: setNotice,
     signIn, signUp, signOut, createBusiness, retry,
-    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, productCost, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
+    loadReportTables, sales, salesApi, expenses, dashboard, profitReport, cashFlow, reportSchedules, reportRuns, notificationPrefs, generateReport, salesReport, expenseReport, receivables, attachments, receipts, categories, products, productCost, customers, suppliers, setModule, stock, purchases, purchasesApi, recipeLines, recipesApi, unitConversions, conversionsApi, staff, employeeDetails, projects, projectsApi, serviceCommissions, commissions, appointments, appointmentsApi, setSaleStaff, appointmentStaff, evaluations, evaluationShares, evaluationsApi, employeeLogins, linkEmployeeLogin, saleStaff, loadAccessLog, team, acceptInvite, perms, permsLoaded, can, teamPerms, setMemberPermission, setMemberRole, loadPermissionLog, myCommissions,
   };
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
