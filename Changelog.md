@@ -117,6 +117,17 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Decision] Review of Kirk's analytics migrations 033 and 034
+
+- **What changed:** Added `docs/REVIEW_ANALYTICS_033_034.md`, the review of `analytics-033` at `041aca8` for Kirk. No code was changed.
+- **Why:** 033 and 034 were on live but not reviewed or merged; the owner asked for the review.
+- **Feature / task:** Stage 2 analytics.
+- **Files:** `docs/REVIEW_ANALYTICS_033_034.md` (new), this entry.
+- **Verified:** on a scratch database built like live (001–032, 033, 034, 035): Kirk's tests 09 and 10 pass; attack tests 259 of 259; 035 tests pass. The three functions on live match the branch exactly once comments are ignored (live has them stripped). Each finding was reproduced on scratch with a small test shop (forecasts as owner and staff, a ₱60M outlier, oversold and stopped-selling items).
+- **Findings:** (1) staff without "See all sales" get a forecast of only their own sales, unannounced; (2) today's unfinished day counts as a full day (12.5% low on that weekday; usage 4.82 instead of 5); (3) one huge sale still skews a weekday that sold 3+ times (₱7.5M projected); (4) oversold stock gives a past run-out date; (5) an item that stopped selling looks like a new item; (6) fallback "today" is UTC. Also: `sale_time` is never filled in; 033/034 reached live before review.
+- **How to undo:** delete the review file and this entry.
+- **Follow-up:** Kirk fixes them in migration 036 or later on his branch, after merging `working`; then re-run the scratch tests.
+
 ### 2026-11-19 — [Changed] Migration 035 applied to the live project
 
 - **What changed:** With the owner's OK, migration 035 (upper limits and price lock) was applied to the live Supabase project exactly as committed, through the Supabase migration tool, so it is recorded in the migration history.
