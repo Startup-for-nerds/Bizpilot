@@ -121,6 +121,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Changed] Site-review fixes and the five improvements merged into `working`
+
+- **What changed:** merged into `working`, in this order: `fix/report-numbers`, `fix/small-ui-bugs`, `fix/list-refresh`, `feat/forgot-password`, `feat/sidebar-and-addresses`, `feat/icon-and-404`, and `docs/improvements-design` (design and plan). The only code clash was the import lines in `components/AppShell.tsx` (both kept). Changelog, test checklist and roadmap clashes were resolved by keeping every branch's text word for word.
+- **Why:** owner's request after the live walk-through.
+- **Feature / task:** Stage 1 site-review fixes; Stage 4 smaller changes.
+- **Files:** see the six entries below.
+- **Verified:** on `working` after the merges: every Changelog entry and checklist section 31–36 compared word for word with its branch; `npm test` 26/26, type-check and `npm run build` pass; on a local dev server with the live project: `/#reports` opens Reports with the new sidebar and no tab strip, the loss reads "loss bigger than sales", `/icon.svg` answers 200 and a wrong address answers 404. **Not done:** nothing pushed to GitHub; migration 036 not run on live; the Supabase dashboard steps for password reset (checklist section 34).
+- **How to undo:** `git reset --hard 18092d5` on `working` before it is pushed (discards all seven merges), or revert each merge commit.
+- **Follow-up:** run migration 036 and switch the app to this version together; the dashboard steps in section 34; then checklist sections 31–36.
+
 ### 2026-11-19 — [Design] BizPilot favicon and "Page not found"
 
 - **What changed:** the browser tab shows the BizPilot mark (Deep Pine square with the briefcase) instead of a blank icon. A wrong address shows a BizPilot card, "Page not found", with a "Go to BizPilot" button, instead of Next.js's plain black page.
