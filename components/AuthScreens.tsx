@@ -52,9 +52,9 @@ export function FullScreenError({ message, onRetry, onSignOut }: { message: stri
   );
 }
 
-export function AuthScreen({ notice, initialMode = "login" }: { notice?: ReactNode; initialMode?: "login" | "signup" | "forgot" } = {}) {
+export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
   const { signIn, signUp, requestPasswordReset } = useWorkspace();
-  const [mode, setMode] = useState<"login" | "signup" | "forgot">(initialMode);
+  const [mode, setMode] = useState<"login" | "signup" | "forgot">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
