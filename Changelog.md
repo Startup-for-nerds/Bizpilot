@@ -119,6 +119,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Added] Developer update of 17 Nov shared in the repository
+
+- **What changed:** `docs/DEV_UPDATE_2026-11-17.md` (what changed on `working` from 13 to 16 Nov and how the lists and totals code works now) is committed, with a short note at the top saying what has changed since it was written.
+- **Why:** The analytics brief points Kirk to it, but it existed only on the owner's PC. Owner's request.
+- **Feature / task:** Team handover.
+- **Files:** `docs/DEV_UPDATE_2026-11-17.md`, this entry.
+- **Verified:** read in full before sharing; it holds no keys, passwords or personal details.
+- **How to undo:** revert the commit.
+- **Follow-up:** none.
+
 ### 2026-11-19 — [Decision] Owner's answers to the analytics questions; live checks 22, 24 and 26–30 passed
 
 - **What changed:**
