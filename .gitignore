@@ -7,6 +7,7 @@ out
 # Secrets: never commit (Security.md §2, §23). Only the example file is allowed.
 .env
 .env.*
+.env.local
 !.env.local.example
 supabase/functions/.env
 supabase/.temp
