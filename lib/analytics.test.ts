@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { basisLabel, demoForecast, demoStockRunout, forecastWait, simpleCaveat, type Forecast } from "./analytics";
+import { accuracyLabel, basisLabel, demoForecast, demoStockRunout, forecastWait, manilaToday, simpleCaveat, trimQty, weekdayName, type Forecast } from "./analytics";
 import type { Product, Sale } from "./types";
 
 /**
@@ -133,7 +133,7 @@ test("the window ends yesterday: a part-day today does not drag the figure down"
 test("one freak sale cannot move a weekday the median covers", () => {
   const rows = steady(1000, 70, NOW);
   // find a Wednesday in the window and put a huge order on it
-  const wed = rows.find((r) => new Date(r.sale_date).getDay() === 3)!;
+  const wed = rows.find((r) => new Date(r.sale_date + "T00:00:00Z").getUTCDay() === 3)!;
   rows.push(sale("freak", wed.sale_date, 60_000_000));
   const f = demoForecast(rows, 7, NOW);
   const wednesday = f.days.find((d) => d.weekday === 3)!;
@@ -145,7 +145,7 @@ test("one freak sale cannot move a weekday the median covers", () => {
 
 test("a weekday the shop never sells on is a meaningful zero, not missing data", () => {
   // 70 days, but nothing is ever sold on a Sunday
-  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 0);
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date + "T00:00:00Z").getUTCDay() !== 0);
   const f = demoForecast(rows, 7, NOW);
   const sunday = f.days.find((d) => d.weekday === 7)!;
   assert.equal(sunday.basis, "closed");
@@ -155,10 +155,10 @@ test("a weekday the shop never sells on is a meaningful zero, not missing data",
 });
 
 test("a weekday seen often but sold on once or twice gets no figure", () => {
-  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 2);
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date + "T00:00:00Z").getUTCDay() !== 2);
   // one single Tuesday sells
   const tue = iso(new Date(NOW.getTime() - 14 * 86400000));
-  const tuesday = new Date(tue).getDay() === 2 ? tue : daysBefore(NOW, 21);
+  const tuesday = new Date(tue + "T00:00:00Z").getUTCDay() === 2 ? tue : daysBefore(NOW, 21);
   rows.push(sale("one-tue", tuesday, 5000));
   const f = demoForecast(rows, 14, NOW);
   // days_with_sales is null in simple mode (migration 039); this fixture has 10 weeks, so it is a number here.
@@ -171,7 +171,7 @@ test("a weekday seen often but sold on once or twice gets no figure", () => {
 });
 
 test("the total counts only the days that carry a figure", () => {
-  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 0);
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date + "T00:00:00Z").getUTCDay() !== 0);
   const f = demoForecast(rows, 7, NOW);
   const withNumber = f.days.filter((d) => d.projected !== null);
   const sum = withNumber.reduce((n, d) => n + (d.projected ?? 0), 0);
@@ -206,4 +206,54 @@ test("the four counts describe every tracked item", () => {
     steady(1000, 40), NOW,
   );
   assert.equal(r.counted + r.out_of_stock + r.not_selling + r.still_gathering, r.items.length);
+});
+
+/* ---------------- review fixes, 21 Nov 2026 (migration 040) ---------------- */
+
+test("an empty shelf comes first, so it never falls off a long list", () => {
+  const items = [product("p1", "Plenty", 500), product("p2", "Empty", 0), product("p3", "Some", 50)];
+  const r = demoStockRunout(items, steady(1000, 40), NOW);
+  assert.equal(r.items[0].status, "out_now");
+  assert.equal(r.items[0].name, "Empty");
+});
+
+test("'today' is Manila's date, even before 8am when UTC is still on yesterday", () => {
+  const early = new Date("2026-11-21T06:00:00+08:00");      // 20 Nov 22:00 UTC
+  assert.equal(manilaToday(early), "2026-11-21");
+  const f = demoForecast(steady(1000, 40, early), 7, early);
+  assert.equal(f.as_of, "2026-11-21");
+  assert.equal(f.to, "2026-11-20", "the window still ends on Manila's yesterday");
+});
+
+test("the month total includes the rest of today, without counting today twice", () => {
+  // 40 steady days of 1,000; 300 taken so far this morning.
+  const rows = steady(1000, 40);
+  rows.push(sale("am", iso(NOW), 300));
+  const f = demoForecast(rows, 7, NOW);
+  // 21 Nov: 9 more days after today (22-30) at 1,000, plus 700 still expected today.
+  assert.equal(f.month_projected_rest, 9000 + 700);
+  assert.equal(f.month_total, (f.month_actual_so_far ?? 0) + 9700);
+  // A big morning is not taken back off the month.
+  rows.push(sale("big", iso(NOW), 5000));
+  assert.equal(demoForecast(rows, 7, NOW).month_projected_rest, 9000);
+});
+
+test("a shop whose only sales are today is on its first day, not 'no sales'", () => {
+  const f = demoForecast([sale("t1", iso(NOW), 500)], 7, NOW);
+  assert.equal(f.reason, "first_day");
+  assert.equal(f.mode, "none");
+  assert.match(forecastWait(f).title, /first day/i);
+  assert.doesNotMatch(forecastWait(f).title, /No sales/i);
+});
+
+test("weekday names come from the number, whatever the time zone", () => {
+  assert.equal(weekdayName(1), "Monday");
+  assert.equal(weekdayName(7), "Sunday");
+});
+
+test("quantities never show four decimals, and accuracy is worded as an average miss", () => {
+  assert.equal(trimQty(4.2857), "4.29");
+  assert.equal(trimQty(3), "3");
+  assert.match(accuracyLabel(12), /on average/);
+  assert.doesNotMatch(accuracyLabel(12), /usually within/i);
 });

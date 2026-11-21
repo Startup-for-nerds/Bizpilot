@@ -73,7 +73,7 @@ export type SoFar = {
 export type Forecast = {
   mode: ForecastMode;
   enough_data: boolean;
-  reason: "no_sales" | "not_enough_history" | null;
+  reason: "no_sales" | "first_day" | "not_enough_history" | null;
   as_of: string;
   history_days: number;
   needs_days: number;           // what THIS mode needed: 7 for a daily figure
@@ -157,10 +157,21 @@ const MIN_SELLING = 3;    // D-16
 const WINDOW = 56;
 const MIN_STOCK_DAYS = 7; // D-18: was 14. Days of stock left is rate x quantity, not a forecast
 
+// Every date in the twins is a calendar day held as UTC midnight, and all arithmetic on it is UTC, so the result does
+// not depend on the time zone of the computer running it. Mixing UTC parsing with local getDay()/setDate() made the
+// weekday and month start drift by a day outside UTC+8 (review finding 7).
 const iso = (d: Date) => d.toISOString().slice(0, 10);
-const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const day = (s: string) => new Date(`${s.slice(0, 10)}T00:00:00Z`);
+const addDays = (d: Date, n: number) => { const x = new Date(d); x.setUTCDate(x.getUTCDate() + n); return x; };
 /** 1 = Monday .. 7 = Sunday, matching Postgres isodow. */
-const isoDow = (d: Date) => ((d.getDay() + 6) % 7) + 1;
+const isoDow = (d: Date) => ((d.getUTCDay() + 6) % 7) + 1;
+/** Today's date in Manila, like manila_today() in the database (review finding 3: UTC is a day behind before 8am). */
+export const manilaToday = (now = new Date()) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila", year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+
+const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/** Postgres isodow (1 = Monday) to its name. Taken from the number, never re-parsed from a date string. */
+export const weekdayName = (isodow: number) => WEEKDAYS[(isodow - 1 + 7) % 7];
 
 /** Matches Postgres percentile_cont: the position is interpolated, not rounded to a row. */
 function quantile(values: number[], p: number): number {
@@ -184,18 +195,26 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * second approximation of it would only drift from the SQL without telling anyone anything.
  */
 export function demoForecast(sales: Sale[], days = 14, now = new Date()): Forecast {
-  const today = new Date(iso(now));
+  const today = day(manilaToday(now));
   const end = addDays(today, -1);                       // yesterday: today is a part-day
   const dates = sales.map((s) => s.sale_date).filter(Boolean).sort();
   const asOf = iso(today);
-  const monthStart = iso(new Date(today.getFullYear(), today.getMonth(), 1));
-  const monthActual = round2(sales.filter((s) => s.sale_date >= monthStart && s.sale_date <= asOf)
-                                  .reduce((n, s) => n + Number(s.amount ?? 0), 0));
+  const monthStart = asOf.slice(0, 8) + "01";
+  const monthRows = sales.filter((s) => s.sale_date >= monthStart && s.sale_date <= asOf);
+  const monthActual = round2(monthRows.reduce((n, s) => n + Number(s.amount ?? 0), 0));
+  const todayActual = round2(monthRows.filter((s) => s.sale_date === asOf).reduce((n, s) => n + Number(s.amount ?? 0), 0));
+  const lastOfMonth = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + 1, 0));
+  // Sales only today: the shop has started, today just is not a complete day yet (review finding 6).
+  if (dates.length && dates[0] === asOf) {
+    return { mode: "none", enough_data: false, reason: "first_day", as_of: asOf, history_days: 0,
+             needs_days: MIN_SIMPLE, days_to_go: MIN_SIMPLE,
+             weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY, days: [] };
+  }
   if (!dates.length || dates[0] > iso(end)) {
     return { mode: "none", enough_data: false, reason: "no_sales", as_of: asOf, history_days: 0,
              needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY, days: [] };
   }
-  const first = new Date(dates[0]);
+  const first = day(dates[0]);
   const from = new Date(Math.max(first.getTime(), addDays(end, -(WINDOW - 1)).getTime()));
   const historyDays = Math.round((end.getTime() - from.getTime()) / 86400000) + 1;
 
@@ -236,13 +255,13 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     const hi = round2(quantile(totals, 0.75));
     const out: ForecastDay[] = [];
     for (let i = 0; i < days; i++) {
-      const day = addDays(today, i);
-      out.push({ date: iso(day), weekday: isoDow(day), projected: mid, low: lo, high: hi,
+      const dt = addDays(today, i);
+      out.push({ date: iso(dt), weekday: isoDow(dt), projected: mid, low: lo, high: hi,
                  basis: "simple", weeks_seen: null, days_with_sales: null });
     }
-    const lastOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
     const daysLeftInMonth = Math.max(0, Math.round((lastOfMonth.getTime() - today.getTime()) / 86400000));
-    const monthRest = round2(mid * daysLeftInMonth);
+    // The days after today, plus whatever today's usual figure still exceeds what today has taken (finding 4).
+    const monthRest = round2(mid * daysLeftInMonth + Math.max(0, mid - todayActual));
     return {
       ...common, mode: "simple", enough_data: true, reason: null, needs_days: MIN_SIMPLE,
       simple_daily: mid, simple_low: lo, simple_high: hi, days: out,
@@ -255,15 +274,15 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
 
   const perDow = new Map<number, number[]>();
   for (const [date, total] of byDate) {
-    const w = isoDow(new Date(date));
+    const w = isoDow(day(date));
     perDow.set(w, [...(perDow.get(w) ?? []), total]);
   }
 
   const out: ForecastDay[] = [];
   let total = 0, counted = 0;
   for (let i = 0; i < days; i++) {
-    const day = addDays(today, i);
-    const w = isoDow(day);
+    const dt = addDays(today, i);
+    const w = isoDow(dt);
     const vals = perDow.get(w) ?? [];
     const sold = vals.filter((v) => v > 0).length;
     const basis: DayBasis = vals.length < MIN_WEEKDAY ? "too_few_weeks"
@@ -273,7 +292,7 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     const mid = basis === "ok" ? Math.round(median(vals) * 100) / 100 : null;
     if (basis === "ok" && mid !== null) { total += mid; counted++; } else if (basis === "closed") counted++;
     out.push({
-      date: iso(day), weekday: w,
+      date: iso(dt), weekday: w,
       projected: basis === "ok" ? mid : basis === "closed" ? 0 : null,
       low: basis === "ok" ? Math.min(...vals) : null,
       high: basis === "ok" ? Math.max(...vals) : null,
@@ -283,12 +302,13 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
 
   // The rest of this month, from the same weekday medians. Without this the screen shows the month total equal to
   // the month so far, with "plus PHP 0.00 still to come", which reads as though the shop were closing for the month.
-  const lastOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
-  let monthRest = 0;
-  for (let d = addDays(today, 1); d <= lastOfMonth; d = addDays(d, 1)) {
+  const usual = (d: Date) => {
     const vals = perDow.get(isoDow(d)) ?? [];
-    if (vals.filter((v) => v > 0).length >= MIN_SELLING) monthRest += median(vals);
-  }
+    return vals.filter((v) => v > 0).length >= MIN_SELLING ? median(vals) : 0;
+  };
+  // Today adds whatever its usual figure still exceeds what it has taken so far, never below zero (finding 4).
+  let monthRest = Math.max(0, usual(today) - todayActual);
+  for (let d = addDays(today, 1); d <= lastOfMonth; d = addDays(d, 1)) monthRest += usual(d);
 
   return {
     ...common, mode: "weekday", enough_data: true, reason: null, needs_days: MIN_HISTORY,
@@ -308,7 +328,7 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
  * also covers a dish's ingredients and returns - neither of which the sample data has.
  */
 export function demoStockRunout(products: Product[], sales: Sale[], now = new Date()): StockRunout {
-  const today = new Date(iso(now));
+  const today = day(manilaToday(now));
   const end = addDays(today, -1);
   const from = addDays(end, -27);
   const tracked = products.filter((p) => p.is_active && p.track_stock);
@@ -319,7 +339,7 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
   const perItemPerDay = tracked.length && windowSales.length
     ? Math.max(1, Math.round(windowSales.length / tracked.length / 4)) : 0;
   const firstSale = windowSales.map((s) => s.sale_date).sort()[0];
-  const daysOfData = firstSale ? Math.round((end.getTime() - new Date(firstSale).getTime()) / 86400000) + 1 : 0;
+  const daysOfData = firstSale ? Math.round((end.getTime() - day(firstSale).getTime()) / 86400000) + 1 : 0;
 
   const items: StockItem[] = tracked.map((p) => {
     const qty = Number(p.stock_qty ?? 0);
@@ -336,7 +356,8 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
       below_reorder_level: p.reorder_level != null && qty <= Number(p.reorder_level),
     };
   }).sort((a, b) => {
-    const rank = (s: StockStatus) => (s === "ok" ? 0 : s === "out_now" ? 1 : s === "not_selling" ? 2 : 3);
+    // Out of stock first, as in migration 040 (review finding 1).
+    const rank = (s: StockStatus) => (s === "out_now" ? 0 : s === "ok" ? 1 : s === "not_selling" ? 2 : 3);
     return rank(a.status) - rank(b.status)
       || (a.days_left ?? Infinity) - (b.days_left ?? Infinity)
       || a.name.localeCompare(b.name);
@@ -392,6 +413,10 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
     return { title: "No sales recorded yet",
              detail: `Record a few sales and a daily figure appears after ${f.needs_days} days.` };
   }
+  if (f.reason === "first_day") {
+    return { title: "Your first day of sales",
+             detail: `Today is not over yet, so it is not counted. A daily figure appears after ${f.needs_days} full days.` };
+  }
   const togo = f.days_to_go ?? Math.max(0, f.needs_days - f.history_days);
   return {
     title: "Too early to project",
@@ -399,6 +424,19 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
           + `${f.history_days} so far, so about ${togo} more ${togo === 1 ? "day" : "days"}. `
           + `Here is what the shop has taken in the meantime.`,
   };
+}
+
+/**
+ * The accuracy figure as words. It is the AVERAGE miss over up to 4 past weeks, so one bad week is averaged in, not
+ * ruled out; "usually within" overstated it (review finding 8).
+ */
+export const accuracyLabel = (pct: number) => `Off by about ${pct}% on average`;
+
+/** A quantity for the screen: whole where it can be, at most 2 decimals ("4.29 a day", never "4.2857"). */
+export function trimQty(n: number): string {
+  const v = Number(n);
+  if (!Number.isFinite(v)) return "0";
+  return (Math.round(v * 100) / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 });
 }
 
 export const STOCK_WORDS: Record<StockStatus, { label: string; tone: "pos" | "neg" | "warn" | "muted" }> = {

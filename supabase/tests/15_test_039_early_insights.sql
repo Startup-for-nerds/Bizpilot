@@ -121,8 +121,9 @@ select count(*)                                                     as days_MUST
   from jsonb_array_elements(public.sales_forecast(:'sbiz', 7, date :'today') -> 'days') d;
 
 \echo '-- the month figure is built from the same middle day, not the average --'
-\echo '   19 Nov: 11 days left in the month x PHP 1,150 = PHP 12,650 still to come.'
-select (j->>'month_projected_rest')::numeric as rest_MUST_BE_12650,
+\echo '   19 Nov: 11 days after today x PHP 1,150, plus today itself (nothing taken yet, so the full PHP 1,150) = PHP 13,800.'
+\echo '   Migration 040 (review finding 4) added today; before it this was 12,650.'
+select (j->>'month_projected_rest')::numeric as rest_MUST_BE_13800,
        (j->>'trend')                         as trend_MUST_BE_null,
        (j->>'usually_within_percent')        as accuracy_MUST_BE_null
   from (select public.sales_forecast(:'sbiz', 7, date :'today') as j) t;

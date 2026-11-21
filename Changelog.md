@@ -124,6 +124,47 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-21 — [Fixed] Analytics review fixes on the analytics-033 branch (migration 040)
+
+- **What changed:** nine findings from the owner-requested review of Kirk's `analytics-033` branch, fixed on a new
+  branch `fix/analytics-033-review` (made from `analytics-033`, so Kirk's branch is untouched).
+  - **Out-of-stock items always show.** `stock_runout` sorted every item with a run-out date ahead of empty ones
+    and then cut the list at 50, so a shop with 50+ selling items never saw its empty shelves. Empty items now come
+    first, then soonest to run out.
+  - **Slow sellers are no longer made to look fast.** An item that sold before the 4-week window was measured from
+    its latest sale (one sale 8 days ago = 1 every 8 days). It is now measured over all 28 days. New items are
+    unchanged.
+  - **The month total includes the rest of today.** It was today's sales so far plus a projection from tomorrow,
+    so the rest of today was counted nowhere. Today now adds whatever its usual figure still exceeds what has been
+    taken, never below zero (owner's "Go", 21 Nov 2026). Both the rough and the weekday forecast.
+  - **A shop on its first day** is told so (`reason: 'first_day'`), not "No sales recorded yet".
+  - **Screens:** one shared stock row (`components/StockRow.tsx`) for the Overview and Insights, so quantities show
+    at most 2 decimals everywhere ("4.29 a day", not "4.2857"); the closed weekday is named from the weekday number,
+    not a re-parsed date; the accuracy line says "Off by about X% on average" instead of "Usually within X%",
+    because it is an average miss; demo mode uses Manila's date and UTC-only date arithmetic.
+- **Why:** owner asked for a review of the co-dev's pushes and then for the findings to be fixed (21 Nov 2026).
+  Migration 040 rather than an edit to 039: 037 is live and 039 is still Kirk's work in progress.
+- **Feature / task:** Stage 2 analytics.
+- **Files:** `supabase/migrations/040_analytics_review_fixes_2.sql`, `supabase/tests/16_test_040_review_fixes.sql`,
+  `supabase/tests/15_test_039_early_insights.sql` (one expectation), `lib/analytics.ts`, `lib/analytics.test.ts`,
+  `components/StockRow.tsx`, `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`.
+- **Security / Speed:** Security.md 4, 7, 18 checked: both functions stay SECURITY INVOKER with the same permission
+  checks, grants unchanged, no row-level rule touched; staff refused the forecast, outsider refused stock,
+  signed-out refused (scratch tests r8a–r8d). Optimization.md 1, 7, 10: no new table scans (today's takings come
+  from the same month query, now skipped under a week). Measured on 60,000 sales, median of 10 calls: forecast
+  about 100-120 ms before and after, stock list about 130-170 ms before and after; some runs of both versions spiked
+  to 250-400 ms while the PC was busy, so no difference can be claimed either way.
+- **Verified:** scratch Postgres 17: all 40 migrations from an empty database, 039 and 040 re-applied; new test file
+  11 of 11 PASS; tests 09, 10, 14, 15 run with no errors and all 65 expected values match (test 15's month figure
+  moved from 12,650 to 13,800 by design: today now counts). `npm test` 49 of 49, also with TZ=America/New_York;
+  type-check and `npm run build` pass. Demo mode in the browser: Insights and Overview, desktop and 375 px, no
+  console errors, no sideways scroll; "12 days old" month figure 25,500 = 9 days + today. **Not checked:** lint
+  (`next lint` is not configured in this project), dark mode, and the live project — 040 is not applied there.
+- **How to undo:** revert the commit that adds this entry. On a database where 040 was run, re-run 039 (it replaces
+  the same two functions).
+- **Follow-up:** Kirk to review and merge into `analytics-033` or `working`; owner to run 039 then 040 on the live
+  project when ready (checklist section 41).
+
 ### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
 
 - **What changed:** the one "not enough data yet" cliff at 28 days became three steps (decision D-18). Migration

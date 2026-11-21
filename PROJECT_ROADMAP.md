@@ -94,6 +94,8 @@ Rule for this stage: anything that shows cost, profit or stock value must read c
 
 **Built 21 Nov 2026:** the Insights tab (next to Reports, behind "See reports") and the Overview "What is coming" card, both covering analytics 1 and 2. Each projected day shows its `basis` in plain words rather than a blank cell, and a day the shop never opens reads as a meaningful ₱0.00 rather than missing data. Demo mode carries ten weeks of shaped sample history so the features can be shown without a database. Owner check: checklist section 39.
 
+**Review fixes (migration 040, 21 Nov 2026, branch `fix/analytics-033-review`, not live):** out-of-stock items always listed first, slow sellers measured over the full 4 weeks, the month total counts the rest of today, a first-day message, one shared stock row for both screens. Tested on scratch Postgres and in demo mode.
+
 **Three steps, not one cliff (migration 039, 21 Nov 2026, decision D-18).** The binding constraint on launch was never the code — it was that a new shop had no data, and D-04 refused to answer under 28 days. A cafe signing up on launch day would have seen an empty Insights tab until January: the feature it was sold on doing nothing for its first two months, which is the worst possible stretch to be silent in. So the cliff became three steps:
 
 | Age of the business | What it sees |

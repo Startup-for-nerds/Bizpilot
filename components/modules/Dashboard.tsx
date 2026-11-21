@@ -6,7 +6,7 @@ import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Shopping
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
-import { demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
+import { accuracyLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
          type Forecast, type StockRunout } from "@/lib/analytics";
 import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
@@ -15,6 +15,7 @@ import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State } from "../ui";
 import { PayState } from "./Sales";
+import { StockRow } from "../StockRow";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
 import { projectStats, PROJECT_STATUS } from "@/lib/projects";
@@ -304,7 +305,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                       )}
                       {f.usually_within_percent != null && (
                         <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                          Over the last 4 weeks this method was usually within {f.usually_within_percent}%.
+                          Checked against the last 4 weeks: {accuracyLabel(f.usually_within_percent).toLowerCase()}.
                         </p>
                       )}
                     </div>
@@ -323,23 +324,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                 <Section title="Running out soon" note="Within the next 7 days, soonest first"
                          action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
                   <div className="list">
-                    {urgent.slice(0, 5).map((i) => (
-                      <div key={i.product_id} className="row">
-                        <span className="row-title">{i.name}</span>
-                        <span className="row-amount text-xl font-bold tabular">
-                          {i.status === "out_now" ? "0" : i.days_left}
-                          <span className="ml-1 text-sm font-medium text-slate-500">{i.days_left === 1 ? "day" : "days"}</span>
-                        </span>
-                        <span className="row-detail">
-                          {i.status === "out_now"
-                            ? (i.daily_use ? `Out of stock. About ${i.daily_use} a day were selling` : "Out of stock")
-                            : `${i.stock_qty}${i.unit ? ` ${i.unit}` : ""} left${i.runout_date ? `, runs out ${dateLabel(i.runout_date)}` : ""}`}
-                        </span>
-                        <State tone={i.status === "out_now" ? "neg" : "warn"}>
-                          {i.status === "out_now" ? "Out of stock" : "Running out"}
-                        </State>
-                      </div>
-                    ))}
+                    {urgent.slice(0, 5).map((i) => <StockRow key={i.product_id} item={i} />)}
                   </div>
                   {urgent.length > 5 && (
                     <p className="mt-2 text-xs text-slate-500">

@@ -6,13 +6,14 @@ import { Boxes, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { useInsight } from "@/lib/insights";
 import {
-  basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait, simpleCaveat,
-  STOCK_WORDS, type Forecast, type SoFar, type StockRunout,
+  accuracyLabel, basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait, simpleCaveat,
+  trimQty, weekdayName, type Forecast, type SoFar, type StockRunout,
 } from "@/lib/analytics";
 import { money, moneyShort, dateLabel } from "@/lib/format";
 import { hasModule } from "@/lib/modules";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
-import { Badge, ErrorState, NotEnoughYet, SkeletonStats, State } from "../ui";
+import { Badge, ErrorState, NotEnoughYet, SkeletonStats } from "../ui";
+import { StockRow } from "../StockRow";
 
 /**
  * Insights — Stage 2 analytics (migrations 033, 034, 037 and 039).
@@ -92,8 +93,8 @@ function ForecastSection({ data, canForecast, chart, tip }: {
   // A day the shop never opens is projected at zero, which draws as a bar of no height. That gap is correct but
   // silent, and a reader could just as easily take it for missing data, so it is named underneath the chart.
   const closed = (f?.days ?? []).filter((d) => d.basis === "closed");
-  const closedDayNames = [...new Set(closed.map((d) =>
-    new Date(d.date).toLocaleDateString("en-PH", { weekday: "long" })))];
+  // Named from the weekday number the database sends, not re-parsed from the date, so the time zone cannot shift it.
+  const closedDayNames = [...new Set(closed.map((d) => weekdayName(d.weekday)))];
 
   return (
     <section className="card p-5 sm:p-6">
@@ -168,7 +169,7 @@ function ForecastSection({ data, canForecast, chart, tip }: {
           <div className="mt-5 flex flex-wrap items-center gap-2">
             <TrendBadge trend={f.trend} />
             {f.usually_within_percent != null ? (
-              <Badge tone="slate">Usually within {f.usually_within_percent}%</Badge>
+              <Badge tone="slate">{accuracyLabel(f.usually_within_percent)}</Badge>
             ) : (
               <span className="text-xs text-slate-500">
                 Not enough past weeks yet to say how accurate this has been.
@@ -256,24 +257,7 @@ function StockSection({ data }: { data: Loaded<StockRunout> }) {
 
           {soon.length > 0 ? (
             <div className="list">
-              {soon.map((i) => (
-                <div key={i.product_id} className="row">
-                  <span className="row-title">{i.name}</span>
-                  <span className="row-amount text-xl font-bold tabular">
-                    {i.status === "out_now" ? "0" : i.days_left}
-                    <span className="ml-1 text-sm font-medium text-slate-500">{i.days_left === 1 ? "day" : "days"}</span>
-                  </span>
-                  <span className="row-detail">
-                    {i.status === "out_now"
-                      ? i.daily_use
-                        ? `Out of stock. You were selling about ${trim(i.daily_use)} a day`
-                        : "Out of stock"
-                      : `${trim(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""} left, about ${trim(i.daily_use ?? 0)} a day`}
-                    {i.runout_date ? `, runs out ${dateLabel(i.runout_date)}` : ""}
-                  </span>
-                  <State tone={STOCK_WORDS[i.status].tone}>{STOCK_WORDS[i.status].label}</State>
-                </div>
-              ))}
+              {soon.map((i) => <StockRow key={i.product_id} item={i} />)}
             </div>
           ) : (
             <NotEnoughYet
@@ -292,7 +276,7 @@ function StockSection({ data }: { data: Loaded<StockRunout> }) {
                 {idle.map((i) => (
                   <li key={i.product_id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
                     <span className="text-ink">{i.name}</span>
-                    <span className="text-slate-500 tabular">{trim(i.stock_qty)}{i.unit ? ` ${i.unit}` : ""} sitting on the shelf</span>
+                    <span className="text-slate-500 tabular">{trimQty(i.stock_qty)}{i.unit ? ` ${i.unit}` : ""} sitting on the shelf</span>
                   </li>
                 ))}
               </ul>
@@ -359,11 +343,4 @@ function TrendBadge({ trend }: { trend?: number | null }) {
   return pct > 0
     ? <Badge tone="green">Up about {pct}% on last month</Badge>
     : <Badge tone="amber">Down about {Math.abs(pct)}% on last month</Badge>;
-}
-
-/** Quantities are whole where they can be: "3 a day" reads better than "3.0000 a day". */
-function trim(n: number): string {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return "0";
-  return (Math.round(v * 100) / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 });
 }

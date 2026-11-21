@@ -548,3 +548,26 @@ those two chips in about three minutes, without waiting a month for a real shop 
 **Everything, on a phone**
 - [ ] **At phone width** the rough figure, its sentence and the so-far figures stack without running off the side.
 - [ ] **In dark mode** all of it stays readable.
+
+## 41. Analytics review fixes — migration 040
+
+**Run this after 039.** Open the Supabase SQL Editor and run `supabase/migrations/040_analytics_review_fixes_2.sql`
+whole. It only replaces the same two functions, so re-running it is safe.
+
+**Stock**
+- [ ] **Empty items come first** in "Days of stock left" on Insights, and in "Running out soon" on the Overview,
+      ahead of items that still have days left.
+- [ ] **A slow seller looks slow.** Pick an item that sells only now and then and sold once in the last week or
+      two. Its days left should be roughly "stock x 28 / units sold in 4 weeks", not a few days.
+- [ ] **No quantity shows more than 2 decimals**, on either screen ("about 4.29 a day", never "4.2857").
+
+**Forecast**
+- [ ] **This month's total includes today.** In the morning, "still to come" is roughly the rest of the month's
+      usual days plus what today usually takes beyond what is already recorded today.
+- [ ] **The accuracy line** reads *"Off by about X% on average"*, not "Usually within".
+- [ ] **A brand-new business on its first day** (record one sale in a test business) says *"Your first day of
+      sales"*, not "No sales recorded yet".
+
+**Permissions — unchanged, check once**
+- [ ] **A staff login without "See reports" still sees no forecast**, and can still see the stock card on the
+      Overview.
