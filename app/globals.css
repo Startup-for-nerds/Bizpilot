@@ -205,6 +205,8 @@ input[type="checkbox"][role="switch"]:disabled { opacity: .5; cursor: not-allowe
 @media (min-width: 1024px) {
   .app-main { padding-left: 256px; }
   [data-sidebar-content="icons"] .app-main { padding-left: 64px; }
+  /* Version B (glide): while the content glides into place it may stick out on the right; clip, never scroll. */
+  .app-frame { overflow-x: clip; }
   [data-sidebar-content="icons"] .app-sidebar-skel { width: 64px; overflow: hidden; }
 }
 .app-sidebar { transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1); }

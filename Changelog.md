@@ -123,6 +123,25 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-19 — [Docs] Roadmap brought up to date
+
+- **What changed:** `PROJECT_ROADMAP.md`: Download PDF marked as no bug (owner confirmed 19 Nov); the 19 Nov fixes and the five improvements now say "merged into `working`" instead of naming branches that are deleted; the sidebar line says version B (glide) was chosen; migration numbers say 001–036 are live; the rules point to `Optimization.md` instead of the retired `Performance.md`; the owner's open decisions drop Download PDF and Build E (built 13 Nov) and are renumbered.
+- **Why:** owner's request; the roadmap still described work as open or on branches that no longer exist.
+- **Feature / task:** docs.
+- **Files:** `PROJECT_ROADMAP.md`, `Changelog.md`.
+- **Verified:** read through; no code changed.
+- **How to undo:** revert this commit.
+
+### 2026-11-19 — [Design] Version B (glide): the content glides with the sliding sidebar
+
+- **What changed:** On a computer, when the sidebar shrinks to icons or grows back, the content takes its new width at once and glides 192 px into place over the same 200 ms as the panel, so nothing snaps. Movement only (`transform`, Web Animations), within `Optimization.md` rule 22; the page is laid out once per toggle. Text and charts take their new width at the start of the glide. Below computer width nothing changes.
+- **Why:** owner's request: the sidebar slid smoothly but the Overview snapped to its new width. Two versions on separate branches (`feat/smooth-sidebar-stretch`, `feat/smooth-sidebar-glide`) so the owner can try both and pick one. Within the speed rules; no exception needed.
+- **Feature / task:** sidebar (follow-up to the five improvements).
+- **Files:** `components/AppShell.tsx`, `app/globals.css` (`.app-frame` clips the right edge during the glide).
+- **Verified:** `npm test` 26/26, type-check and `npm run build` pass. Measured on the live Overview at 1280 px (dev server, 6 toggles): 12 of 104 frames over 20 ms, exactly 2 per toggle at the start (one layout and chart redraw), worst 102 ms, 6 long tasks; version A (stretch) on the same page: 34 of 52 frames late, 22 long tasks. Reduced motion: instant, as before.
+- **How to undo:** do not merge this branch, or revert its commits.
+- **Follow-up:** the owner chose B (19 Nov); `feat/smooth-sidebar-stretch` is deleted. The hitch at the start of each toggle was looked into on 19 Nov in a production build (the dev server had exaggerated it): the React re-render takes about 1 ms and layout 4–14 ms; the Overview chart redrawing once at its new width drops one frame (33–50 ms) on about 1 toggle in 3 to 10, and none with the chart hidden. Left as is: the only fix, holding the chart at its old width during the glide, would make it snap at the end.
+
 ### 2026-11-19 — [Fixed] The six review findings on the analytics functions (migration 037)
 
 - **What changed:** Everything in `docs/REVIEW_ANALYTICS_033_034.md` is addressed, and both functions now meet `docs/ANALYTICS_BUILD_BRIEF.md` §3 and §4 steps 0-2. 033 and 034 are already on the live project, so they were left alone and this is a new migration (Agents.md §3).
@@ -144,9 +163,11 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Feature / task:** Stage 2 analytics, after review.
 - **Files:** `supabase/migrations/037_analytics_review_fixes.sql`, `supabase/tests/14_test_037_review_fixes.sql`
 - **Verified:** On a scratch Postgres 16: all 38 migrations from an empty database, 037 re-applied twice (the first draft was not idempotent — the `sale_time` guard failed on the second run once the column was gone, and now defers that check). One test per finding, each with a fixture anchored to a fixed date. Both permission gates checked separately, including the case the finding is really about: someone who has "See reports" but not "See all sales". Regression: suites 09, 10, 12 and 13 pass, and **260 of 260 attack checks pass**. Speed on 60,000 sales / 2,400 tracked products: `sales_forecast` 18.6 ms, `stock_runout` 6-9 ms.
-- **Not verified:** not applied to the live project, and no screen uses either function yet.
+- **Applied to the live project 21 Nov 2026**, this time verbatim as committed, comments and all. Checked after: the unused `sale_time` column was dropped (it held no data, and the guard confirmed that before dropping); `sold_at` created and backfilled for 15 of 16 sales, the one left empty being a back-dated sale whose time is genuinely unknown; row counts unchanged at 16 sales and 13 stock movements; `anon` cannot execute any of the four functions; `search_path` pinned on all four. On the live data the forecast now refuses the Thursday that migration 033 had projected at PHP 10,000,138.33, and the oversold item "mochi" (-7 in stock) comes back as `out_now` with no run-out date instead of a date in the past.
+- **Not verified:** no screen uses either function yet.
 - **How to undo:** revert this migration; 033 and 034 are untouched and would take effect again. `sales.sold_at` and its trigger can be dropped; the backfill only wrote rows that were null.
 - **Follow-up:** the Insights tab and Overview cards (brief step 0 and steps 1-2). The review's note that live was changed before review stands: 033 and 034 were applied at the owner's request, but with their comments stripped, so the live copies do not match the files by plain text. 037 was applied as committed.
+
 
 ### 2026-11-19 — [Changed] Migration 036 applied to the live project
 
