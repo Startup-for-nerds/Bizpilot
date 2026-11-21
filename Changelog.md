@@ -173,8 +173,11 @@ The latest result of each test in `Security.md`. Update the row each time a test
   until it is. Owner check: checklist section 41.
 - **How to undo:** 040 replaces one function. Re-running 039 restores the previous behaviour — including both
   bugs above, so this is a revert of last resort rather than a safe rollback.
-
----
+- **Migration numbers, for whoever reads this next.** The role-screens design merged into `working` on 21 Nov
+  says "role screens take migration 038; the spreadsheet import moves to 039 and later". **039 and 040 are now
+  taken by analytics**, and 039 is already applied to the live project, so it cannot be renumbered. 038 is still
+  free and still Binsoy's. **The spreadsheet import should take 041 or later.** Flagged rather than silently
+  worked around, because two people each believing a number is free is exactly how the two 024s happened.
 
 ### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
 
@@ -237,8 +240,6 @@ The latest result of each test in `Security.md`. Update the row each time a test
   The screens read `mode`, which 037 does not return, and fall through to the weekday branch — so revert the
   commit as well rather than only the migration.
 
----
-
 ### 2026-11-21 — [Added] The Insights tab and the Overview forecast card
 
 - **What changed:** the first screens for Stage 2. Migrations 033, 034 and 037 could answer two questions and nothing asked them; now something does.
@@ -263,6 +264,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
   not return them. Adding them is a small change to the function, but the next migration number is spoken for
   (038, role screens), so it waits rather than colliding.
 - **Follow-up:** analytics 3 to 6 (fast and slow movers, reorder suggestions, menu engineering, busiest days and hours). Busiest hours needs `sold_at`, which started collecting on 21 Nov, so it has no history yet.
+### 2026-11-20 — [Docs] Designs: role screens and the "Get started" card
+
+- **What changed:** two designs for the owner and co-developers to check, nothing built. `docs/superpowers/specs/2026-11-20-role-screens-design.md`: owners and admins choose per role which screens and Overview sections managers and staff can use; hiding a screen also makes the database refuse its data; built on the existing permission switches (new screen switches, editable role starting sets, per-person changes kept). `docs/superpowers/specs/2026-11-20-get-started-card-design.md`: a self-ticking checklist on a new business's Overview.
+- **Why:** owner's answers of 20 Nov (per role, hide and protect, owners and admins edit, per-person overrides stay; prompts on an empty Overview). They replace the 18 Nov answers 11 and 12.
+- **Feature / task:** Stage 4 (Overview switches, first-time Overview).
+- **Files:** the two design files, `Changelog.md`.
+- **Verified:** read through; no code changed.
+- **How to undo:** revert this commit.
+- **Follow-up:** approved by the owner on 21 Nov 2026 and merged into `working`; next, the implementation plans. Role screens take migration 038 (Kirk has 037); the spreadsheet import moves to 039 and later.
 
 ### 2026-11-19 — [Docs] Roadmap brought up to date
 
