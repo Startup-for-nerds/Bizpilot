@@ -102,8 +102,8 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 ### Stage 4 — Smaller changes for launch ⬜
 | Change | Size | Needs from the owner |
 |---|---|---|
-| **Overview show/hide switches** for each section (covers "toggle categories") | Small | Whether the choice is per business or per person |
-| **First-time Overview:** short prompts such as "Add your first product" | Small | Confirm that "empty" means no sample data plus prompts, not a blank screen |
+| 🟡 **Role screens** (was "Overview show/hide switches"): owners and admins choose which screens and Overview sections managers and staff can use; hidden also means refused by the database | Medium, migration 038 | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-role-screens-design.md`); not built |
+| 🟡 **First-time Overview:** a "Get started" card whose steps tick themselves off | Small, no migration | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-get-started-card-design.md`); not built |
 | **Restaurant extras worth considering before launch:** waste and spoilage tracking | Medium. Not approved yet. | Whether it is needed for launch |
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.
@@ -182,7 +182,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–036 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, and 036, report number fixes, applied 19 Nov 2026). The next free number is **037**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–036 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, and 036, report number fixes, applied 19 Nov 2026). The next free number is **038** (037 is taken by Kirk on `analytics-033`; 038 is planned for role screens). Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).

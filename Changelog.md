@@ -121,6 +121,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-20 — [Docs] Designs: role screens and the "Get started" card
+
+- **What changed:** two designs for the owner and co-developers to check, nothing built. `docs/superpowers/specs/2026-11-20-role-screens-design.md`: owners and admins choose per role which screens and Overview sections managers and staff can use; hiding a screen also makes the database refuse its data; built on the existing permission switches (new screen switches, editable role starting sets, per-person changes kept). `docs/superpowers/specs/2026-11-20-get-started-card-design.md`: a self-ticking checklist on a new business's Overview.
+- **Why:** owner's answers of 20 Nov (per role, hide and protect, owners and admins edit, per-person overrides stay; prompts on an empty Overview). They replace the 18 Nov answers 11 and 12.
+- **Feature / task:** Stage 4 (Overview switches, first-time Overview).
+- **Files:** the two design files, `Changelog.md`.
+- **Verified:** read through; no code changed.
+- **How to undo:** revert this commit.
+- **Follow-up:** approved by the owner on 21 Nov 2026 and merged into `working`; next, the implementation plans. Role screens take migration 038 (Kirk has 037); the spreadsheet import moves to 039 and later.
+
 ### 2026-11-19 — [Docs] Roadmap brought up to date
 
 - **What changed:** `PROJECT_ROADMAP.md`: Download PDF marked as no bug (owner confirmed 19 Nov); the 19 Nov fixes and the five improvements now say "merged into `working`" instead of naming branches that are deleted; the sidebar line says version B (glide) was chosen; migration numbers say 001–036 are live; the rules point to `Optimization.md` instead of the retired `Performance.md`; the owner's open decisions drop Download PDF and Build E (built 13 Nov) and are renumbered.
