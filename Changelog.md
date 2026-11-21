@@ -129,7 +129,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Files:** the two design files, `Changelog.md`.
 - **Verified:** read through; no code changed.
 - **How to undo:** revert this commit.
-- **Follow-up:** owner's check, then the implementation plans. Role screens take migration 038 (Kirk has 037); the spreadsheet import moves to 039 and later.
+- **Follow-up:** approved by the owner on 21 Nov 2026 and merged into `working`; next, the implementation plans. Role screens take migration 038 (Kirk has 037); the spreadsheet import moves to 039 and later.
 
 ### 2026-11-19 — [Docs] Roadmap brought up to date
 

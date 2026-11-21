@@ -1,6 +1,6 @@
 # First-time Overview: the "Get started" card — design
 
-_20 Nov 2026. Short design (small change). For the owner to check. Nothing is built. Roadmap: Stage 4, "First-time Overview"._
+_20 Nov 2026. Short design (small change). **Approved by the owner 21 Nov 2026.** Nothing is built yet. Roadmap: Stage 4, "First-time Overview"._
 
 ## Intent
 A new business sees what to do first instead of an empty Overview. **Owner's answer (20 Nov 2026):** yes, prompts such as "Add your first product", no sample data. This replaces the 18 Nov answer 12 ("blank until used, no prompt cards", `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8).

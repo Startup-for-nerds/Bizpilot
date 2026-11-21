@@ -1,6 +1,6 @@
 # Role screens: which roles see which screens — design
 
-_20 Nov 2026. For the owner and co-developers to check. Nothing is built. Roadmap: Stage 4, "Overview show/hide switches" (widened by the owner to whole screens per role)._
+_20 Nov 2026. **Approved by the owner 21 Nov 2026.** Nothing is built yet. Roadmap: Stage 4, "Overview show/hide switches" (widened by the owner to whole screens per role)._
 
 ## 1. Intent
 
