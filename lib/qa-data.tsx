@@ -9,8 +9,8 @@
 // stress the lists.
 import type { Customer, Product, Sale, StaffMember } from "./types";
 
-export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough";
-const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough"];
+export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "sparse";
+const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "sparse"];
 
 export const qaData: QaData | null = (() => {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
@@ -66,11 +66,24 @@ function youngShop(days: number): Sale[] {
   return out;
 }
 
+/**
+ * A shop that has been open a while but barely sells: 13 sales spread over 50 days. Modelled on the live business
+ * that found the bug in migration 040. Before that fix the screen told this shop it was "closed" on three weekdays
+ * and projected a confident PHP 0.00 for each. It must now get no forward figure at all, and the right sentence:
+ * its problem is sales, not that the app needs more time.
+ */
+function sporadicShop(): Sale[] {
+  const out: Sale[] = [];
+  for (let n = 50; n >= 1; n -= 4) out.push(sale(`sp${n}`, "Occasional sale", 1200, 1200, n, "w1", "ws1"));
+  return out;
+}
+
 export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: T[]): T[] {
   if (!qaData) return demo;
   // The two young-shop variants are about wording, not worst-case data, so everything else stays ordinary.
   if (qaData === "new") return kind === "sales" ? youngShop(3) as unknown as T[] : demo;
   if (qaData === "rough") return kind === "sales" ? youngShop(12) as unknown as T[] : demo;
+  if (qaData === "sparse") return kind === "sales" ? sporadicShop() as unknown as T[] : demo;
   const worst = { sales: WORST_SALES, customers: WORST_CUSTOMERS, staff: WORST_STAFF, products: WORST_PRODUCTS }[kind] as unknown as T[];
   if (qaData === "worst") return worst;
   if (qaData === "empty") return kind === "sales" ? [] : worst;
@@ -83,7 +96,7 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
 /** Dev-only switch shown at the bottom of the screen in demo mode. Switching reloads the page with ?data=… */
 export function QaDataSwitch() {
   if (process.env.NODE_ENV === "production") return null;
-  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"]];
+  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"], ["sparse", "Barely sells"]];
   return (
     <div style={{ position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, display: "flex", gap: 2, padding: 3, borderRadius: 999, background: "#e5e7eb", font: "12px system-ui", boxShadow: "0 1px 4px rgba(0,0,0,.15)" }} aria-label="QA data (dev only)">
       {opts.map(([v, label]) => (

@@ -334,12 +334,17 @@ function SoFarStrip({ so, className = "", hideMiddle = false }: {
         <Figure
           label="Total"
           value={money(so.total)}
-          note={quiet > 0
+          note={quiet > 0 && so.typical_day > 0
             ? `Over ${so.days_counted} days, ${quiet} with no sales`
             : `Over ${so.days_counted} ${so.days_counted === 1 ? "day" : "days"}`}
         />
         {!hideMiddle && (
-          <Figure label="Middle day" value={money(so.typical_day)} note="Half your days were above this" />
+          // D-19 again, in the one place it was easy to forget: if the middle day is zero, printing a big PHP 0.00
+          // here undoes the refusal immediately above it. How often the shop sells is the useful figure instead.
+          so.typical_day > 0
+            ? <Figure label="Middle day" value={money(so.typical_day)} note="Half your days were above this" />
+            : <Figure label="Days with sales" value={`${so.days_traded} of ${so.days_counted}`}
+                      note="The rest of your days took nothing" />
         )}
         <Figure
           label="Best day"

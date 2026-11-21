@@ -76,6 +76,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
 | D-16 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
 | D-17 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
+| D-19 | 2026-11-21 | A median of zero is never presented as a figure. In the daily tier that means no figure at all; per weekday it means the day is `too_few_selling_days`, not `ok`; and `closed` may only be asserted when some weekday is established | Found by running 039 against the live project. A shop that trades on under half its days has a middle day of ₱0, and ₱0.00 shown as a projection reads as a broken screen, not as a refusal. One rule, no threshold to argue about, and it cannot be satisfied by a number that would have displayed as zero anyway. In practice a daily figure is offered only to a business trading on more than half its days — which is the condition under which "per day" describes anything | Yes |
 | D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
 
 ## Mistakes and lessons
@@ -123,6 +124,57 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-21 — [Fixed] A median of zero is never a figure (migration 040)
+
+- **How this was found:** by applying 039 to the live project and then looking at what it would actually show each
+  real business, rather than stopping at "the migration applied successfully". Neither problem below was
+  reachable from any test fixture, because every fixture written for 039 traded every single day. That is the
+  lesson worth keeping from this entry.
+- **Problem 1, mine, introduced by 039.** The live business "Calibrated" has 9 calendar days since its first sale
+  and exactly **one** sale in them. 039 put it in the `simple` tier, and the middle of nine days where eight are
+  empty is zero — so it would have shown **"Roughly, per day: ₱0.00"**, range ₱0.00 to ₱0.00, to a shop that had
+  actually taken ₱351. That reads as a broken screen, and it is discouraging to exactly the new shop 039 was
+  written for.
+- **Problem 2, older, shipped in 037 and live since 21 Nov.** The live business "test business" has 15 sales
+  spread over 50 days. Three weekdays have no sales in the window, so each was labelled **`closed`** and given a
+  confident ₱0.00 — the screen saying *"Never sells on this day"* about a shop that simply trades rarely.
+  `closed` is an assertion about the shop's habits, and it was being made from an absence of data.
+- **The first attempt was wrong and its own test caught it.** I first set a floor of 3 trading days. The test
+  showed 3 trading days in 9 still produces ₱0.00, because the middle day is still empty. Counting trading days
+  was treating the symptom. The rule that actually holds is **a median of zero is never presented as a figure**
+  (decision D-19): one rule, no threshold to argue into existence, and it cannot be satisfied by a number that
+  would have displayed as ₱0.00 anyway. In practice it offers a daily figure only to a business trading on more
+  than half its days.
+- **Applied in three places:** the daily tier refuses outright; a weekday is `ok` only when its median is above
+  zero — which also fixes a case predating 039, where a weekday with exactly 3 selling days out of 8 cleared
+  D-16's bar, was marked `ok`, and projected ₱0.00; and `closed` is reachable only when some weekday is
+  established, with the whole forecast falling back to "no figure" when none is.
+- **A genuinely closed Sunday still gets its confident ₱0.00**, because six other weekdays are established. That
+  case has its own test in both the SQL and the TypeScript suites, since it is the one this must not break.
+- **The two refusals now read differently, and that matters.** *"Too early to project"* tells a three-day-old
+  shop to wait. Telling a shop that has been open three weeks and sold twice to wait would be **wrong advice** —
+  waiting is not what fixes it. It gets *"Sales are too spread out for a daily figure"* and a plain count of how
+  often it sells. The app should not imply it is the thing that is not ready.
+- **One thing only the browser caught.** After all of the above, the "what you have taken so far" strip still
+  printed **"Middle day ₱0.00"** directly under the refusal — undoing it on the same screen. When the middle day
+  is zero that figure is now "Days with sales: 13 of 50" instead, which is the useful number for such a shop.
+- **Feature / task:** Stage 2, making analytics honest for shops that barely trade.
+- **Files:** `supabase/migrations/040_trading_days_not_calendar_days.sql`,
+  `supabase/tests/16_test_040_trading_days.sql`, `lib/analytics.ts`, `lib/analytics.test.ts`,
+  `components/modules/Insights.tsx`, `lib/qa-data.tsx` (a third dev-only variant).
+- **Demo and QA:** `?data=sparse`, in the chip row as **"Barely sells"** — 13 sales over 50 days, the live shape
+  that found this.
+- **Verified:** 36 migrations from an empty database, 040 re-applied safely, **6 test groups covering both live
+  shapes**, suites 09, 10, 12, 13, 14, 15 all still pass, **attack suite 260 of 260**, **48 of 48 TypeScript
+  tests** (5 new), typecheck clean, production build compiles, and a browser check at 1280px and 360px in light
+  and dark with no console errors and no horizontal overflow.
+- **Not verified:** not applied to the live project yet, so the two businesses above still show the wrong thing
+  until it is. Owner check: checklist section 41.
+- **How to undo:** 040 replaces one function. Re-running 039 restores the previous behaviour — including both
+  bugs above, so this is a revert of last resort rather than a safe rollback.
+
+---
 
 ### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
 

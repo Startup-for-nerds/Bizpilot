@@ -548,3 +548,33 @@ those two chips in about three minutes, without waiting a month for a real shop 
 **Everything, on a phone**
 - [ ] **At phone width** the rough figure, its sentence and the so-far figures stack without running off the side.
 - [ ] **In dark mode** all of it stays readable.
+
+---
+
+## 41. A median of zero is never a figure — migration 040
+
+**Run this first.** Run `supabase/migrations/040_trading_days_not_calendar_days.sql` in the Supabase SQL Editor.
+It replaces one function and is safe to re-run. **Do this before showing BizPilot to anyone**, because until it is
+run, two of your own live businesses display a wrong answer — see the last two boxes.
+
+**The quick way to see it:** the new **"Barely sells"** chip in demo mode (13 sales spread over 50 days).
+
+- [ ] **Insights says "Sales are too spread out for a daily figure"**, and tells you plainly that you sold on 13
+      of the last 50 days, and why a "per day" figure would not mean anything yet.
+- [ ] **No ₱0.00 appears anywhere on that card.** Not as a projection, not as a "middle day". If you see a big
+      ₱0.00, the migration did not run or the app is on an old build.
+- [ ] **The third figure reads "Days with sales — 13 of 50"**, not "Middle day".
+- [ ] **No day is labelled "Never sells on this day."** That sentence is only allowed for a shop with a real
+      trading pattern.
+
+**The case this must not break — check your real business**
+- [ ] **A shop that genuinely closes one day a week still shows a confident ₱0.00 on that day**, and its other
+      weekdays still show their normal figures. If your own business closes on Sundays, Insights must still say
+      so. This is the whole point of keeping "closed" at all.
+- [ ] **Everything else on Insights is unchanged** — the chart, the trend sentence, the accuracy line.
+
+**Your two live businesses — worth looking at specifically**
+- [ ] **"Calibrated"** (9 days old, one sale). Before 040 this showed *"Roughly, per day: ₱0.00"*. It should now
+      say sales are too spread out, and show the ₱351 it has actually taken.
+- [ ] **"test business"** (15 sales over 50 days). Before 040 three weekdays said *"Never sells on this day"*.
+      None should now.

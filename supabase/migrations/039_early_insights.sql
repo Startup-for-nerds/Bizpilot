@@ -1,5 +1,8 @@
 -- BizPilot migration 039 — something useful before 4 weeks of trading.
--- Run AFTER 037. Safe to re-run. (038 is reserved for the role screens, per docs/specs/2026-11-20-role-screens-design.md.)
+-- Run AFTER 037. Safe to re-run.
+-- (038 is left for the role screens, per docs/superpowers/specs/2026-11-20-role-screens-design.md on branch
+--  docs/role-screens-and-start-card. No migration file exists there yet, so 038 was technically free; taking a
+--  free-looking number anyway is how the two 024s in the Changelog's Mistakes table happened.)
 --
 -- The problem this fixes
 --   Decision D-04 refuses a forecast under 28 days of history, and 037 refuses a weekday until it has sold on three
@@ -31,8 +34,8 @@
 -- gets no figure in weekday mode, an item with no stock still gets no run-out date, and today is still never
 -- counted as a whole day.
 --
--- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. Decisions D-04, D-13, D-16. No permission, grant or
--- row-level rule changes.
+-- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. This migration IS decision D-18; it refines D-04 and
+-- leaves D-16 and D-17 standing. No permission, grant or row-level rule changes.
 
 create or replace function public.sales_forecast(
   p_business_id uuid, p_days int default 14, p_today date default null

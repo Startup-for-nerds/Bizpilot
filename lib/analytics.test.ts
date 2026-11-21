@@ -24,6 +24,9 @@ const sale = (id: string, date: string, amount: number): Sale => ({
 
 const NOW = new Date("2026-11-21T08:00:00+08:00");
 
+/** Same as the one inside analytics.ts: 1 = Monday .. 7 = Sunday. */
+const isoDow = (d: Date) => ((d.getDay() + 6) % 7) + 1;
+
 /** `days` of history ending yesterday, every day selling `amount`. */
 function steady(amount: number, days: number, now = NOW): Sale[] {
   const out: Sale[] = [];
@@ -100,6 +103,65 @@ test("the caveat under a simple figure says what it rests on and when the real o
   const words = simpleCaveat(f, (n) => `PHP ${n}`);
   assert.match(words, /20 days/, "it must say how thin the history is");
   assert.match(words, /8 days/, "it must say when day-by-day patterns start");
+});
+
+/* ---------------- a median of zero is never a figure (migration 040) ---------------- */
+
+test("one sale in nine days gets no daily figure, however many calendar days have passed", () => {
+  // The live shape that found this: "Calibrated", 9 days old, one sale of PHP 351.
+  const f = demoForecast([sale("only", daysBefore(NOW, 9), 351)], 7, NOW);
+  assert.equal(f.mode, "none", "a median of zero must never be shown as PHP 0.00 per day");
+  assert.equal(f.reason, "too_few_selling_days");
+  assert.equal(f.days_traded, 1);
+  assert.equal(f.so_far?.total, 351, "but what was actually taken is still reported");
+  assert.match(forecastWait(f).detail, /sold on 1 of the last 9 days/);
+});
+
+test("'too early' and 'barely sold' are different sentences, because the advice differs", () => {
+  const young = demoForecast(steady(1000, 3), 7, NOW);
+  const thin = demoForecast([sale("only", daysBefore(NOW, 9), 351)], 7, NOW);
+  assert.equal(young.reason, "not_enough_history");
+  assert.equal(thin.reason, "too_few_selling_days");
+  assert.match(forecastWait(young).detail, /more day/, "a young shop is told to wait");
+  assert.doesNotMatch(forecastWait(thin).detail, /more day/,
+    "a sporadic shop must NOT be told to wait - waiting is not what fixes it");
+});
+
+test("counting trading days is not enough: the figure itself has to clear zero", () => {
+  // This is the case that broke the first draft of 040, which set a floor of 3 trading days.
+  // 9 calendar days, so the middle day is the 5th: 4 trading days is still zero, 5 is not.
+  // Days 9, 3, 2 and 1 before today: the day-9 sale sets the window to 9 days, so this is 4 trading days in 9.
+  const four = [9, 3, 2, 1].map((n) => sale(`s${n}`, daysBefore(NOW, n), 400));
+  assert.equal(demoForecast(four, 7, NOW).mode, "none", "4 of 9 days still leaves the middle day empty");
+  const five = [...four, sale("s4", daysBefore(NOW, 4), 400)];
+  assert.equal(demoForecast(five, 7, NOW).mode, "simple", "5 of 9 puts a real figure in the middle");
+  assert.ok((demoForecast(five, 7, NOW).simple_daily ?? 0) > 0);
+});
+
+test("a sporadic shop's quiet weekdays are not called closed", () => {
+  // 15 sales spread over 50 days, the live "test business" shape. No weekday is established, so nothing may be
+  // asserted about any of them - least of all "never sells on this day".
+  const rows: Sale[] = [];
+  for (let n = 1; n <= 50; n += 4) rows.push(sale(`o${n}`, daysBefore(NOW, n), 1200));
+  const f = demoForecast(rows, 7, NOW);
+  assert.equal(f.mode, "none");
+  assert.equal(f.reason, "too_few_selling_days");
+  assert.equal(f.days.filter((d) => d.basis === "closed").length, 0);
+});
+
+test("a genuinely closed Sunday keeps its confident zero", () => {
+  // The case 040 must not break: six established weekdays make the silent Sunday real knowledge.
+  const rows: Sale[] = [];
+  for (let n = 1; n <= 70; n++) {
+    const d = daysBefore(NOW, n);
+    if (isoDow(new Date(d)) !== 7) rows.push(sale(`d${n}`, d, 1000));
+  }
+  const f = demoForecast(rows, 7, NOW);
+  assert.equal(f.mode, "weekday");
+  const sunday = f.days.find((d) => d.weekday === 7);
+  assert.equal(sunday?.basis, "closed");
+  assert.equal(sunday?.projected, 0);
+  assert.ok(f.days.filter((d) => d.basis === "ok").length >= 6);
 });
 
 test("every mode reports what has been taken so far", () => {
