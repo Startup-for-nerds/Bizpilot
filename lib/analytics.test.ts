@@ -1,13 +1,16 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { basisLabel, demoForecast, demoStockRunout, forecastWait, type Forecast } from "./analytics";
+import { basisLabel, demoForecast, demoStockRunout, forecastWait, simpleCaveat, type Forecast } from "./analytics";
 import type { Product, Sale } from "./types";
 
 /**
- * The demo twins have to follow the same rules as migrations 033, 034 and 037, because demo mode is what a shop
- * owner is shown first. A twin that quietly disagrees with the database would demonstrate a product that does not
- * exist. These tests pin the rules that matter most: when a figure is withheld, and that one freak sale cannot
- * move it.
+ * The demo twins have to follow the same rules as migrations 033, 034, 037 and 039, because demo mode is what a
+ * shop owner is shown first. A twin that quietly disagrees with the database would demonstrate a product that does
+ * not exist. These tests pin the rules that matter most: when a figure is withheld, which tier it comes from, and
+ * that one freak sale cannot move it.
+ *
+ * The tier boundaries are tested from both sides on purpose. They are the whole safety argument for migration 039,
+ * so a boundary that silently moves by a day must fail here rather than in a shop.
  */
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
@@ -36,13 +39,75 @@ test("no sales at all is said plainly, not shown as a zero forecast", () => {
   assert.match(forecastWait(f).title, /No sales/i);
 });
 
-test("under 28 days of history withholds every figure and says how long is left", () => {
-  const f = demoForecast(steady(1000, 20), 7, NOW);
+/* ---------------- the three tiers (migration 039) ---------------- */
+
+test("under 7 days: no forward figure at all, but what was taken is still reported", () => {
+  const f = demoForecast(steady(1000, 4), 7, NOW);
+  assert.equal(f.mode, "none");
   assert.equal(f.enough_data, false);
   assert.equal(f.reason, "not_enough_history");
+  assert.equal(f.history_days, 4);
+  assert.equal(f.days_to_go, 3, "3 more days until a daily figure");
+  assert.equal(f.weekday_in_days, 24, "24 more until the weekday forecast");
+  assert.deepEqual(f.days, [], "no day may carry a number this early");
+  assert.equal(f.so_far?.total, 4000, "the past is still described");
+  assert.equal(f.so_far?.days_traded, 4);
+  assert.match(forecastWait(f).detail, /3 more days/);
+});
+
+test("the 7-day boundary is exactly where the daily figure starts", () => {
+  assert.equal(demoForecast(steady(1000, 6), 7, NOW).mode, "none");
+  assert.equal(demoForecast(steady(1000, 7), 7, NOW).mode, "simple");
+});
+
+test("the 28-day boundary is exactly where the weekday forecast starts", () => {
+  assert.equal(demoForecast(steady(1000, 27), 7, NOW).mode, "simple");
+  assert.equal(demoForecast(steady(1000, 28), 7, NOW).mode, "weekday");
+});
+
+test("simple mode gives one figure a day and claims nothing about weekdays", () => {
+  const f = demoForecast(steady(1000, 20), 7, NOW);
+  assert.equal(f.mode, "simple");
+  assert.equal(f.enough_data, true);
   assert.equal(f.history_days, 20);
-  assert.equal(f.days_to_go, 8);
-  assert.match(forecastWait(f).detail, /8 more days/);
+  assert.equal(f.weekday_in_days, 8);
+  assert.equal(f.simple_daily, 1000);
+  assert.equal(f.days.length, 7);
+  for (const d of f.days) {
+    assert.equal(d.basis, "simple");
+    assert.equal(d.projected, 1000);
+    assert.equal(d.weeks_seen, null, "simple mode must not imply a weekday pattern");
+    assert.equal(d.days_with_sales, null);
+    assert.equal(basisLabel(d), null, "the caveat belongs under the section, not on every day");
+  }
+  assert.equal(f.trend, null, "there is nothing to compare against yet");
+  assert.equal(f.usually_within_percent, null);
+});
+
+test("simple mode uses the middle day, so one freak order cannot move it", () => {
+  // Ten days: nine ordinary, one PHP 50,000 catering order. The average would be PHP 5,900.
+  const rows = steady(1000, 10);
+  rows[0] = sale("freak", daysBefore(NOW, 1), 50000);
+  const f = demoForecast(rows, 7, NOW);
+  assert.equal(f.mode, "simple");
+  assert.equal(f.simple_daily, 1000, "the freak order must not become the new normal");
+  assert.equal(f.so_far?.best_amount, 50000, "...but it is still visible as the best day so far");
+  assert.equal(f.so_far?.total, 59000);
+});
+
+test("the caveat under a simple figure says what it rests on and when the real one arrives", () => {
+  const f = demoForecast(steady(1000, 20), 7, NOW);
+  const words = simpleCaveat(f, (n) => `PHP ${n}`);
+  assert.match(words, /20 days/, "it must say how thin the history is");
+  assert.match(words, /8 days/, "it must say when day-by-day patterns start");
+});
+
+test("every mode reports what has been taken so far", () => {
+  for (const days of [3, 20, 40]) {
+    const f = demoForecast(steady(1000, days), 7, NOW);
+    assert.equal(f.so_far?.days_traded, days, `mode ${f.mode} lost its so-far figures`);
+    assert.equal(f.so_far?.typical_day, 1000);
+  }
 });
 
 test("40 days of steady trading projects that steady figure", () => {
@@ -96,7 +161,8 @@ test("a weekday seen often but sold on once or twice gets no figure", () => {
   const tuesday = new Date(tue).getDay() === 2 ? tue : daysBefore(NOW, 21);
   rows.push(sale("one-tue", tuesday, 5000));
   const f = demoForecast(rows, 14, NOW);
-  const thin = f.days.find((d) => d.days_with_sales > 0 && d.days_with_sales < 3);
+  // days_with_sales is null in simple mode (migration 039); this fixture has 10 weeks, so it is a number here.
+  const thin = f.days.find((d) => (d.days_with_sales ?? 0) > 0 && (d.days_with_sales ?? 0) < 3);
   if (thin) {
     assert.equal(thin.basis, "too_few_selling_days");
     assert.equal(thin.projected, null, "a figure from one or two selling days must be withheld");

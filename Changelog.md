@@ -76,6 +76,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
 | D-16 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
 | D-17 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
+| D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
 
 ## Mistakes and lessons
 
@@ -122,6 +123,69 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
+
+- **What changed:** the one "not enough data yet" cliff at 28 days became three steps (decision D-18). Migration
+  `039_early_insights.sql`, plus the screens that read it.
+  - **Under 7 days — `mode: 'none'`.** Still no forward figure. But the screen now shows what the shop has
+    actually taken: total, days traded, the middle day, and the best day with its date. That is arithmetic on the
+    past, so it cannot be wrong about the future.
+  - **7 to 27 days — `mode: 'simple'`.** One plain figure for every day: the middle day of the history so far,
+    with the middle half of the spread as a range. No weekday pattern is claimed, and `weeks_seen` and
+    `days_with_sales` come back `null` on purpose so no screen can accidentally imply one.
+  - **28 days and over — `mode: 'weekday'`.** Exactly what 033, 034 and 037 already did. Not one line changed.
+  - **Days of stock left: 14 days → 7.**
+- **Why:** D-04 is right about the weekday method and was wrong as the only gate. A cafe that starts using
+  BizPilot today saw an empty Insights tab until January — the feature it was sold on doing nothing for two
+  months. That is its own kind of dishonesty, and for a shop deciding whether to keep paying in month one it is
+  the worst possible two months to be silent.
+- **Why 7 days:** a week covers every weekday once, so the figure is not skewed by happening to start on a
+  Monday. Under that there is nothing a median can usefully smooth.
+- **Why stock dropped to 7 with less hesitation:** it is not a forecast. Selling 5 a day for a week and holding
+  20 means 4 days left, and that arithmetic barely improves between day 7 and day 14. The 14 was caution carried
+  over from the sales forecast, where it is earned, rather than reasoned about here.
+- **Everything protective stays.** The median still ignores a freak sale (tested: nine ordinary days and one
+  ₱50,000 catering order give ₱1,150 a day, not the ₱5,990 an average would claim). A weekday that sold once or
+  twice still gets no figure (D-16). A closed day is still a confident ₱0.00. An item with no stock still gets no
+  run-out date. **The permission rules are untouched** — a "rough" figure is still a whole-business figure, so
+  someone who can only see their own sales is refused at the new tier exactly as at the old one, and that is
+  tested on its own because it was the easy thing to get wrong.
+- **The safety is in the labelling, so the labelling is not decoration.** Three things carry it, and the screen
+  does all three: the heading itself reads "Roughly, per day", not "Projected"; the caveat sits directly under
+  the figure rather than at the foot of the card; and **simple mode draws no chart at all**, because fourteen
+  identical bars would imply day-by-day detail that does not exist yet. The Overview card does the same in its
+  headings ("Roughly, next 7 days", "Month, rough total"), because nobody reads a footnote at a glance.
+- **Migration number:** 039, not 038. 038 is claimed for the role screens in
+  `docs/role-screens-and-start-card`. No migration file exists there yet, so 038 was technically free — taking it
+  anyway is how the 024 collision in the Mistakes table happened.
+- **Feature / task:** Stage 2, making analytics useful to a shop that has just opened.
+- **Files:** `supabase/migrations/039_early_insights.sql`, `supabase/tests/15_test_039_early_insights.sql`,
+  `supabase/tests/09_test_033_analytics.sql` (its "B too new" fixture asserted the 14-day rule this migration
+  changes, so it was shortened to 5 days and still tests a genuine refusal), `lib/analytics.ts`,
+  `lib/analytics.test.ts`, `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`,
+  `lib/qa-data.tsx` (two new dev-only variants).
+- **Demo and QA:** the sample shop has 70 days of history, so neither new tier was reachable without waiting a
+  month. `?data=new` (3 days) and `?data=rough` (12 days) are now in the dev QA chip row as "3 days old" and
+  "12 days old". Both carry a ₱24,000 catering order on the most recent day, so the median ignoring it is visible.
+- **Verified:** on a scratch Postgres 16, all 35 migrations applied from an empty database and 039 re-applied
+  safely. **8 test groups, all passing**, with both tier boundaries checked from both sides (6 days vs 7, 27 days
+  vs 28) by asking the same rows from different vantage points, so a boundary that moves by a day fails loudly
+  instead of passing by luck. Regression: suites 09, 10, 12, 13, 14 all pass, and the **attack suite is 260 of
+  260** on a fresh database. Typecheck clean; **43 of 43 TypeScript tests pass**, 7 of them new (17 of the 43 are
+  the analytics twins). Production build
+  compiles. Looked at in a real browser at **1280px and 360px, light and dark**, on both new tiers and on both
+  the Insights tab and the Overview: no console errors, no page errors, no horizontal overflow at 360px. One
+  thing the browser caught that the tests could not: in simple mode the "Middle day" figure in the so-far strip
+  was the same number as the headline, which reads as a bug rather than as detail, so it is hidden there now.
+- **Not verified:** not applied to the live project, and not pushed. No real business has under 4 weeks of data
+  on the live project yet, so the new tiers have not been seen against real rows. Owner check: checklist
+  section 40.
+- **How to undo:** 039 only replaces two functions, so re-running 037 restores the previous behaviour exactly.
+  The screens read `mode`, which 037 does not return, and fall through to the weekday branch — so revert the
+  commit as well rather than only the migration.
+
+---
 
 ### 2026-11-21 — [Added] The Insights tab and the Overview forecast card
 

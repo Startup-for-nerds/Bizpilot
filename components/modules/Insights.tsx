@@ -6,8 +6,8 @@ import { Boxes, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { useInsight } from "@/lib/insights";
 import {
-  basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait, STOCK_WORDS,
-  type Forecast, type StockRunout,
+  basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait, simpleCaveat,
+  STOCK_WORDS, type Forecast, type SoFar, type StockRunout,
 } from "@/lib/analytics";
 import { money, moneyShort, dateLabel } from "@/lib/format";
 import { hasModule } from "@/lib/modules";
@@ -15,7 +15,7 @@ import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { Badge, ErrorState, NotEnoughYet, SkeletonStats, State } from "../ui";
 
 /**
- * Insights — Stage 2 analytics (migrations 033, 034 and 037).
+ * Insights — Stage 2 analytics (migrations 033, 034, 037 and 039).
  *
  * Two rules run through every line of this screen:
  *
@@ -24,6 +24,13 @@ import { Badge, ErrorState, NotEnoughYet, SkeletonStats, State } from "../ui";
  *  2. "No number" has several meanings and they are never shown alike. A shop that is closed on Sundays takes
  *     nothing on Sundays — that is knowledge, and it reads differently from "only sold on one of six Wednesdays",
  *     which is a warning, and from "this item is new", which will fix itself with time.
+ *
+ * Migration 039 added two weaker tiers below the weekday forecast, and rule 1 is what makes them safe to show. A
+ * shop under 4 weeks old now sees a figure, so the whole job of this screen is making sure nobody mistakes which
+ * tier they are looking at. Three things do that, and none of them is optional:
+ *   - the heading itself says "Roughly" in simple mode, so someone who reads only the big number is still warned
+ *   - the caveat sits directly under the figure, not at the foot of the card
+ *   - simple mode draws NO chart. Fourteen identical bars would imply day-by-day detail that does not exist yet
  */
 export default function Insights() {
   const { business, sales, products, isDemo, can } = useWorkspace();
@@ -92,8 +99,12 @@ function ForecastSection({ data, canForecast, chart, tip }: {
     <section className="card p-5 sm:p-6">
       <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="flex items-center gap-2 text-lg font-semibold"><TrendingUp size={19} strokeWidth={1.75} aria-hidden />Projected sales</h2>
-        {f?.enough_data && f.to && (
-          <p className="text-xs text-slate-500">Based on the 8 weeks to {dateLabel(f.to)}</p>
+        {f?.to && (f.mode === "weekday" || f.mode === "simple") && (
+          <p className="text-xs text-slate-500">
+            {f.mode === "weekday"
+              ? `Based on the 8 weeks to ${dateLabel(f.to)}`
+              : `Based on ${f.history_days} days to ${dateLabel(f.to)}`}
+          </p>
         )}
       </div>
 
@@ -105,8 +116,38 @@ function ForecastSection({ data, canForecast, chart, tip }: {
       ) : data.loading ? <SkeletonStats rows={3} label="Loading the forecast" />
         : data.error ? <ErrorState message={data.error} onRetry={data.reload} />
         : !f ? null
-        : !f.enough_data ? <NotEnoughYet {...forecastWait(f)} />
-        : (
+        : f.mode === "none" ? (
+          // Under a week of trading. Before migration 039 this was the end of the screen; now the refusal is
+          // followed by what the shop HAS taken, which is the part an owner can actually use on day three.
+          <>
+            <NotEnoughYet {...forecastWait(f)} />
+            {f.so_far && f.so_far.days_traded > 0 && <SoFarStrip so={f.so_far} className="mt-5" />}
+          </>
+        ) : f.mode === "simple" ? (
+          <>
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Roughly, per day</p>
+              <p className="mt-1 text-3xl font-extrabold tabular">{money(f.simple_daily ?? 0)}</p>
+              <p className="mt-1 max-w-prose text-sm text-slate-500">{simpleCaveat(f, money)}</p>
+            </div>
+
+            <div className="mt-5 grid gap-4 sm:grid-cols-3">
+              <Figure
+                label={`Next ${f.days_asked ?? 14} days`}
+                value={money(f.total ?? 0)}
+                note="At the same rough daily figure"
+              />
+              <Figure label="This month so far" value={money(f.month_actual_so_far ?? 0)} note="Actual sales, today included" />
+              <Figure
+                label="Month, rough total"
+                value={money(f.month_total ?? 0)}
+                note={`Plus about ${money(f.month_projected_rest ?? 0)} still to come`}
+              />
+            </div>
+
+            {f.so_far && <SoFarStrip so={f.so_far} hideMiddle className="mt-5 border-t border-slate-100 pt-4" />}
+          </>
+        ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-3">
             <Figure
@@ -275,8 +316,43 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
   );
 }
 
+/**
+ * What the shop has actually taken. This is the only part of the screen that makes no claim about the future, which
+ * is exactly why it can be shown from the first sale onwards. Every label here is past tense on purpose: "so far",
+ * "has sold", "best day". Nothing in this strip should ever be phrased as what the shop will do.
+ */
+function SoFarStrip({ so, className = "", hideMiddle = false }: {
+  so: SoFar; className?: string;
+  /** In simple mode the middle day IS the headline figure, so repeating it here reads as a bug, not as detail. */
+  hideMiddle?: boolean;
+}) {
+  const quiet = so.days_counted - so.days_traded;
+  return (
+    <div className={className}>
+      <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">What you have taken so far</p>
+      <div className={`grid gap-4 ${hideMiddle ? "sm:grid-cols-2" : "sm:grid-cols-3"}`}>
+        <Figure
+          label="Total"
+          value={money(so.total)}
+          note={quiet > 0
+            ? `Over ${so.days_counted} days, ${quiet} with no sales`
+            : `Over ${so.days_counted} ${so.days_counted === 1 ? "day" : "days"}`}
+        />
+        {!hideMiddle && (
+          <Figure label="Middle day" value={money(so.typical_day)} note="Half your days were above this" />
+        )}
+        <Figure
+          label="Best day"
+          value={money(so.best_amount)}
+          note={so.best_date ? dateLabel(so.best_date) : "—"}
+        />
+      </div>
+    </div>
+  );
+}
+
 /** The trend factor as a sentence. Near 1 is steady, and saying so is more useful than showing "1.02". */
-function TrendBadge({ trend }: { trend?: number }) {
+function TrendBadge({ trend }: { trend?: number | null }) {
   if (trend == null) return null;
   const pct = Math.round((trend - 1) * 100);
   if (Math.abs(pct) < 5) return <Badge tone="slate">Steady against last month</Badge>;

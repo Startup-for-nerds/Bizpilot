@@ -499,3 +499,52 @@ Nothing to run first; migrations 033, 034 and 037 are already on the live projec
 **Everything, on a phone**
 - [ ] **At phone width** both sections stack, nothing runs off the side, and the chart stays readable.
 - [ ] **In dark mode** the chart, badges and text are all readable.
+
+---
+
+## 40. Something useful before 4 weeks — migration 039
+
+**Run this first.** Open the Supabase SQL Editor and run `supabase/migrations/039_early_insights.sql` whole. It
+only replaces two functions, so re-running it is safe. Until it is run, Insights behaves exactly as it does today.
+
+**The quickest way to see it** (on your own machine, not the live site): open the app in demo mode and use the
+grey chip row at the bottom. **"3 days old"** and **"12 days old"** are new. Everything below can be checked from
+those two chips in about three minutes, without waiting a month for a real shop to build up history.
+
+**A three-day-old shop — "3 days old"**
+- [ ] **Insights no longer shows an empty card.** It says *"Too early to project"* and tells you a daily figure
+      needs 7 days of sales, how many there are so far, and roughly how many more days.
+- [ ] **Underneath, "What you have taken so far"** shows the total, the middle day, and the best day with its
+      date. These are real sales already recorded — check one against the Sales list if you like.
+- [ ] **No figure anywhere claims to be about the future.** Every label reads as the past: "so far", "best day".
+- [ ] **The Overview's "What is coming" card** says the same thing and adds one line: *"So far: ₱X over 3 days."*
+
+**A twelve-day-old shop — "12 days old"**
+- [ ] **A figure appears, and it says it is rough.** The heading is **"Roughly, per day"**, not "Projected".
+- [ ] **Directly under it, a sentence** says how many days it rests on, what most days fall between, and about how
+      many days until day-by-day patterns start. It must sit under the figure, not at the bottom of the card.
+- [ ] **There is no bar chart.** This is deliberate: fourteen identical bars would suggest the app knows your
+      Tuesdays from your Fridays, and at twelve days it does not. The chart returns at 28 days.
+- [ ] **The freak sale has not moved it.** The sample data has a ₱24,000 catering order on the most recent day.
+      The daily figure should be around **₱2,550**, not around ₱4,500. If it jumped, something is wrong.
+- [ ] **That order is still visible** as the "Best day" figure. Ignoring it for the projection is not the same as
+      hiding it.
+- [ ] **On the Overview**, the headings read **"Roughly, next 7 days"** and **"Month, rough total"**, and a line
+      underneath says every day is treated the same for now.
+
+**The real shop (28 days and over)**
+- [ ] **Nothing has changed.** Open Insights on your actual business: the bar chart, the weekday figures, the
+      trend sentence and the accuracy line are all exactly as they were. This migration must not touch them.
+
+**Stock**
+- [ ] **A run-out date now appears after 7 days of selling an item, not 14.** If you have an item you started
+      selling a week or so ago, it should now have a figure instead of "Gathering history".
+- [ ] **A genuinely new item still says it is gathering history** — under a week, it must not guess.
+
+**Permissions — the one worth being fussy about**
+- [ ] **Someone with "See reports" but not "See all sales" still sees no forecast at all**, at any age of
+      business. A rough figure is still a whole-business figure. If such a person can see one, stop and tell me.
+
+**Everything, on a phone**
+- [ ] **At phone width** the rough figure, its sentence and the so-far figures stack without running off the side.
+- [ ] **In dark mode** all of it stays readable.

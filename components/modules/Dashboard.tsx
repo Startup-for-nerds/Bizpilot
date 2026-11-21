@@ -248,43 +248,70 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               );
             })()}
 
-            {canForecast && (
+            {canForecast && (() => {
+              const f = forecast.data;
+              // Migration 039: a shop under 4 weeks old now gets a figure too, but a weaker one. The Overview is a
+              // glance surface, so the warning has to be in the headings themselves - nobody reads a footnote here.
+              const rough = f?.mode === "simple";
+              return (
               <Section title="What is coming" note="From your own sales, not a guess at your industry"
                        action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
                 {forecast.loading ? <div className="card p-4 sm:p-5"><SkeletonStats rows={2} label="Loading the forecast" /></div>
                   : forecast.error ? null /* the Insights tab explains it properly; the Overview stays quiet */
-                  : !forecast.data ? null
-                  : !forecast.data.enough_data ? (
-                    <div className="card p-4 sm:p-5"><NotEnoughYet {...forecastWait(forecast.data)} compact /></div>
+                  : !f ? null
+                  : f.mode === "none" ? (
+                    <div className="card p-4 sm:p-5">
+                      <NotEnoughYet {...forecastWait(f)} compact />
+                      {/* Day three of a new shop: this one line is the only thing here it can actually use. */}
+                      {f.so_far && f.so_far.days_traded > 0 && (
+                        <p className="mt-3 text-sm text-slate-500">
+                          So far: <span className="font-semibold text-ink tabular">{money(f.so_far.total)}</span> over{" "}
+                          {f.so_far.days_counted} {f.so_far.days_counted === 1 ? "day" : "days"}.
+                        </p>
+                      )}
+                    </div>
                   ) : (
                     <div className="card p-4 sm:p-5">
                       <div className="grid gap-4 sm:grid-cols-2">
                         <div>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Projected, next 7 days</p>
-                          <p className="mt-1 text-2xl font-extrabold tabular">{money(forecast.data.total ?? 0)}</p>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            {rough ? "Roughly, next 7 days" : "Projected, next 7 days"}
+                          </p>
+                          <p className="mt-1 text-2xl font-extrabold tabular">{money(f.total ?? 0)}</p>
                           <p className="mt-0.5 text-xs text-slate-500">
-                            {forecast.data.days_counted === forecast.data.days_asked
-                              ? "Every day has a figure"
-                              : `${forecast.data.days_counted} of ${forecast.data.days_asked} days have a figure`}
+                            {rough
+                              ? `A rough figure from ${f.history_days} days of sales`
+                              : f.days_counted === f.days_asked
+                                ? "Every day has a figure"
+                                : `${f.days_counted} of ${f.days_asked} days have a figure`}
                           </p>
                         </div>
                         <div>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This month</p>
-                          <p className="mt-1 text-2xl font-extrabold tabular">{money(forecast.data.month_total ?? 0)}</p>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                            {rough ? "This month, rough" : "This month"}
+                          </p>
+                          <p className="mt-1 text-2xl font-extrabold tabular">{money(f.month_total ?? 0)}</p>
                           <p className="mt-0.5 text-xs text-slate-500">
-                            {money(forecast.data.month_actual_so_far ?? 0)} so far, {money(forecast.data.month_projected_rest ?? 0)} still to come
+                            {money(f.month_actual_so_far ?? 0)} so far, {money(f.month_projected_rest ?? 0)} still to come
                           </p>
                         </div>
                       </div>
-                      {forecast.data.usually_within_percent != null && (
+                      {rough && (f.weekday_in_days ?? 0) > 0 && (
                         <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                          Over the last 4 weeks this method was usually within {forecast.data.usually_within_percent}%.
+                          Every day is treated the same for now. Day-by-day patterns start in about{" "}
+                          {f.weekday_in_days} {f.weekday_in_days === 1 ? "day" : "days"}.
+                        </p>
+                      )}
+                      {f.usually_within_percent != null && (
+                        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                          Over the last 4 weeks this method was usually within {f.usually_within_percent}%.
                         </p>
                       )}
                     </div>
                   )}
               </Section>
-            )}
+              );
+            })()}
 
             {stockOn && (() => {
               // Only what is urgent belongs on the Overview: out of stock now, or running out within a week. The

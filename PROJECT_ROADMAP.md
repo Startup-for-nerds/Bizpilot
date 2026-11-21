@@ -74,7 +74,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
 ### Stage 2 — Analytics on the data BizPilot already has 🟡
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
 Review of the first two functions: `docs/REVIEW_ANALYTICS_033_034.md` (19 Nov 2026). All six findings answered by migration 037, with a test each (`supabase/tests/14_test_037_review_fixes.sql`).
-No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
+No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin — but since migration 039 (21 Nov, decision D-18) that is a last resort rather than the only answer. A figure is withheld only where arithmetic genuinely cannot support it, and where a weaker figure is honest it is shown with what it rests on said plainly. See "Three steps, not one cliff" below.
 
 **For launch (retail and restaurants/cafes):**
 
@@ -93,6 +93,16 @@ No new infrastructure. Fastest to demonstrate. Every forecast must say **"not en
 Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff. Neither function built so far reads a cost, a price or a stock value, so neither needs that permission and neither can leak one.
 
 **Built 21 Nov 2026:** the Insights tab (next to Reports, behind "See reports") and the Overview "What is coming" card, both covering analytics 1 and 2. Each projected day shows its `basis` in plain words rather than a blank cell, and a day the shop never opens reads as a meaningful ₱0.00 rather than missing data. Demo mode carries ten weeks of shaped sample history so the features can be shown without a database. Owner check: checklist section 39.
+
+**Three steps, not one cliff (migration 039, 21 Nov 2026, decision D-18).** The binding constraint on launch was never the code — it was that a new shop had no data, and D-04 refused to answer under 28 days. A cafe signing up on launch day would have seen an empty Insights tab until January: the feature it was sold on doing nothing for its first two months, which is the worst possible stretch to be silent in. So the cliff became three steps:
+
+| Age of the business | What it sees |
+|---|---|
+| Under 7 days | No forward figure. But the takings so far — total, days traded, middle day, best day — which is arithmetic on the past and cannot be wrong |
+| 7 to 27 days | One plain figure a day, labelled **"Roughly, per day"**, with the range around it and a countdown to the real thing. No weekday pattern claimed, and no chart drawn |
+| 28 days and over | The weekday forecast, exactly as before. Untouched |
+
+Days of stock left dropped from 14 days to 7 at the same time, with less hesitation: it is rate × quantity, not a forecast. Everything protective stayed — the median still ignores a freak sale, a thin weekday still gets no figure (D-16), and the permission rules did not move, because a rough figure is still a whole-business figure. Owner check: checklist section 40. **This does not remove the need for Stage 3 file import**, which is still what lets a shop with existing POS history see the full forecast on day one; it means a shop without that history is no longer shown nothing while it waits.
 
 ### Stage 3 — File import (CSV/Excel) ⬜
 Already planned after Phase 0.5; requirements and working defaults are in `docs/HISTORICAL_DATA_MIGRATION.md` (one record type at a time, owner/admin/manager only, 10 MB / 20,000 rows, skip-and-report bad rows).

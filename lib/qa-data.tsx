@@ -1,11 +1,16 @@
 "use client";
-// Dev-only QA switch for demo mode: ?data=worst | empty | one | huge replaces the sample sales, customers, staff and products
-// with realistic worst cases, so screens can be checked against real-world data instead of kind demo data.
-// It never runs in production builds and never touches Supabase data.
+// Dev-only QA switch for demo mode: ?data=worst | empty | one | huge | new | rough replaces the sample sales,
+// customers, staff and products with realistic worst cases, so screens can be checked against real-world data
+// instead of kind demo data. It never runs in production builds and never touches Supabase data.
+//
+// `new` and `rough` exist for the analytics tiers added in migration 039. The sample shop has 70 days of history,
+// so without them the only way to see what a three-day-old shop is shown would be to wait a month. They keep the
+// ordinary demo products and staff, because the point is to look at the Insights and Overview wording, not to
+// stress the lists.
 import type { Customer, Product, Sale, StaffMember } from "./types";
 
-export type QaData = "worst" | "empty" | "one" | "huge";
-const VARIANTS: QaData[] = ["worst", "empty", "one", "huge"];
+export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough";
+const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough"];
 
 export const qaData: QaData | null = (() => {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
@@ -46,8 +51,26 @@ const WORST_SALES: Sale[] = [
 ];
 
 /** The sample rows to use: the QA variant when one is selected, otherwise the normal demo rows. */
+/**
+ * A young shop: `days` of trading ending yesterday. Takings wobble between about PHP 1,900 and PHP 3,100 so the
+ * middle-day figure and the range around it have something to work with, and the most recent day is a PHP 24,000
+ * catering order — the single freak sale that the median is there to ignore.
+ */
+function youngShop(days: number): Sale[] {
+  const out: Sale[] = [];
+  for (let n = days; n >= 1; n--) {
+    const amount = 2500 + (((n * 37) % 13) - 6) * 100;
+    out.push(sale(`y${n}`, "Day's takings", amount, amount, n, "w1", "ws1"));
+  }
+  if (days >= 2) out.push(sale("y-big", "Catering order — office party", 24000, 24000, 1, "w2", "ws1"));
+  return out;
+}
+
 export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: T[]): T[] {
   if (!qaData) return demo;
+  // The two young-shop variants are about wording, not worst-case data, so everything else stays ordinary.
+  if (qaData === "new") return kind === "sales" ? youngShop(3) as unknown as T[] : demo;
+  if (qaData === "rough") return kind === "sales" ? youngShop(12) as unknown as T[] : demo;
   const worst = { sales: WORST_SALES, customers: WORST_CUSTOMERS, staff: WORST_STAFF, products: WORST_PRODUCTS }[kind] as unknown as T[];
   if (qaData === "worst") return worst;
   if (qaData === "empty") return kind === "sales" ? [] : worst;
@@ -60,7 +83,7 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
 /** Dev-only switch shown at the bottom of the screen in demo mode. Switching reloads the page with ?data=… */
 export function QaDataSwitch() {
   if (process.env.NODE_ENV === "production") return null;
-  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"]];
+  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"]];
   return (
     <div style={{ position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, display: "flex", gap: 2, padding: 3, borderRadius: 999, background: "#e5e7eb", font: "12px system-ui", boxShadow: "0 1px 4px rgba(0,0,0,.15)" }} aria-label="QA data (dev only)">
       {opts.map(([v, label]) => (

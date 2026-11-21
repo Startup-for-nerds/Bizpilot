@@ -5,12 +5,18 @@ import { explain } from "./errors";
 import type { Product, Sale } from "./types";
 
 /**
- * Stage 2 analytics: projected sales and days of stock left (migrations 033, 034 and 037).
+ * Stage 2 analytics: projected sales and days of stock left (migrations 033, 034, 037 and 039).
  *
  * The thinking lives in the database, not here. The screen's job is to say plainly what the answer means and, just as
  * often, that there is no answer yet. Decision D-04: a forecast built on thin history is worse than no forecast,
  * because one bad reorder suggestion loses a customer for good. So every shape below has a way to say "not yet" and
  * the screen must show it as information, not as an error or an empty screen.
+ *
+ * Migration 039 turned that one cliff into three steps (D-18). The rule above still holds for the weekday forecast,
+ * which genuinely needs 4 weeks. But under it there are now two weaker, clearly-labelled answers instead of a blank
+ * screen: a plain daily figure from one week of trading, and before even that, a description of what has actually
+ * been taken so far. The screen must never present the middle step as though it were the weekday forecast - the
+ * safety is in the labelling, so the labelling is not decoration.
  *
  * Each loader has a demo twin that works from the sample rows in memory, so demo mode keeps working with no database.
  * The twins follow the same rules as the SQL; where they differ they say so.
@@ -18,7 +24,7 @@ import type { Product, Sale } from "./types";
 
 type R<T> = { data?: T; error?: string };
 
-const MISSING = "This needs the latest database update. Run migration 037 in the Supabase SQL Editor.";
+const MISSING = "This needs the latest database update. Run migration 039 in the Supabase SQL Editor.";
 
 async function call<T>(fn: string, args: Record<string, unknown>): Promise<R<T>> {
   if (!supabase) return { error: "Not connected." };
@@ -31,31 +37,58 @@ async function call<T>(fn: string, args: Record<string, unknown>): Promise<R<T>>
 /* Projected sales                                                     */
 /* ------------------------------------------------------------------ */
 
-/** Why a day has no number. The screen says each of these differently; they do not mean the same thing. */
-export type DayBasis = "ok" | "closed" | "too_few_selling_days" | "too_few_weeks";
+/**
+ * How much the figures rest on. The screen MUST look at this before it shows anything, because the three modes make
+ * very different claims and must not be worded the same way:
+ *   none      under a week of trading. No forward figure at all - only `so_far`, which is arithmetic on the past
+ *   simple    one week to four. One plain figure for every day, with a range. No weekday pattern is claimed
+ *   weekday   four weeks and over. The real forecast: a median per weekday, a trend and an accuracy figure
+ */
+export type ForecastMode = "none" | "simple" | "weekday";
+
+/** Why a day has no number, or what kind of number it has. These do not mean the same thing. */
+export type DayBasis = "ok" | "simple" | "closed" | "too_few_selling_days" | "too_few_weeks";
 
 export type ForecastDay = {
   date: string;
   weekday: number;              // 1 = Monday .. 7 = Sunday
-  projected: number | null;     // null unless basis is 'ok' or 'closed'
+  projected: number | null;     // null unless basis is 'ok', 'simple' or 'closed'
   low: number | null;
   high: number | null;
   basis: DayBasis;
-  weeks_seen: number;           // how many of that weekday are in the window
-  days_with_sales: number;      // how many of those actually sold something
+  weeks_seen: number | null;    // how many of that weekday are in the window; null in simple mode on purpose
+  days_with_sales: number | null;  // how many of those actually sold something; null in simple mode on purpose
+};
+
+/** What has actually been taken. Available in every mode, from the very first sale, because it cannot be wrong. */
+export type SoFar = {
+  days_traded: number;          // days that took something
+  days_counted: number;         // calendar days since the first sale, quiet days included
+  total: number;
+  typical_day: number;          // the middle day, quiet days included
+  best_date: string | null;
+  best_amount: number;
 };
 
 export type Forecast = {
+  mode: ForecastMode;
   enough_data: boolean;
   reason: "no_sales" | "not_enough_history" | null;
   as_of: string;
   history_days: number;
-  needs_days: number;
-  days_to_go?: number;
+  needs_days: number;           // what THIS mode needed: 7 for a daily figure
+  days_to_go?: number;          // days until a daily figure appears (mode 'none' only)
+  weekday_needs_days?: number;  // 28
+  weekday_in_days?: number;     // days until the weekday forecast appears
+  so_far?: SoFar;
   from?: string;
   to?: string;                  // the last COMPLETE day, i.e. yesterday
-  trend?: number;               // 0.7 to 1.3; 1 means steady
+  trend?: number | null;        // 0.7 to 1.3; 1 means steady. null in simple mode: nothing to compare against yet
   days: ForecastDay[];
+  // simple mode only: the one figure and the middle half of the spread around it
+  simple_daily?: number;
+  simple_low?: number;
+  simple_high?: number;
   total?: number;
   days_counted?: number;
   days_asked?: number;
@@ -79,7 +112,7 @@ export async function fetchForecast(businessId: string, days = 14, today?: strin
  *   ok               a real figure: days left and a run-out date
  *   out_now          stock is zero or below. There is no run-out date, because it has already happened
  *   not_selling      sold before, but not once in the last 4 weeks. This is dead stock, NOT a new item
- *   not_enough_data  genuinely new: under 14 days since its first sale
+ *   not_enough_data  genuinely new: under 7 days since its first sale (was 14 before migration 039)
  */
 export type StockStatus = "ok" | "out_now" | "not_selling" | "not_enough_data";
 
@@ -117,22 +150,33 @@ export async function fetchStockRunout(businessId: string, limit = 50, today?: s
 /* Demo twins                                                          */
 /* ------------------------------------------------------------------ */
 
-const MIN_HISTORY = 28;   // D-04
+const MIN_HISTORY = 28;   // D-04: the weekday method needs 4 weeks
+const MIN_SIMPLE = 7;     // D-18: a plain daily figure needs one full week
 const MIN_WEEKDAY = 3;    // D-04
 const MIN_SELLING = 3;    // D-16
 const WINDOW = 56;
+const MIN_STOCK_DAYS = 7; // D-18: was 14. Days of stock left is rate x quantity, not a forecast
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
 /** 1 = Monday .. 7 = Sunday, matching Postgres isodow. */
 const isoDow = (d: Date) => ((d.getDay() + 6) % 7) + 1;
 
-function median(values: number[]): number {
+/** Matches Postgres percentile_cont: the position is interpolated, not rounded to a row. */
+function quantile(values: number[], p: number): number {
   if (!values.length) return 0;
   const s = [...values].sort((a, b) => a - b);
-  const mid = Math.floor(s.length / 2);
-  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+  const pos = p * (s.length - 1);
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return lo === hi ? s[lo] : s[lo] + (s[hi] - s[lo]) * (pos - lo);
 }
+
+function median(values: number[]): number {
+  return quantile(values, 0.5);
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
 
 /**
  * The same method as sales_forecast, over the sample rows: daily totals for the last 8 complete days-of-week, the
@@ -144,24 +188,71 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
   const end = addDays(today, -1);                       // yesterday: today is a part-day
   const dates = sales.map((s) => s.sale_date).filter(Boolean).sort();
   const asOf = iso(today);
+  const monthStart = iso(new Date(today.getFullYear(), today.getMonth(), 1));
+  const monthActual = round2(sales.filter((s) => s.sale_date >= monthStart && s.sale_date <= asOf)
+                                  .reduce((n, s) => n + Number(s.amount ?? 0), 0));
   if (!dates.length || dates[0] > iso(end)) {
-    return { enough_data: false, reason: "no_sales", as_of: asOf, history_days: 0, needs_days: MIN_HISTORY, days: [] };
+    return { mode: "none", enough_data: false, reason: "no_sales", as_of: asOf, history_days: 0,
+             needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY, days: [] };
   }
   const first = new Date(dates[0]);
   const from = new Date(Math.max(first.getTime(), addDays(end, -(WINDOW - 1)).getTime()));
   const historyDays = Math.round((end.getTime() - from.getTime()) / 86400000) + 1;
-  if (historyDays < MIN_HISTORY) {
-    return { enough_data: false, reason: "not_enough_history", as_of: asOf, history_days: historyDays,
-             needs_days: MIN_HISTORY, days_to_go: MIN_HISTORY - historyDays, from: iso(from), to: iso(end), days: [] };
-  }
 
   // Every date in the window, with that day's takings. A quiet day counts as zero, so it is not hidden by averaging
-  // only the days that sold.
+  // only the days that sold. Built before the tier is decided, because every tier reads from it.
   const byDate = new Map<string, number>();
   for (let d = new Date(from); d <= end; d = addDays(d, 1)) byDate.set(iso(d), 0);
   for (const s of sales) {
     if (byDate.has(s.sale_date)) byDate.set(s.sale_date, (byDate.get(s.sale_date) ?? 0) + Number(s.amount ?? 0));
   }
+  const totals = [...byDate.values()];
+  const best = [...byDate.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+  const soFar: SoFar = {
+    days_traded: totals.filter((t) => t > 0).length,
+    days_counted: totals.length,
+    total: round2(totals.reduce((a, b) => a + b, 0)),
+    typical_day: round2(median(totals)),
+    best_date: best?.[0] ?? null,
+    best_amount: round2(best?.[1] ?? 0),
+  };
+  const common = {
+    as_of: asOf, history_days: historyDays, from: iso(from), to: iso(end),
+    weekday_needs_days: MIN_HISTORY, weekday_in_days: Math.max(0, MIN_HISTORY - historyDays),
+    so_far: soFar,
+  };
+
+  // Under a week: say what has happened, promise nothing.
+  if (historyDays < MIN_SIMPLE) {
+    return { ...common, mode: "none", enough_data: false, reason: "not_enough_history",
+             needs_days: MIN_SIMPLE, days_to_go: MIN_SIMPLE - historyDays, days: [] };
+  }
+
+  // One week to four: one plain figure a day, with the middle half of the spread. No weekday pattern is claimed,
+  // so weeks_seen and days_with_sales stay null - the screen uses that to word it differently.
+  if (historyDays < MIN_HISTORY) {
+    const mid = round2(median(totals));
+    const lo = round2(quantile(totals, 0.25));
+    const hi = round2(quantile(totals, 0.75));
+    const out: ForecastDay[] = [];
+    for (let i = 0; i < days; i++) {
+      const day = addDays(today, i);
+      out.push({ date: iso(day), weekday: isoDow(day), projected: mid, low: lo, high: hi,
+                 basis: "simple", weeks_seen: null, days_with_sales: null });
+    }
+    const lastOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    const daysLeftInMonth = Math.max(0, Math.round((lastOfMonth.getTime() - today.getTime()) / 86400000));
+    const monthRest = round2(mid * daysLeftInMonth);
+    return {
+      ...common, mode: "simple", enough_data: true, reason: null, needs_days: MIN_SIMPLE,
+      simple_daily: mid, simple_low: lo, simple_high: hi, days: out,
+      total: round2(mid * days), days_counted: days, days_asked: days, daily_average: mid,
+      month_actual_so_far: monthActual, month_projected_rest: monthRest,
+      month_total: round2(monthActual + monthRest),
+      trend: null, usually_within_percent: null,
+    };
+  }
+
   const perDow = new Map<number, number[]>();
   for (const [date, total] of byDate) {
     const w = isoDow(new Date(date));
@@ -190,10 +281,6 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     });
   }
 
-  const monthStart = iso(new Date(today.getFullYear(), today.getMonth(), 1));
-  const monthActual = sales.filter((s) => s.sale_date >= monthStart && s.sale_date <= asOf)
-                           .reduce((n, s) => n + Number(s.amount ?? 0), 0);
-
   // The rest of this month, from the same weekday medians. Without this the screen shows the month total equal to
   // the month so far, with "plus PHP 0.00 still to come", which reads as though the shop were closing for the month.
   const lastOfMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0);
@@ -204,13 +291,13 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
   }
 
   return {
-    enough_data: true, reason: null, as_of: asOf, history_days: historyDays, needs_days: MIN_HISTORY,
-    from: iso(from), to: iso(end), trend: 1, days: out,
-    total: Math.round(total * 100) / 100, days_counted: counted, days_asked: days,
-    daily_average: counted ? Math.round((total / counted) * 100) / 100 : 0,
-    month_actual_so_far: Math.round(monthActual * 100) / 100,
-    month_projected_rest: Math.round(monthRest * 100) / 100,
-    month_total: Math.round((monthActual + monthRest) * 100) / 100,
+    ...common, mode: "weekday", enough_data: true, reason: null, needs_days: MIN_HISTORY,
+    trend: 1, days: out,
+    total: round2(total), days_counted: counted, days_asked: days,
+    daily_average: counted ? round2(total / counted) : 0,
+    month_actual_so_far: monthActual,
+    month_projected_rest: round2(monthRest),
+    month_total: round2(monthActual + monthRest),
     usually_within_percent: null,   // the demo data is too short to check honestly, so it claims nothing
   };
 }
@@ -236,7 +323,7 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
 
   const items: StockItem[] = tracked.map((p) => {
     const qty = Number(p.stock_qty ?? 0);
-    const use = perItemPerDay > 0 && daysOfData >= 14 ? perItemPerDay : null;
+    const use = perItemPerDay > 0 && daysOfData >= MIN_STOCK_DAYS ? perItemPerDay : null;
     const status: StockStatus = qty <= 0 ? "out_now" : use === null ? "not_enough_data" : "ok";
     const daysLeft = status === "ok" && use ? Math.floor(qty / use) : status === "out_now" ? 0 : null;
     return {
@@ -257,7 +344,7 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
 
   const count = (s: StockStatus) => items.filter((i) => i.status === s).length;
   return {
-    as_of: iso(today), counted_to: iso(end), window_days: 28, needs_days: 14,
+    as_of: iso(today), counted_to: iso(end), window_days: 28, needs_days: MIN_STOCK_DAYS,
     counted: count("ok"), out_of_stock: count("out_now"),
     not_selling: count("not_selling"), still_gathering: count("not_enough_data"),
     items,
@@ -275,6 +362,7 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
 export function basisLabel(d: ForecastDay): string | null {
   switch (d.basis) {
     case "ok": return null;
+    case "simple": return null;     // the caveat belongs once under the whole section, not on all 14 days
     case "closed": return "Never sells on this day";
     case "too_few_selling_days":
       return `Only sold on ${d.days_with_sales} of ${d.weeks_seen}`;
@@ -283,17 +371,33 @@ export function basisLabel(d: ForecastDay): string | null {
   }
 }
 
-/** What is missing before a forecast can be shown, and roughly how long that will take. */
+/**
+ * The sentence that sits under a 'simple' figure. It has to carry three things without sounding like a disclaimer:
+ * what the figure rests on, how much it actually moves day to day, and when the real thing arrives. An owner who
+ * reads only the number and ignores this should still not be misled, which is why the word "roughly" is in the
+ * figure's own heading on the screen rather than only down here.
+ */
+export function simpleCaveat(f: Forecast, money: (n: number) => string): string {
+  const togo = f.weekday_in_days ?? Math.max(0, MIN_HISTORY - f.history_days);
+  const range = f.simple_low != null && f.simple_high != null && f.simple_high > f.simple_low
+    ? ` Most days fall between ${money(f.simple_low)} and ${money(f.simple_high)}.` : "";
+  const next = togo > 0
+    ? ` Day-by-day patterns start in about ${togo} ${togo === 1 ? "day" : "days"}.` : "";
+  return `A rough figure from ${f.history_days} days of sales, so it treats every day the same.${range}${next}`;
+}
+
+/** What is missing before any forward figure can be shown, and roughly how long that will take. */
 export function forecastWait(f: Forecast): { title: string; detail: string } {
   if (f.reason === "no_sales") {
     return { title: "No sales recorded yet",
-             detail: `Projected sales start once there are ${f.needs_days} days of sales to look at.` };
+             detail: `Record a few sales and a daily figure appears after ${f.needs_days} days.` };
   }
   const togo = f.days_to_go ?? Math.max(0, f.needs_days - f.history_days);
   return {
-    title: "Not enough history yet",
-    detail: `Projected sales start after ${f.needs_days} days of sales. There ${f.history_days === 1 ? "is" : "are"} `
-          + `${f.history_days} so far, so about ${togo} more ${togo === 1 ? "day" : "days"}.`,
+    title: "Too early to project",
+    detail: `A daily figure needs ${f.needs_days} days of sales. There ${f.history_days === 1 ? "is" : "are"} `
+          + `${f.history_days} so far, so about ${togo} more ${togo === 1 ? "day" : "days"}. `
+          + `Here is what the shop has taken in the meantime.`,
   };
 }
 

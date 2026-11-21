@@ -7,8 +7,11 @@
 --   A. The "once per query" read rule on stock_movements lets each person see EXACTLY the same rows as the per-row
 --      form it replaced: the owner sees their own business, another business's owner sees only theirs, a signed-out
 --      visitor sees none. This is the check that the rewrite in 033 §0b is a rewording, not a weakening.
---   B. The D-04 "not enough data yet" rules hold: no forecast under 28 days of history, no run-out date under 14 days
+--   B. The D-04 "not enough data yet" rules hold: no forecast under 28 days of history, no run-out date under 7 days
 --      of sales for that item.
+--      (That second figure was 14 when this file was written. Migration 039 lowered it to 7, because days of stock
+--      left is rate x quantity rather than a forecast, and that arithmetic barely improves between day 7 and day 14.
+--      The "B too new" fixture below was shortened to match, so it still tests a genuine refusal.)
 --   C. stock_runout's arithmetic, including dish ingredients (recipe_use) and returns (sale_return).
 --   D. Neither function exposes a cost, so the migration-027 permission is not needed and cannot leak.
 
@@ -124,7 +127,7 @@ select f->>'enough_data' as enough_MUST_BE_true, f->>'history_days' as history_d
 \echo ''
 \echo '############ C. days of stock left: the arithmetic ############'
 \echo 'A sells 5/day from 100 -> 20 days. C is a dish ingredient at 3/day from 60 -> 20 days.'
-\echo 'D sells 4/day with 1/day returned = 3/day from 100 -> 33 days. B has only 10 days of history -> no number.'
+\echo 'D sells 4/day with 1/day returned = 3/day from 100 -> 33 days. B has only 5 days of history -> no number.'
 set role postgres;
 select set_config('app.stock_write','on',false);
 insert into public.products (business_id, name, unit, selling_price, cost_price, track_stock, stock_qty, reorder_level, created_by) values
@@ -145,7 +148,7 @@ select set_config('app.stock_write','off',false);
 insert into public.stock_movements (business_id, product_id, movement_type, quantity, balance_after, movement_date, created_by)
 select :'biz_f', :'p_a', 'sale', -5, 0, current_date - g, '00000000-0000-0000-0000-0000000000f1' from generate_series(0,27) g;
 insert into public.stock_movements (business_id, product_id, movement_type, quantity, balance_after, movement_date, created_by)
-select :'biz_f', :'p_b', 'sale', -2, 0, current_date - g, '00000000-0000-0000-0000-0000000000f1' from generate_series(0,9) g;
+select :'biz_f', :'p_b', 'sale', -2, 0, current_date - g, '00000000-0000-0000-0000-0000000000f1' from generate_series(0,5) g;
 insert into public.stock_movements (business_id, product_id, movement_type, quantity, balance_after, movement_date, created_by)
 select :'biz_f', :'p_c', 'recipe_use', -3, 0, current_date - g, '00000000-0000-0000-0000-0000000000f1' from generate_series(0,27) g;
 insert into public.stock_movements (business_id, product_id, movement_type, quantity, balance_after, movement_date, created_by)
