@@ -1,7 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
-import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { useEffect, useMemo, useState } from "react";
+import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Boxes, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { useInsight } from "@/lib/insights";
@@ -83,11 +83,29 @@ function ForecastSection({ data, canForecast, chart, tip }: {
 
   // Only the days that carry a number go on the chart. A refused day is listed underneath with its reason, rather
   // than drawn as a zero bar, which would read as "we expect to take nothing".
-  const bars = useMemo(
-    () => (f?.days ?? []).filter((d) => d.projected !== null)
-      .map((d) => ({ label: dateLabel(d.date).replace(/,.*$/, ""), value: Number(d.projected), basis: d.basis })),
-    [f],
-  );
+  /**
+   * One timeline: the real days on the left, the projected ones on the right (migration 041). A projection with
+   * nothing beside it can only be taken on faith or ignored, and in practice it gets ignored.
+   *
+   * Three decisions worth keeping:
+   *  - on a wide screen, as many past days as projected days. Symmetry makes "last two weeks, next two weeks" the
+   *    obvious reading. On a phone that would be 28 bars about 8px wide, so the past window halves: the comparison
+   *    still works at a glance, and the bars stay thick enough to read.
+   *  - the real days are drawn solid and the projected ones faded, in the SAME colour. "Solid is what happened,
+   *    faded is a guess" needs no legend and survives both themes; two different colours would need decoding.
+   *  - the history is NOT drawn in the tiers that refuse to project. There the so-far figures carry it, and a lone
+   *    block of past bars under a refusal would read as though something had been forecast after all.
+   */
+  const wide = useMedia("(min-width: 640px)");
+  const projectedDays = useMemo(() => (f?.days ?? []).filter((d) => d.projected !== null), [f]);
+  const pastCount = Math.min((f?.history ?? []).length,
+    wide ? projectedDays.length : Math.ceil(projectedDays.length / 2));
+  const bars = useMemo(() => [
+    ...(pastCount > 0 ? (f?.history ?? []).slice(-pastCount) : []).map((h) => ({
+      label: dateLabel(h.date).replace(/,.*$/, ""), value: h.total, basis: "actual" as const })),
+    ...projectedDays.map((d) => ({
+      label: dateLabel(d.date).replace(/,.*$/, ""), value: Number(d.projected), basis: d.basis })),
+  ], [f, projectedDays, pastCount]);
   const withoutNumber = (f?.days ?? []).filter((d) => d.projected === null);
   // A day the shop never opens is projected at zero, which draws as a bar of no height. That gap is correct but
   // silent, and a reader could just as easily take it for missing data, so it is named underneath the chart.
@@ -179,14 +197,25 @@ function ForecastSection({ data, canForecast, chart, tip }: {
           {bars.length > 0 && (
             <div className="mt-5 h-64 w-full">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={bars} margin={{ top: 8, right: 8, left: 4, bottom: 0 }}>
+                {/* top: 20 leaves room for the "today" label above the plot, which 8 clipped. */}
+                <BarChart data={bars} margin={{ top: 20, right: 8, left: 4, bottom: 0 }}>
                   <CartesianGrid stroke={chart.grid} vertical={false} />
                   <XAxis dataKey="label" tick={{ fontSize: 13, fill: chart.tick }} tickLine={false} axisLine={false} interval="preserveStartEnd" />
                   <YAxis tickFormatter={moneyShort} tick={{ fontSize: 13, fill: chart.tick }} tickLine={false} axisLine={false} width={64} />
-                  <Tooltip {...tip} formatter={(v: number) => [money(v), "Projected"]} />
+                  <Tooltip {...tip} formatter={(v: number, _n, p) => [
+                    money(v), p?.payload?.basis === "actual" ? "Actually took" : "Projected"]} />
+                  {pastCount > 0 && (
+                    // Sits between the last real day and the first projected one, so the eye can see at a glance
+                    // where fact stops and estimate starts.
+                    <ReferenceLine x={bars[pastCount - 1]?.label} stroke={chart.border} strokeDasharray="4 4"
+                      label={{ value: "today", position: "top", fontSize: 11, fill: chart.tick }} />
+                  )}
                   <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={44}>
                     {/* A day the shop never sells on is drawn flat and grey, not as a missing bar. */}
-                    {bars.map((b, i) => <Cell key={i} fill={b.basis === "closed" ? chart.grid : chart.moneyIn} />)}
+                    {bars.map((b, i) => (
+                      <Cell key={i} fill={b.basis === "closed" ? chart.grid : chart.moneyIn}
+                            fillOpacity={b.basis === "actual" ? 1 : 0.45} />
+                    ))}
                   </Bar>
                 </BarChart>
               </ResponsiveContainer>
@@ -314,6 +343,19 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
       <p className="mt-0.5 text-xs text-slate-500">{note}</p>
     </div>
   );
+}
+
+/** Same one-liner DatePicker uses. Local on purpose: two call sites do not yet justify a shared module. */
+function useMedia(q: string) {
+  const [m, setM] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(q);
+    const u = () => setM(mq.matches);
+    u();
+    mq.addEventListener("change", u);
+    return () => mq.removeEventListener("change", u);
+  }, [q]);
+  return m;
 }
 
 /**

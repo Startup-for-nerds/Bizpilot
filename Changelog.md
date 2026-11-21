@@ -125,6 +125,49 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-22 — [Added] The chart shows what actually happened beside what is projected (migration 041)
+
+- **What changed:** `sales_forecast` returns one new field, `history` — the last 8 weeks of real daily takings,
+  oldest first, as `{date, total}`. The Insights chart now draws the real days and the projected days on one
+  timeline, with a dashed "today" divider between them.
+- **Why:** the chart showed a projection with nothing to judge it against. An owner looking at "Thursday,
+  ₱4,600" had no way to tell from the screen whether that was plausible, and a forecast you cannot check is one
+  you either over-trust or ignore — in practice, ignore. This was recorded as a known gap when the Insights tab
+  was built on 21 Nov.
+- **Three decisions on the screen:**
+  - **Solid is real, faded is a guess**, in the same colour. It needs no legend and survives both themes; two
+    different colours would need decoding first.
+  - **As many past days as projected days** on a wide screen, so "last two weeks, next two weeks" is the obvious
+    reading. On a phone that would be 28 bars about 8px wide, so the past window halves — the comparison still
+    works and the bars stay thick enough to see.
+  - **No history is drawn in the tiers that refuse to project.** The so-far figures carry it there, and a lone
+    block of past bars under a refusal would read as though something had been forecast after all.
+- **A quiet day comes back as 0, never missing.** A gap in a bar chart reads as "no data" when the truth is "we
+  were closed", and that distinction is the whole point of how this screen handles closed days.
+- **Cost: nothing worth measuring.** The daily totals were already gathered by the single pass migration 037
+  introduced, so 041 reads them out of memory rather than going back to the table. Capped at the same 56 days
+  the forecast looks at, which keeps the payload near 2 KB and means the screen can never draw history the
+  figures were not based on.
+- **Nothing else moved.** Every existing field keeps its name, type and meaning, so a screen that ignores
+  `history` behaves exactly as before — which is why all six earlier SQL suites passed against 041 unchanged.
+- **Feature / task:** Stage 2, making the forecast checkable rather than something to be taken on faith.
+- **Files:** `supabase/migrations/041_history_beside_forecast.sql`, `supabase/tests/17_test_041_history.sql`,
+  `lib/analytics.ts`, `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
+- **Verified:** 37 migrations from an empty database, 041 re-applied safely, **6 new test groups**, all six
+  earlier suites pass unchanged, **attack suite 260 of 260**, **51 of 51 TypeScript tests** (3 new), typecheck
+  clean, production build compiles, and a browser check at 1280px and 360px in light and dark.
+- **One thing worth writing down about testing.** The first screenshot showed an empty chart and looked like a
+  serious bug. It was not: a full-page screenshot resizes the viewport, which makes Recharts re-measure and
+  restart its 1.5-second grow animation from zero, so the picture caught every bar at no height. Reading the
+  rendered DOM showed 24 bars with real heights and fills. **Check the evidence before believing the
+  screenshot** — and when shooting an animated chart, settle the layout first, then wait out the animation, and
+  capture the viewport rather than the full page.
+- **Not verified:** not applied to the live project, and not pushed. Owner check: checklist section 42.
+- **How to undo:** re-run 040. The screen reads `history` defensively (`?? []`), so it falls back to drawing the
+  projection alone rather than breaking.
+
+---
+
 ### 2026-11-21 — [Fixed] A median of zero is never a figure (migration 040)
 
 - **How this was found:** by applying 039 to the live project and then looking at what it would actually show each

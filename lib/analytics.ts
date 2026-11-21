@@ -60,6 +60,13 @@ export type ForecastDay = {
   days_with_sales: number | null;  // how many of those actually sold something; null in simple mode on purpose
 };
 
+/**
+ * One real day's takings (migration 041). The chart draws these beside the projection so an owner can judge it
+ * rather than take it on faith. A quiet day is 0, never missing: a gap in a bar chart reads as "no data" when the
+ * truth is "we were closed".
+ */
+export type HistoryDay = { date: string; total: number };
+
 /** What has actually been taken. Available in every mode, from the very first sale, because it cannot be wrong. */
 export type SoFar = {
   days_traded: number;          // days that took something
@@ -89,6 +96,8 @@ export type Forecast = {
   weekday_needs_days?: number;  // 28
   weekday_in_days?: number;     // days until the weekday forecast appears
   so_far?: SoFar;
+  /** The last 8 weeks of real daily takings, oldest first. Capped to the window the figures were drawn from. */
+  history?: HistoryDay[];
   from?: string;
   to?: string;                  // the last COMPLETE day, i.e. yesterday
   trend?: number | null;        // 0.7 to 1.3; 1 means steady. null in simple mode: nothing to compare against yet
@@ -201,7 +210,8 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
                                   .reduce((n, s) => n + Number(s.amount ?? 0), 0));
   if (!dates.length || dates[0] > iso(end)) {
     return { mode: "none", enough_data: false, reason: "no_sales", as_of: asOf, history_days: 0,
-             needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY, days: [] };
+             needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY,
+             days: [], history: [] };
   }
   const first = new Date(dates[0]);
   const from = new Date(Math.max(first.getTime(), addDays(end, -(WINDOW - 1)).getTime()));
@@ -228,6 +238,9 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     as_of: asOf, history_days: historyDays, from: iso(from), to: iso(end),
     weekday_needs_days: MIN_HISTORY, weekday_in_days: Math.max(0, MIN_HISTORY - historyDays),
     so_far: soFar, days_traded: soFar.days_traded, needs_selling_days: MIN_SELLING,
+    // byDate already spans exactly the window the figures come from, and every date in it is present, so a
+    // quiet day arrives as 0 rather than as a hole in the chart.
+    history: [...byDate.entries()].map(([date, total]) => ({ date, total: round2(total) })),
   };
 
   // Under a week: say what has happened, promise nothing.

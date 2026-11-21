@@ -578,3 +578,33 @@ run, two of your own live businesses display a wrong answer — see the last two
       say sales are too spread out, and show the ₱351 it has actually taken.
 - [ ] **"test business"** (15 sales over 50 days). Before 040 three weekdays said *"Never sells on this day"*.
       None should now.
+
+---
+
+## 42. Actual sales beside the projection — migration 041
+
+**Run this first.** Run `supabase/migrations/041_history_beside_forecast.sql` in the Supabase SQL Editor. It
+replaces one function, adds one field, and changes nothing that already exists — so if you run it and look at
+Insights before updating the app, everything will look exactly as it does now. The chart changes once the app is
+on the new build.
+
+**On your own business (28+ days of sales)**
+- [ ] **The chart now has two kinds of bar.** The left-hand ones are solid: those are days that have actually
+      happened. The right-hand ones are faded: those are the projection.
+- [ ] **A dashed line marked "today"** sits between them. Everything left of it is fact; everything right is an
+      estimate.
+- [ ] **The "today" label is not cut off** at the top of the chart.
+- [ ] **Hover a solid bar** — it should say "Actually took". Hover a faded one — "Projected".
+- [ ] **Now the useful part:** do the faded bars look like a sensible continuation of the solid ones? If your
+      real Fridays are tall and the projected Fridays are short, something is wrong and I want to know.
+- [ ] **A day you never open has no bar on either side**, and the note under the chart still explains why.
+
+**On a phone**
+- [ ] **The chart shows fewer past days than on a laptop** — that is deliberate, so the bars stay thick enough
+      to read. You should still see a clear solid-then-faded split with the "today" line between.
+- [ ] **No sideways scrolling** on the Insights screen.
+
+**On a young or sparse business — use the demo chips**
+- [ ] **"12 days old"** — still no chart at all. The rough daily figure stands alone, as before. A block of past
+      bars here would suggest something had been forecast when it has not.
+- [ ] **"3 days old"** and **"Barely sells"** — still no chart, still the "what you have taken so far" figures.

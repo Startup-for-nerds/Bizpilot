@@ -164,6 +164,33 @@ test("a genuinely closed Sunday keeps its confident zero", () => {
   assert.ok(f.days.filter((d) => d.basis === "ok").length >= 6);
 });
 
+/* ---------------- the daily history beside the forecast (migration 041) ---------------- */
+
+test("the history is capped at the window the figures were drawn from", () => {
+  const f = demoForecast(steady(1000, 100), 7, NOW);
+  assert.equal(f.history?.length, 56, "100 days of trading, but only the 8 weeks the forecast looks at");
+  assert.equal(f.history?.[f.history.length - 1].date, f.to, "the newest day is the last complete one");
+});
+
+test("a quiet day comes back as zero, never missing", () => {
+  // A gap in a bar chart reads as "no data" when the truth is "we were closed".
+  const rows: Sale[] = [];
+  for (let n = 1; n <= 20; n++) if (n % 3 !== 0) rows.push(sale(`d${n}`, daysBefore(NOW, n), 1000));
+  const f = demoForecast(rows, 7, NOW);
+  assert.equal(f.history?.length, 20, "every calendar day is present");
+  assert.ok((f.history ?? []).some((h) => h.total === 0), "the quiet days are zeros, not holes");
+  assert.equal((f.history ?? []).reduce((a, h) => a + h.total, 0),
+    rows.reduce((a, s) => a + Number(s.amount), 0), "and the totals are the real takings");
+});
+
+test("every mode returns a history, including the ones that refuse to project", () => {
+  // A shop too young for a figure is exactly the shop that most needs to see its own sales drawn.
+  assert.deepEqual(demoForecast([], 7, NOW).history, [], "no sales is an empty list, never undefined");
+  assert.equal(demoForecast(steady(1000, 3), 7, NOW).history?.length, 3);
+  assert.equal(demoForecast(steady(1000, 20), 7, NOW).history?.length, 20);
+  assert.equal(demoForecast(steady(1000, 40), 7, NOW).history?.length, 40);
+});
+
 test("every mode reports what has been taken so far", () => {
   for (const days of [3, 20, 40]) {
     const f = demoForecast(steady(1000, days), 7, NOW);
