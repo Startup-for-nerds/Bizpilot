@@ -306,7 +306,10 @@ export function StatList({ items, className = "" }: { items: Stat[]; className?:
     <div className={`list ${className}`}>
       {items.map((it) => {
         const body = <><span className="row-title">{it.label}</span><span className="row-amount text-xl font-bold">{it.value}</span><span className="row-detail">{it.note}</span>{it.state ?? <span />}</>;
-        return it.onClick ? <button key={it.label} type="button" title={it.title} className="row" onClick={it.onClick}>{body}</button> : <div key={it.label} className="row">{body}</div>;
+        // A long amount (₱10,000,000.00 and up) on a phone would squeeze the label to one letter a line; "row-long"
+        // lets it take its own line there (app/globals.css). Wider screens are unchanged.
+        const cls = it.value.length > 11 ? "row row-long" : "row";
+        return it.onClick ? <button key={it.label} type="button" title={it.title} className={cls} onClick={it.onClick}>{body}</button> : <div key={it.label} className={cls}>{body}</div>;
       })}
     </div>
   );
@@ -330,12 +333,13 @@ export function LoadMore({ shown, total, hasMore, loading, onMore, noun = "recor
  * worse than no forecast, because one bad reorder suggestion loses a customer for good. So the screen says what is
  * missing and roughly how long it will take, in words the owner can act on, and otherwise stays calm and neutral.
  */
-export function NotEnoughYet({ title, detail, compact = false }: { title: string; detail: string; compact?: boolean }) {
+export function NotEnoughYet({ title, detail, compact = false, action }: { title: string; detail: string; compact?: boolean; action?: ReactNode }) {
   return (
     <div className={`rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center ${compact ? "px-4 py-5" : "px-6 py-8"}`}>
       <Hourglass size={compact ? 20 : 24} strokeWidth={1.75} className="mx-auto mb-2 text-slate-400" aria-hidden />
       <p className={`font-semibold text-ink ${compact ? "text-sm" : "text-base"}`}>{title}</p>
       <p className={`mx-auto mt-1 max-w-sm text-slate-500 ${compact ? "text-xs" : "text-sm"}`}>{detail}</p>
+      {action && <div className="mt-4">{action}</div>}
     </div>
   );
 }

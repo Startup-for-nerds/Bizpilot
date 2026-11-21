@@ -68,7 +68,7 @@ Modules are switched on per business in **Settings**, and the menu and Overview 
 - **Step 3b, recipe units and ingredient stock (migration 015):** write recipes in cups, tablespoons, grams and so on; BizPilot converts to the stock unit (e.g. kg). A cup of flour needs a one-time conversion that you set. Selling a dish takes its ingredients out of stock, and deleting the sale puts them back
 
 ## Database migrations to run, in order
-**040 (`040_analytics_review_fixes_2.sql`) written 21 Nov 2026 on branch `fix/analytics-033-review`, NOT applied to the live project.** Run after 039. Fixes from the review of the analytics branch: out-of-stock items always listed, slow sellers measured over 4 weeks, month total includes the rest of today, first-day message. Tested on the scratch database. Owner steps: checklist section 41.
+**040 (`040_analytics_review_fixes_2.sql`) written 21 Nov 2026 on branch `fix/analytics-033-review`, NOT applied to the live project.** Run after 039. Fixes from the review of the analytics branch: out-of-stock items always listed, slow sellers measured over 4 weeks, month total includes the rest of today, first-day message. Tested on the scratch database. Owner steps: checklist section 41. Since 22 Nov it also reports no trend under 8 weeks of history (UI review); screen checks are checklist section 42.
 
 **036 (`036_report_number_fixes.sql`) applied to the live project on 19 Nov 2026** (by the assistant at the owner's request, through the Supabase connector): Top sellers after the discount, and no more "General" on uncategorized expenses. Live migrations are now 001–036 (033–034 are Kirk's analytics). Switch the app to `working` so the screens match, then checklist section 31.
 

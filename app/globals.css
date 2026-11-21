@@ -94,6 +94,12 @@
   .row-detail { font-size: 15px; line-height: 21px; color: rgb(var(--slate-500)); min-width: 0; overflow-wrap: anywhere; }
   .row-state { display: inline-flex; align-items: flex-start; justify-content: flex-end; gap: 4px; font-size: 15px; line-height: 21px; font-weight: 600; text-align: right; }
   .row-state > svg { flex: none; margin-top: 2px; }
+  /* StatList rows with a long amount, on phones only: label, then the amount on its own line, so neither is squeezed.
+     Amounts are never cut (Design_System.md §3); at the very largest they step down one size. */
+  @media (max-width: 479px) {
+    .row.row-long { grid-template-columns: minmax(0, 1fr); }
+    .row.row-long .row-amount { text-align: left; font-size: 20px; line-height: 26px; white-space: normal; overflow-wrap: anywhere; }
+  }
 }
 
 @media (min-width: 640px) {

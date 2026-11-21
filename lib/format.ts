@@ -1,8 +1,9 @@
 export const money = (n: number) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(n);
 
+/** Chart axes only (Design_System.md §3): compact, so a long amount is never cut off at the axis ("₱120M", "₱2.5K"). */
 export const moneyShort = (n: number) =>
-  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 0 }).format(n);
+  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", notation: "compact", maximumFractionDigits: 1 }).format(n);
 
 export const dateLabel = (value: string) =>
   new Date(value).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });

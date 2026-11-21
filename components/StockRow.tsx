@@ -1,30 +1,36 @@
 "use client";
 
-import { STOCK_WORDS, trimQty, type StockItem } from "@/lib/analytics";
+import { AlertTriangle, Check } from "lucide-react";
+import { IN_STOCK, STOCK_WORDS, stockTiming, trimQty, type StockItem } from "@/lib/analytics";
 import { dateLabel } from "@/lib/format";
 import { State } from "./ui";
 
 /**
- * One item in a "days of stock left" list. Shared by the Overview's "Running out soon" card and the Insights tab, so
- * the two can never word or round the same item differently again (review findings 5 and 9).
+ * One item in the Insights "Days of stock left" list (review findings 5 and 9, UI review 21 Nov 2026).
+ *
+ * - The unit is written after "Stock:", the way the Overview's Stock card does it, so a free-text unit such as
+ *   "bottle (500 ml)" never needs a guessed plural.
+ * - "Running out" is kept for items that really are close (RUNNING_OUT_DAYS); anything further off reads "In stock".
+ * - Under a day reads "Today", past a year reads "1 year+", never "0 days" or a date centuries away.
  */
 export function StockRow({ item: i }: { item: StockItem }) {
+  const t = stockTiming(i, dateLabel);
+  const stock = `Stock: ${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""}`;
+  const rate = i.daily_use ? `about ${trimQty(i.daily_use)} a day` : null;
+  const words = i.status === "ok" && !t.urgent ? IN_STOCK : STOCK_WORDS[i.status];
   return (
     <div className="row">
       <span className="row-title">{i.name}</span>
       <span className="row-amount text-xl font-bold tabular">
-        {i.status === "out_now" ? "0" : i.days_left}
-        <span className="ml-1 text-sm font-medium text-slate-500">{i.days_left === 1 ? "day" : "days"}</span>
+        {t.amount}
+        {t.unit && <span className="ml-1 text-sm font-medium text-slate-500">{t.unit}</span>}
       </span>
       <span className="row-detail">
         {i.status === "out_now"
-          ? i.daily_use
-            ? `Out of stock. You were selling about ${trimQty(i.daily_use)} a day`
-            : "Out of stock"
-          : `${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""} left, about ${trimQty(i.daily_use ?? 0)} a day`}
-        {i.runout_date ? `, runs out ${dateLabel(i.runout_date)}` : ""}
+          ? (rate ? `Out of stock, you were selling ${rate}` : "Out of stock")
+          : [stock, rate, t.when].filter(Boolean).join(", ")}
       </span>
-      <State tone={STOCK_WORDS[i.status].tone}>{STOCK_WORDS[i.status].label}</State>
+      <State tone={words.tone} icon={words.tone === "muted" ? Check : AlertTriangle}>{words.label}</State>
     </div>
   );
 }

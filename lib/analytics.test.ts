@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { accuracyLabel, basisLabel, demoForecast, demoStockRunout, forecastWait, manilaToday, simpleCaveat, trimQty, weekdayName, type Forecast } from "./analytics";
+import { accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoStockRunout, forecastWait, hasProjection, listOr, manilaToday, simpleCaveat, stockTiming, trimQty, weekdayName, type Forecast, type StockItem } from "./analytics";
+import { moneyShort } from "./format";
 import type { Product, Sale } from "./types";
 
 /**
@@ -252,8 +253,70 @@ test("weekday names come from the number, whatever the time zone", () => {
 });
 
 test("quantities never show four decimals, and accuracy is worded as an average miss", () => {
-  assert.equal(trimQty(4.2857), "4.29");
+  assert.equal(trimQty(4.2857), "4.286");
   assert.equal(trimQty(3), "3");
   assert.match(accuracyLabel(12), /on average/);
   assert.doesNotMatch(accuracyLabel(12), /usually within/i);
+});
+
+
+/* ---------------- UI review, 21 Nov 2026 ---------------- */
+
+const item = (over: Partial<StockItem>): StockItem => ({
+  product_id: "p", name: "Item", unit: "pc", stock_qty: 10, reorder_level: null, daily_use: 1, days_left: 10,
+  runout_date: "2026-12-01", days_of_data: 28, status: "ok", below_reorder_level: false, ...over,
+});
+
+test("stock timing: today, a year and more, ordinary days, and the warning threshold", () => {
+  assert.deepEqual(stockTiming(item({ days_left: 0 })), { amount: "Today", unit: "", when: "runs out today", urgent: true });
+  const far = stockTiming(item({ days_left: 333333, runout_date: "2939-07-11" }));
+  assert.equal(far.amount, "1 year+");
+  assert.doesNotMatch(far.when ?? "", /2939/, "no run-out date centuries away");
+  assert.equal(stockTiming(item({ days_left: 1234 })).amount, "1 year+");
+  assert.equal(stockTiming(item({ days_left: 365 })).amount, "365");
+  assert.equal(stockTiming(item({ days_left: 7 })).urgent, true);
+  assert.equal(stockTiming(item({ days_left: 8 })).urgent, false, "8 days is not 'running out'");
+  assert.equal(stockTiming(item({ days_left: 1 })).unit, "day");
+  assert.equal(stockTiming(item({ status: "out_now", days_left: 0, runout_date: null })).urgent, true);
+});
+
+test("a tiny quantity is never shown as zero", () => {
+  assert.equal(trimQty(0.001), "0.001");
+  assert.equal(trimQty(1000000), "1,000,000");
+});
+
+test("chart axes use compact amounts, so a long one is never cut off", () => {
+  assert.equal(moneyShort(120000000), "₱120M");
+  assert.equal(moneyShort(2500), "₱2.5K");
+});
+
+test("closed days are listed the way a person writes them", () => {
+  assert.equal(listOr(["Sunday"]), "Sunday");
+  assert.equal(listOr(["Saturday", "Sunday", "Monday", "Tuesday"]), "Saturday, Sunday, Monday or Tuesday");
+});
+
+test("a weekday with too little selling names the weekday", () => {
+  const d = { date: "2026-11-25", weekday: 3, projected: null, low: null, high: null,
+              basis: "too_few_selling_days" as const, weeks_seen: 8, days_with_sales: 1 };
+  assert.equal(basisLabel(d), "Only sold on 1 of 8 Wednesdays");
+  assert.equal(basisLabel({ ...d, basis: "too_few_weeks", weeks_seen: 1 }), "Only 1 Wednesday so far, needs 3");
+});
+
+test("closed days alone are not a projection, so the screen does not show PHP 0.00 as a forecast", () => {
+  // Two one-off sales 38 days apart: weekday mode, but no weekday has sold often enough to give a figure.
+  const f = demoForecast([sale("a", daysBefore(NOW, 40), 500), sale("b", daysBefore(NOW, 2), 500)], 7, NOW);
+  assert.equal(f.mode, "weekday");
+  assert.ok(f.days.every((d) => d.basis !== "ok"));
+  assert.equal(hasProjection(f), false);
+  assert.equal(hasProjection(demoForecast(steady(1000, 40), 7, NOW)), true);
+});
+
+test("no trend is claimed without an earlier 4 weeks, and the heading says what the figure rests on", () => {
+  const f = demoForecast(steady(1000, 40), 7, NOW);
+  assert.equal(f.mode, "weekday");
+  assert.equal(f.trend, null, "40 days: nothing to compare 'last month' with");
+  assert.equal(basedOnLabel(f, (s) => s), `Based on 5 weeks to ${f.to}`);
+  const full = demoForecast(steady(1000, 70), 7, NOW);
+  assert.equal(full.trend, 1);
+  assert.equal(basedOnLabel(full, (s) => s), `Based on 8 weeks to ${full.to}`);
 });

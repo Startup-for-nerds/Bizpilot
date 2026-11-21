@@ -9,8 +9,8 @@
 // stress the lists.
 import type { Customer, Product, Sale, StaffMember } from "./types";
 
-export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough";
-const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough"];
+export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "max";
+const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "max"];
 
 export const qaData: QaData | null = (() => {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
@@ -66,11 +66,34 @@ function youngShop(days: number): Sale[] {
   return out;
 }
 
+/**
+ * "Max amounts" (break-ui, 21 Nov 2026): the largest values the database accepts since migration 035, for the
+ * Insights tab and the Overview cards. Ten weeks of trading where every day has a PHP 100,000,000 sale (the per-sale
+ * limit) on top of ordinary takings, and stock items at the edges: the 1,000,000 quantity limit, 0.001 of a unit,
+ * oversold below zero, less stock than a day's selling, a long imported name with no spaces, and a long unit.
+ */
+function maxShop(): Sale[] {
+  const out: Sale[] = [];
+  for (let n = 70; n >= 1; n--) {
+    out.push(sale(`m${n}`, "Distributor order", 100000000, 100000000, n, "w1", "ws1"));
+    out.push(sale(`mt${n}`, "Counter sales", 98765.43, 98765.43, n, null));
+  }
+  return out;
+}
+const MAX_PRODUCTS: Product[] = [
+  { id: "mp1", category_id: null, item_type: "product", name: "Extra-large Iced Caramel Macchiato with Oat Milk, Sugar-free Vanilla Syrup and an Extra Espresso Shot (24 oz)", description: null, sku: null, unit: "cup", selling_price: 245.5, cost_price: 61.25, is_active: true, track_stock: true, stock_qty: 0.5, reorder_level: 10, created_at: daysAgo(90) },
+  { id: "mp2", category_id: null, item_type: "product", name: "BEV-XL-CARAMEL-OAT-SF-VAN-XSHOT-24-IMPORTED-FROM-LOYVERSE", description: null, sku: null, unit: "bottle (500 ml, glass, returnable)", selling_price: 35, cost_price: 20, is_active: true, track_stock: true, stock_qty: 1000000, reorder_level: 1000, created_at: daysAgo(90) },
+  { id: "mp3", category_id: null, item_type: "product", name: "Saffron", description: null, sku: null, unit: "kg", selling_price: 90000, cost_price: 60000, is_active: true, track_stock: true, stock_qty: 0.001, reorder_level: 0.05, created_at: daysAgo(90) },
+  { id: "mp4", category_id: null, item_type: "product", name: "Nguyễn's Bánh Mì Đặc Biệt", description: null, sku: null, unit: "piece", selling_price: 85, cost_price: 30, is_active: true, track_stock: true, stock_qty: -5, reorder_level: 10, created_at: daysAgo(90) },
+  { id: "mp5", category_id: null, item_type: "product", name: "Ice", description: null, sku: null, unit: null, selling_price: 5, cost_price: 1, is_active: true, track_stock: true, stock_qty: 1, reorder_level: null, created_at: daysAgo(90) },
+] as Product[];
+
 export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: T[]): T[] {
   if (!qaData) return demo;
   // The two young-shop variants are about wording, not worst-case data, so everything else stays ordinary.
   if (qaData === "new") return kind === "sales" ? youngShop(3) as unknown as T[] : demo;
   if (qaData === "rough") return kind === "sales" ? youngShop(12) as unknown as T[] : demo;
+  if (qaData === "max") return kind === "sales" ? maxShop() as unknown as T[] : kind === "products" ? MAX_PRODUCTS as unknown as T[] : demo;
   const worst = { sales: WORST_SALES, customers: WORST_CUSTOMERS, staff: WORST_STAFF, products: WORST_PRODUCTS }[kind] as unknown as T[];
   if (qaData === "worst") return worst;
   if (qaData === "empty") return kind === "sales" ? [] : worst;
@@ -83,7 +106,7 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
 /** Dev-only switch shown at the bottom of the screen in demo mode. Switching reloads the page with ?data=… */
 export function QaDataSwitch() {
   if (process.env.NODE_ENV === "production") return null;
-  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"]];
+  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"], ["max", "Max amounts"]];
   return (
     <div style={{ position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, display: "flex", gap: 2, padding: 3, borderRadius: 999, background: "#e5e7eb", font: "12px system-ui", boxShadow: "0 1px 4px rgba(0,0,0,.15)" }} aria-label="QA data (dev only)">
       {opts.map(([v, label]) => (

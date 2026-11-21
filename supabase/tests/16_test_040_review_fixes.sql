@@ -170,3 +170,12 @@ do $$ begin
 exception when insufficient_privilege then raise notice 'PASS r8d: anon refused';
 end $$;
 reset role;
+
+\echo '############ 9. no trend without an earlier 4 weeks (UI review) ############'
+-- Settled shop seen from 30 days ago: 40 days of history, nothing to compare -> trend null. Today: 70 days -> a trend.
+set role authenticated;
+select set_config('request.jwt.claims', format('{"sub":"%s","role":"authenticated"}', :'owner_id'), false);
+select case when (public.sales_forecast(:'wbiz', 7, date :'today' - 30) -> 'trend') = 'null'::jsonb
+             and (public.sales_forecast(:'wbiz', 7, date :'today') ->> 'trend') is not null
+            then 'PASS' else 'FAIL' end as r9;
+reset role;

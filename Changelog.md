@@ -77,6 +77,8 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-16 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
 | D-17 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
 | D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
+| D-19 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
+| D-20 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 
 ## Mistakes and lessons
 
@@ -123,6 +125,52 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-22 — [Design] Insights and Overview: UI/UX review fixes (19 findings)
+
+- **What changed:** everything from the owner-requested UI/UX check and the `break-ui` stress test of the Insights tab
+  and the Overview cards, on branch `fix/analytics-033-review`.
+  - **Nothing untrue on screen.** No more "₱0.00 next 14 days" when no coming day has a real figure: the screen says
+    "Not enough to project yet" and lists why. No "Steady against last month" when there is no last month: migration
+    040 now sends `trend: null` under 8 weeks of history. The heading says what the figure rests on ("Based on 5 weeks
+    to …"), not always "8 weeks".
+  - **Stock (decisions D-19, D-20).** One Stock card on the Overview instead of two that disagreed. Over a year reads
+    "1 year+", under a day "Today"; amber "Running out" only at 7 days or fewer, otherwise "In stock". Quantities keep
+    3 decimals (0.001 kg no longer shows as 0). Units sit after "Stock:", so "bottle (500 ml)" needs no guessed plural.
+    Items still gathering history are now listed, not only counted.
+  - **Design_System.md.** One headline amount plus a `StatList` instead of a grid of boxes (§1.2, §1.3, §4.3) — this
+    also fixed figures overlapping at tablet width from about ₱10M. Sentence-case labels (§1.5, §7). Trend badge has
+    its icon (§3). Notes carry an icon (§5.3). "No sales recorded yet" has Go to Sales (§5.3). "View all" like the
+    other Overview sections.
+  - **Charts.** Axis amounts are compact (`moneyShort`: "₱120M"), which stops "₱120,000,000" being cut to
+    "20,000,000". This applies to every chart in the app (Overview, Sales, Expense, Profit, Cash flow reports).
+  - **Accessibility (§6).** The day-by-day figures are also a screen-reader list, and the chart is keyboard-reachable
+    (Recharts accessibility layer).
+  - **Wording.** "Only sold on 1 of 8 Wednesdays"; the no-figure list names each weekday; "Saturday, Sunday or Monday".
+  - **Phones.** A long headline amount steps down a size below 640 px instead of wrapping mid-number. `StatList` rows
+    with a long amount (12+ characters) put it on its own line below 480 px (`.row-long` in `app/globals.css`), so the
+    label is never squeezed to one letter a line. Applies to every `StatList` in the app; wider screens unchanged.
+  - **Test data.** A dev-only "Max amounts" option on the demo data switch (`lib/qa-data.tsx`): ₱100,000,000 sales
+    (the per-sale limit since migration 035) and stock at the database's edges. Never in production builds.
+- **Why:** owner asked for a UI/UX check, then a `break-ui` pass and a Design_System.md check, then "plan for all" and
+  "Go" (21–22 Nov 2026).
+- **Files:** `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`, `components/StockRow.tsx`,
+  `components/ui.tsx`, `components/AppShell.tsx`, `app/globals.css`, `lib/analytics.ts`, `lib/format.ts`,
+  `lib/qa-data.tsx`, `lib/analytics.test.ts`, `supabase/migrations/040_analytics_review_fixes_2.sql`,
+  `supabase/tests/16_test_040_review_fixes.sql`.
+- **Security / Speed:** Security.md 4 and 7 re-checked for the 040 change (only the returned `trend` field changed;
+  same permission checks, grants and invoker rights). No new queries; the Overview Stock card reuses the run-out data
+  it already loaded.
+- **Verified:** `npm test` 56 of 56, also with TZ=America/New_York; type-check and `npm run build` pass. Scratch
+  Postgres 17: all migrations from empty, 040 re-applied; test 16 12 of 12 PASS (new check r9: no trend at 40 days, a
+  trend at 70); tests 09, 10, 14, 15 no errors and all 65 expected values match. Demo mode in the browser: normal,
+  worst case, empty and Max amounts, at 320, 700 and 1280 px, light and dark: no sideways scroll, no overlapping
+  figures, no squeezed labels on these screens, no new console errors; Go to Sales opens Sales. **Not checked:** lint
+  (not configured), a real screen reader, the live project (040 not applied).
+- **How to undo:** revert the commit that adds this entry.
+- **Follow-up:** the Overview's own money rows (Cash received, Gross profit, Net profit, a `BalanceRow`, not a
+  `StatList`) still squeeze their labels at 320 px with amounts in the billions — older code, outside this change.
+  Text sizes are in px, so a phone's large-text setting does not enlarge them: planned as its own branch.
 
 ### 2026-11-21 — [Fixed] Analytics review fixes on the analytics-033 branch (migration 040)
 

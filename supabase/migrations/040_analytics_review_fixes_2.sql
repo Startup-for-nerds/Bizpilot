@@ -11,6 +11,7 @@
 --   4 the month total leaves out the rest of today           today adds whatever its usual figure still exceeds
 --                                                            what has been taken so far (never below zero)
 --   6 a shop on its first day is told "no sales yet"         a separate reason, 'first_day'
+--   UI  "Steady against last month" with no last month       'trend' is null unless an earlier 4 weeks exists
 --
 -- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. Decisions D-04, D-13, D-16, D-18. No permission, grant
 -- or row-level rule changes; both functions stay SECURITY INVOKER with the same two permission checks as 039.
@@ -39,6 +40,7 @@ declare
   v_total numeric;
   v_counted int;
   v_trend numeric := 1;
+  v_trend_known boolean := false;   -- UI review: no trend is reported without an earlier 4 weeks to compare
   v_recent numeric;
   v_prior numeric;
   v_month_actual numeric;
@@ -180,6 +182,7 @@ begin
     into v_recent, v_prior;
   if v_first <= v_end - 55 and v_prior > 0 then
     v_trend := least(greatest(v_recent / v_prior, 0.7), 1.3);
+    v_trend_known := true;
   end if;
 
   with daily as (
@@ -281,7 +284,9 @@ begin
     'enough_data', true, 'reason', null, 'as_of', v_today,
     'history_days', v_history, 'needs_days', v_min_history,
     'needs_weekday', v_min_weekday, 'needs_selling_days', v_min_selling,
-    'from', v_from, 'to', v_end, 'trend', round(v_trend, 4),
+    -- null, not 1, when there was nothing to compare: the screen used to say "Steady against last month" for a shop
+    -- with no last month (UI review, 21 Nov 2026). The projections still use 1, i.e. no adjustment.
+    'from', v_from, 'to', v_end, 'trend', case when v_trend_known then round(v_trend, 4) end,
     'so_far', v_so_far,
     'weekday_median', v_dow,
     'days', coalesce(v_days_out, '[]'::jsonb),

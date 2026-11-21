@@ -571,3 +571,19 @@ whole. It only replaces the same two functions, so re-running it is safe.
 **Permissions — unchanged, check once**
 - [ ] **A staff login without "See reports" still sees no forecast**, and can still see the stock card on the
       Overview.
+
+## 42. Insights and Overview look and wording (no database change beyond 040)
+
+Open the app in demo mode on your own machine and use the grey switch at the bottom.
+
+- [ ] **Overview has one Stock card**, not two. Each item appears once, with one status, and says when it runs out
+      ("Runs out in 2 days") or, if that is not known, "Reorder at …".
+- [ ] **"Worst case" → Insights:** no ₱0.00 forecast. It says "Not enough to project yet", and each blank day names its
+      weekday ("Only sold on 1 of 8 Wednesdays").
+- [ ] **"Max amounts" → Insights:** the stock list shows "Today" for items that run out today, "1 year+" for the
+      1,000,000 bottles, "0.001 kg" for saffron (not 0), and only near items are amber "Running out".
+- [ ] **The chart's side labels** read "₱30M, ₱60M…", not cut-off numbers. Same on the Overview and Reports charts.
+- [ ] **On a phone (or a narrow window)** with "Max amounts", the big figures fit on one line and "This month so far"
+      reads normally above its amount.
+- [ ] **"Empty" → Insights:** "No sales recorded yet" has a Go to Sales button that opens Sales.
+- [ ] **No labels in ALL CAPS** on either screen.

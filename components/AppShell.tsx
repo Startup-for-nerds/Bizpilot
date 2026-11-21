@@ -171,7 +171,7 @@ export default function AppShell() {
             section === "Customers" ? <Customers /> :
             section === "Employees" ? <Employees /> :
             section === "Reports" && can("view_reports") ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
-            section === "Insights" && can("view_reports") ? <Insights key={nav.n} /> :
+            section === "Insights" && can("view_reports") ? <Insights key={nav.n} goTo={setSection} /> :
             section === "Projects" && hasModule(business, "projects") && can("view_projects") ? <Projects key={nav.n} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
             section === "Menu" && hasModule(business, "menu") && can("view_costs") ? <MenuPage /> :

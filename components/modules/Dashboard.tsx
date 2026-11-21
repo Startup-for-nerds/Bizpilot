@@ -2,20 +2,19 @@
 
 import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Info, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
-import { accuracyLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
-         type Forecast, type StockRunout } from "@/lib/analytics";
+import { accuracyLabel, hasProjection, RUNNING_OUT_DAYS, trimQty, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
+         type Forecast, type StockItem, type StockRunout } from "@/lib/analytics";
 import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
-import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State } from "../ui";
+import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State, StatList } from "../ui";
 import { PayState } from "./Sales";
-import { StockRow } from "../StockRow";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
 import { projectStats, PROJECT_STATUS } from "@/lib/projects";
@@ -60,7 +59,6 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   const avgFood = withPct.length ? Math.round((withPct.reduce((t, d) => t + (d.c.foodCostPct ?? 0), 0) / withPct.length) * 10) / 10 : null;
   const reviewDishes = [...withPct].filter((d) => foodCostBand(d.c.foodCostPct) !== "healthy").sort((a, b) => (b.c.foodCostPct ?? 0) - (a.c.foodCostPct ?? 0)).slice(0, 4);
   const stockSum = useMemo(() => summarizeStock(products.rows), [products.rows]);
-  const lowItems = useMemo(() => products.rows.filter((p) => isTracked(p) && p.is_active && stockState(p) !== "ok").sort((a, b) => stockOf(a) - stockOf(b)).slice(0, 5), [products.rows]);
   const inventoryOn = hasModule(business, "inventory") && stockSum.tracked > 0;
   const [preset, setPreset] = useState<Preset>("30d");
   const [customFrom, setCustomFrom] = useState("");
@@ -91,7 +89,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
     deps: [business?.id, canForecast],
   });
 
-  // "Running out soon" (brief step 2). Quantities are not a report, so this needs no "See reports" - only the
+  // Run-out figures for the Stock card (brief step 2). Quantities are not a report, so this needs no "See reports" - only the
   // inventory module, matching what the database asks for in migration 037.
   const stockOn = hasModule(business, "inventory");
   const stockSoon = useInsight<StockRunout>({
@@ -101,6 +99,22 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
     load: () => fetchStockRunout(business!.id, 50),
     deps: [business?.id, stockOn],
   });
+
+  // One Stock card (UI review, 21 Nov 2026): items that are out, under their reorder level, OR run out within a week
+  // by the run-out figures. Before, a second "Running out soon" card could call the same item "Running out" while
+  // this one called it "Running low", or warn about an item this card said was fine.
+  const restock = useMemo(() => {
+    const runs = new Map((stockSoon.data?.items ?? []).map((i) => [i.product_id, i]));
+    const days = (x: { soon: boolean; run?: StockItem }) => (x.soon && x.run?.days_left != null ? x.run.days_left : Infinity);
+    return products.rows.filter((p) => isTracked(p) && p.is_active).map((p) => {
+      const run = runs.get(p.id);
+      const out = stockState(p) === "out";
+      const soon = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
+      return { p, run, out, soon, low: stockState(p) === "low" };
+    }).filter((x) => x.out || x.soon || x.low)
+      .sort((a, b) => Number(b.out) - Number(a.out) || days(a) - days(b)
+        || stockOf(a.p) - stockOf(b.p) || a.p.name.localeCompare(b.p.name));
+  }, [products.rows, stockSoon.data]);
 
   const [picked, setPicked] = useState<string | null>(null);
   const pickedRange = (k: string) => {
@@ -251,12 +265,12 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
 
             {canForecast && (() => {
               const f = forecast.data;
-              // Migration 039: a shop under 4 weeks old now gets a figure too, but a weaker one. The Overview is a
-              // glance surface, so the warning has to be in the headings themselves - nobody reads a footnote here.
+              // Migration 039: a shop under 4 weeks old gets a figure too, but a weaker one. The Overview is a glance
+              // surface, so the warning is in the labels themselves - nobody reads a footnote here.
               const rough = f?.mode === "simple";
               return (
               <Section title="What is coming" note="From your own sales, not a guess at your industry"
-                       action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
+                       action={<button className="link" onClick={() => goTo("Insights")}>View all</button>}>
                 {forecast.loading ? <div className="card p-4 sm:p-5"><SkeletonStats rows={2} label="Loading the forecast" /></div>
                   : forecast.error ? null /* the Insights tab explains it properly; the Overview stays quiet */
                   : !f ? null
@@ -271,67 +285,41 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                         </p>
                       )}
                     </div>
-                  ) : (
-                    <div className="card p-4 sm:p-5">
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            {rough ? "Roughly, next 7 days" : "Projected, next 7 days"}
-                          </p>
-                          <p className="mt-1 text-2xl font-extrabold tabular">{money(f.total ?? 0)}</p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {rough
-                              ? `A rough figure from ${f.history_days} days of sales`
-                              : f.days_counted === f.days_asked
-                                ? "Every day has a figure"
-                                : `${f.days_counted} of ${f.days_asked} days have a figure`}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-                            {rough ? "This month, rough" : "This month"}
-                          </p>
-                          <p className="mt-1 text-2xl font-extrabold tabular">{money(f.month_total ?? 0)}</p>
-                          <p className="mt-0.5 text-xs text-slate-500">
-                            {money(f.month_actual_so_far ?? 0)} so far, {money(f.month_projected_rest ?? 0)} still to come
-                          </p>
-                        </div>
+                  ) : !hasProjection(f) ? (
+                    // No coming day has a real figure: PHP 0.00 here would read as "you will sell nothing" (UI review).
+                    <>
+                      <div className="card p-4 sm:p-5">
+                        <NotEnoughYet compact title="Not enough to project yet"
+                          detail="None of the next 7 days has sold often enough on its weekday to give a figure." />
                       </div>
+                      <StatList className="mt-3" items={[{ label: "This month so far", value: money(f.month_actual_so_far ?? 0), note: "Actual sales, today included" }]} />
+                    </>
+                  ) : (
+                    <>
+                      <StatList items={[
+                        { label: rough ? "Roughly, next 7 days" : "Projected, next 7 days", value: money(f.total ?? 0),
+                          note: rough ? `A rough figure from ${f.history_days} days of sales`
+                            : f.days_counted === f.days_asked ? "Every day has a figure"
+                            : `${f.days_counted} of ${f.days_asked} days have a figure` },
+                        { label: rough ? "This month, rough" : "This month", value: money(f.month_total ?? 0),
+                          note: `${money(f.month_actual_so_far ?? 0)} so far, ${money(f.month_projected_rest ?? 0)} still to come` },
+                      ]} />
                       {rough && (f.weekday_in_days ?? 0) > 0 && (
-                        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                          Every day is treated the same for now. Day-by-day patterns start in about{" "}
-                          {f.weekday_in_days} {f.weekday_in_days === 1 ? "day" : "days"}.
+                        <p className="mt-3 flex items-start gap-2 text-xs text-slate-600">
+                          <Info size={16} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
+                          <span>Every day is treated the same for now. Day-by-day patterns start in about{" "}
+                          {f.weekday_in_days} {f.weekday_in_days === 1 ? "day" : "days"}.</span>
                         </p>
                       )}
                       {f.usually_within_percent != null && (
-                        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
-                          Checked against the last 4 weeks: {accuracyLabel(f.usually_within_percent).toLowerCase()}.
+                        <p className="mt-3 flex items-start gap-2 text-xs text-slate-600">
+                          <Info size={16} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
+                          <span>Checked against the last 4 weeks: {accuracyLabel(f.usually_within_percent).toLowerCase()}.</span>
                         </p>
                       )}
-                    </div>
+                    </>
                   )}
               </Section>
-              );
-            })()}
-
-            {stockOn && (() => {
-              // Only what is urgent belongs on the Overview: out of stock now, or running out within a week. The
-              // full list, the dead stock and the items still gathering history all live on the Insights tab.
-              const urgent = (stockSoon.data?.items ?? []).filter(
-                (i) => i.status === "out_now" || (i.status === "ok" && (i.days_left ?? 99) <= 7));
-              if (!urgent.length) return null;     // nothing to warn about: say nothing rather than fill space
-              return (
-                <Section title="Running out soon" note="Within the next 7 days, soonest first"
-                         action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
-                  <div className="list">
-                    {urgent.slice(0, 5).map((i) => <StockRow key={i.product_id} item={i} />)}
-                  </div>
-                  {urgent.length > 5 && (
-                    <p className="mt-2 text-xs text-slate-500">
-                      and {urgent.length - 5} more on the Insights tab
-                    </p>
-                  )}
-                </Section>
               );
             })()}
 
@@ -402,11 +390,26 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               <Section title="Stock" action={<button className="link" onClick={() => goTo("Inventory", { status: "attention" })}>View all</button>}>
                 <div className="list">
                   <BalanceRow title={costs ? "Stock value" : "Units in stock"} amount={costs ? money(stockSum.costValue) : qty(stockSum.units)} detail={costs ? `${qty(stockSum.units)} units at cost, ${money(stockSum.retailValue)} at selling price` : "Products you track"} onOpen={() => goTo("Inventory")}
-                    state={stockSum.low + stockSum.out > 0 ? <State tone="warn" icon={AlertTriangle}>{stockSum.low + stockSum.out} to restock</State> : <State tone="pos" icon={Check}>All stocked</State>} />
-                  {lowItems.map((p) => (
-                    <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{qty(stockOf(p))} {p.unit}</span>
-                      <span className="row-detail">Reorder at {qty(Number(p.reorder_level ?? 0))}</span>{stockState(p) === "out" ? <State tone="neg" icon={AlertTriangle}>Out of stock</State> : <State tone="warn" icon={AlertTriangle}>Running low</State>}</div>
-                  ))}
+                    state={restock.length > 0 ? <State tone="warn" icon={AlertTriangle}>{restock.length} to restock</State> : <State tone="pos" icon={Check}>All stocked</State>} />
+                  {restock.slice(0, 5).map(({ p, run, out, soon }) => {
+                    const reorder = Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null;
+                    const when = soon && run?.days_left != null
+                      ? (run.days_left === 0 ? "runs out today" : `runs out in ${run.days_left} ${run.days_left === 1 ? "day" : "days"}`)
+                      : out && run?.daily_use ? `was selling about ${trimQty(run.daily_use)} a day` : null;
+                    const detail = [when, reorder].filter(Boolean).join(", ");
+                    return (
+                      <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{qty(stockOf(p))} {p.unit}</span>
+                        <span className="row-detail">{detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : "Tracked item"}</span>
+                        {out ? <State tone="neg" icon={AlertTriangle}>Out of stock</State>
+                          : soon ? <State tone="warn" icon={AlertTriangle}>Running out</State>
+                          : <State tone="warn" icon={AlertTriangle}>Running low</State>}</div>
+                    );
+                  })}
+                  {restock.length > 5 && (
+                    <button type="button" className="row" onClick={() => goTo("Inventory", { status: "attention" })}>
+                      <span className="row-title text-slate-500">and {restock.length - 5} more to restock</span><span /><span /><span />
+                    </button>
+                  )}
                 </div>
               </Section>
             )}

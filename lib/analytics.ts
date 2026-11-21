@@ -312,7 +312,8 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
 
   return {
     ...common, mode: "weekday", enough_data: true, reason: null, needs_days: MIN_HISTORY,
-    trend: 1, days: out,
+    // Like migration 040: no trend until there is a whole earlier 4 weeks to compare with.
+    trend: historyDays >= WINDOW ? 1 : null, days: out,
     total: round2(total), days_counted: counted, days_asked: days,
     daily_average: counted ? round2(total / counted) : 0,
     month_actual_so_far: monthActual,
@@ -386,9 +387,9 @@ export function basisLabel(d: ForecastDay): string | null {
     case "simple": return null;     // the caveat belongs once under the whole section, not on all 14 days
     case "closed": return "Never sells on this day";
     case "too_few_selling_days":
-      return `Only sold on ${d.days_with_sales} of ${d.weeks_seen}`;
+      return `Only sold on ${d.days_with_sales} of ${d.weeks_seen} ${weekdayName(d.weekday)}s`;
     case "too_few_weeks":
-      return `Only ${d.weeks_seen} so far, needs ${MIN_WEEKDAY}`;
+      return `Only ${d.weeks_seen} ${weekdayName(d.weekday)}${d.weeks_seen === 1 ? "" : "s"} so far, needs ${MIN_WEEKDAY}`;
   }
 }
 
@@ -432,15 +433,49 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
  */
 export const accuracyLabel = (pct: number) => `Off by about ${pct}% on average`;
 
-/** A quantity for the screen: whole where it can be, at most 2 decimals ("4.29 a day", never "4.2857"). */
+/**
+ * A quantity for the screen: whole where it can be, at most 3 decimals, the most BizPilot stores (Agents.md §10).
+ * "4.286 a day", never "4.2857"; and 0.001 kg stays 0.001, never "0".
+ */
 export function trimQty(n: number): string {
   const v = Number(n);
   if (!Number.isFinite(v)) return "0";
-  return (Math.round(v * 100) / 100).toLocaleString("en-PH", { maximumFractionDigits: 2 });
+  return v.toLocaleString("en-PH", { maximumFractionDigits: 3 });
 }
 
+/** "Saturday, Sunday or Monday": a list joined the way a person writes it. */
+export const listOr = (items: string[]) => new Intl.ListFormat("en-GB", { type: "disjunction" }).format(items);
+
+/** True when at least one coming day carries a real figure. Closed days alone are not a projection. */
+export const hasProjection = (f: Forecast) => f.mode === "simple" || f.days.some((d) => d.basis === "ok");
+
+/** What a forecast rests on, in words: "Based on 5 weeks to Nov 20, 2026". */
+export function basedOnLabel(f: Forecast, dateLabel: (s: string) => string): string | null {
+  if (!f.to || f.mode === "none") return null;
+  if (f.mode === "simple") return `Based on ${f.history_days} days to ${dateLabel(f.to)}`;
+  const weeks = Math.floor(f.history_days / 7);
+  return `Based on ${weeks} weeks to ${dateLabel(f.to)}`;
+}
+
+/** The days-left column of a stock row, and the words that go with it (review of 21 Nov 2026, findings 4 and 5). */
+export const RUNNING_OUT_DAYS = 7;
+export function stockTiming(i: StockItem, date: (s: string) => string = (x) => x): { amount: string; unit: string; when: string | null; urgent: boolean } {
+  if (i.status === "out_now") return { amount: "0", unit: "days", when: null, urgent: true };
+  if (i.status !== "ok" || i.days_left == null) return { amount: "—", unit: "", when: null, urgent: false };
+  if (i.days_left === 0) return { amount: "Today", unit: "", when: "runs out today", urgent: true };
+  if (i.days_left > 365) return { amount: "1 year+", unit: "", when: "more than a year of stock", urgent: false };
+  return {
+    amount: i.days_left.toLocaleString("en-PH"),
+    unit: i.days_left === 1 ? "day" : "days",
+    when: i.runout_date ? `runs out ${date(i.runout_date)}` : null,
+    urgent: i.days_left <= RUNNING_OUT_DAYS,
+  };
+}
+
+export const IN_STOCK = { label: "In stock", tone: "muted" as const };
+
 export const STOCK_WORDS: Record<StockStatus, { label: string; tone: "pos" | "neg" | "warn" | "muted" }> = {
-  ok:              { label: "Running out",      tone: "warn" },
+  ok:              { label: "Running out",      tone: "warn" },   // only when stockTiming().urgent; else IN_STOCK
   out_now:         { label: "Out of stock",     tone: "neg" },
   not_selling:     { label: "Not selling",      tone: "muted" },
   not_enough_data: { label: "Gathering history", tone: "muted" },
