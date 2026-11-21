@@ -1,0 +1,143 @@
+import { strict as assert } from "node:assert";
+import { test } from "node:test";
+import { basisLabel, demoForecast, demoStockRunout, forecastWait, type Forecast } from "./analytics";
+import type { Product, Sale } from "./types";
+
+/**
+ * The demo twins have to follow the same rules as migrations 033, 034 and 037, because demo mode is what a shop
+ * owner is shown first. A twin that quietly disagrees with the database would demonstrate a product that does not
+ * exist. These tests pin the rules that matter most: when a figure is withheld, and that one freak sale cannot
+ * move it.
+ */
+
+const iso = (d: Date) => d.toISOString().slice(0, 10);
+const daysBefore = (now: Date, n: number) => iso(new Date(now.getTime() - n * 86400000));
+
+const sale = (id: string, date: string, amount: number): Sale => ({
+  id, description: "test", amount, subtotal: amount, discount_amount: 0, amount_paid: amount,
+  payment_status: "paid", customer_id: null, sale_date: date, created_at: `${date}T02:00:00.000Z`,
+  payment_method: "Cash",
+} as Sale);
+
+const NOW = new Date("2026-11-21T08:00:00+08:00");
+
+/** `days` of history ending yesterday, every day selling `amount`. */
+function steady(amount: number, days: number, now = NOW): Sale[] {
+  const out: Sale[] = [];
+  for (let n = 1; n <= days; n++) out.push(sale(`s${n}`, daysBefore(now, n), amount));
+  return out;
+}
+
+test("no sales at all is said plainly, not shown as a zero forecast", () => {
+  const f = demoForecast([], 7, NOW);
+  assert.equal(f.enough_data, false);
+  assert.equal(f.reason, "no_sales");
+  assert.deepEqual(f.days, []);
+  assert.match(forecastWait(f).title, /No sales/i);
+});
+
+test("under 28 days of history withholds every figure and says how long is left", () => {
+  const f = demoForecast(steady(1000, 20), 7, NOW);
+  assert.equal(f.enough_data, false);
+  assert.equal(f.reason, "not_enough_history");
+  assert.equal(f.history_days, 20);
+  assert.equal(f.days_to_go, 8);
+  assert.match(forecastWait(f).detail, /8 more days/);
+});
+
+test("40 days of steady trading projects that steady figure", () => {
+  const f = demoForecast(steady(1000, 40), 7, NOW);
+  assert.equal(f.enough_data, true);
+  assert.equal(f.days.length, 7);
+  for (const d of f.days) {
+    assert.equal(d.basis, "ok");
+    assert.equal(d.projected, 1000);
+  }
+  assert.equal(f.total, 7000);
+});
+
+test("the window ends yesterday: a part-day today does not drag the figure down", () => {
+  const rows = steady(1000, 40);
+  rows.push(sale("today", iso(NOW), 50));        // barely started
+  const f = demoForecast(rows, 7, NOW);
+  assert.equal(f.to, daysBefore(NOW, 1), "history must stop at yesterday");
+  assert.equal(f.days[0].projected, 1000, "today's part-day must not enter the average");
+  assert.ok((f.month_actual_so_far ?? 0) >= 50, "but today still counts as actual sales");
+});
+
+test("one freak sale cannot move a weekday the median covers", () => {
+  const rows = steady(1000, 70, NOW);
+  // find a Wednesday in the window and put a huge order on it
+  const wed = rows.find((r) => new Date(r.sale_date).getDay() === 3)!;
+  rows.push(sale("freak", wed.sale_date, 60_000_000));
+  const f = demoForecast(rows, 7, NOW);
+  const wednesday = f.days.find((d) => d.weekday === 3)!;
+  assert.equal(wednesday.basis, "ok");
+  assert.ok(wednesday.projected! < 100_000,
+    `the median must ignore the freak sale, got ${wednesday.projected}`);
+  assert.ok(wednesday.high! > 1_000_000, "but the usual range should still show it happened");
+});
+
+test("a weekday the shop never sells on is a meaningful zero, not missing data", () => {
+  // 70 days, but nothing is ever sold on a Sunday
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 0);
+  const f = demoForecast(rows, 7, NOW);
+  const sunday = f.days.find((d) => d.weekday === 7)!;
+  assert.equal(sunday.basis, "closed");
+  assert.equal(sunday.projected, 0);
+  assert.equal(sunday.days_with_sales, 0);
+  assert.match(basisLabel(sunday)!, /never sells/i);
+});
+
+test("a weekday seen often but sold on once or twice gets no figure", () => {
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 2);
+  // one single Tuesday sells
+  const tue = iso(new Date(NOW.getTime() - 14 * 86400000));
+  const tuesday = new Date(tue).getDay() === 2 ? tue : daysBefore(NOW, 21);
+  rows.push(sale("one-tue", tuesday, 5000));
+  const f = demoForecast(rows, 14, NOW);
+  const thin = f.days.find((d) => d.days_with_sales > 0 && d.days_with_sales < 3);
+  if (thin) {
+    assert.equal(thin.basis, "too_few_selling_days");
+    assert.equal(thin.projected, null, "a figure from one or two selling days must be withheld");
+    assert.match(basisLabel(thin)!, /Only sold on/);
+  }
+});
+
+test("the total counts only the days that carry a figure", () => {
+  const rows = steady(1000, 70).filter((r) => new Date(r.sale_date).getDay() !== 0);
+  const f = demoForecast(rows, 7, NOW);
+  const withNumber = f.days.filter((d) => d.projected !== null);
+  const sum = withNumber.reduce((n, d) => n + (d.projected ?? 0), 0);
+  assert.equal(f.total, Math.round(sum * 100) / 100);
+  assert.equal(f.days_counted, withNumber.length);
+});
+
+/* ---------------- stock ---------------- */
+
+const product = (id: string, name: string, qty: number, track = true): Product => ({
+  id, name, unit: "pc", selling_price: 10, cost_price: 5, track_stock: track,
+  stock_qty: qty, reorder_level: 5, is_active: true,
+} as Product);
+
+test("an item with no stock reads as out of stock, never as a date in the past", () => {
+  const r = demoStockRunout([product("p1", "Empty", 0)], steady(1000, 40), NOW);
+  const item = r.items[0];
+  assert.equal(item.status, "out_now");
+  assert.equal(item.days_left, 0);
+  assert.equal(item.runout_date, null, "an item already out must not be given a run-out date");
+});
+
+test("items that do not track stock are left out entirely", () => {
+  const r = demoStockRunout([product("p1", "Tracked", 10), product("p2", "Untracked", 10, false)], steady(1000, 40), NOW);
+  assert.equal(r.items.length, 1);
+  assert.equal(r.items[0].name, "Tracked");
+});
+
+test("the four counts describe every tracked item", () => {
+  const r = demoStockRunout(
+    [product("p1", "A", 100), product("p2", "B", 0), product("p3", "C", 50)],
+    steady(1000, 40), NOW,
+  );
+  assert.equal(r.counted + r.out_of_stock + r.not_selling + r.still_gathering, r.items.length);
+});

@@ -16,11 +16,45 @@ const demoSale = (id: string, description: string, amount: number, paid: number,
   customer_id: customer, sale_date: dateOnly(n), created_at: daysAgo(n), payment_method: method,
 });
 
+/**
+ * Ten weeks of trading history, so the Stage 2 analytics can actually be shown in demo mode.
+ *
+ * Without this the demo has four sales over four days, and the forecast correctly refuses to say anything (decision
+ * D-04 needs 28 days), which means the feature cannot be demonstrated at all. The shape is deliberate rather than
+ * random, so the demo tells the same story every time it is opened:
+ *
+ *   * Sundays are closed. The forecast shows PHP 0.00 for a Sunday with the reason "never sells on this day" - a
+ *     meaningful zero, not missing data, which is the distinction migration 034 exists to make.
+ *   * Fridays and Saturdays take roughly twice a Monday, so the day-of-week pattern is visible rather than flat.
+ *   * One Wednesday carries a PHP 95,000 catering order. The median ignores it, so the Wednesday figure stays
+ *     ordinary while the "usual range" high still shows it happened. That is migration 037's main fix, visible.
+ *
+ * Amounts vary by a fixed rule, never at random, so two people looking at the demo see the same numbers.
+ */
+const HISTORY_DAYS = 70;
+const BY_WEEKDAY: Record<number, number> = { 1: 4200, 2: 3800, 3: 4600, 4: 5100, 5: 8800, 6: 9600, 0: 0 };
+
+const demoHistory = (): Sale[] => {
+  const rows: Sale[] = [];
+  for (let n = 4; n <= HISTORY_DAYS; n++) {
+    const d = new Date(Date.now() - n * 86400000);
+    const base = BY_WEEKDAY[d.getDay()];
+    if (!base) continue;                                   // Sunday: closed, so no row at all
+    const wobble = ((n * 37) % 11) - 5;                    // -5..+5 per cent, fixed per day
+    const amount = Math.round((base * (1 + wobble / 100)) / 50) * 50;
+    rows.push(demoSale(`sh${n}`, "Counter sales", amount, amount, n, n % 3 === 0 ? "GCash" : "Cash"));
+  }
+  // The freak order the median has to ignore. 38 days back lands on a weekday in every week of the year.
+  rows.push(demoSale("sh-big", "Catering order, office party", 95000, 95000, 38, "Bank transfer", "u2"));
+  return rows;
+};
+
 export const DEMO_SALES: Sale[] = qa("sales", [
   { ...demoSale("s1", "Website order #1048", 12800, 12800, 0, "GCash", "u1"), project_id: "pj1" },
   { ...demoSale("s2", "Walk-in purchase", 6450, 6450, 1, "Cash"), staff_id: "st2" },
   { ...demoSale("s3", "Service package", 9200, 4000, 2, "Bank transfer", "u2"), staff_id: "st1" },
   { ...demoSale("s4", "Product order #1045", 3850, 0, 3, "Cash", "u1"), project_id: "pj1" },
+  ...demoHistory(),
 ]);
 
 const demoExpense = (id: string, description: string, amount: number, n: number, category_id: string, payment_method: string, vendor: string | null = null): Expense => ({

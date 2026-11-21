@@ -3,7 +3,7 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { PAGE_SIZE } from "@/lib/useServerList";
 import { DateRangePicker } from "./DatePicker";
-import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Search, X, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Hourglass, Search, X, type LucideIcon } from "lucide-react";
 
 export function Modal({
   title, subtitle, onClose, children, wide,
@@ -319,6 +319,23 @@ export function LoadMore({ shown, total, hasMore, loading, onMore, noun = "recor
     <div className="flex flex-col items-center gap-2 border-t border-slate-100 px-5 py-4 text-xs text-slate-500 sm:flex-row sm:justify-between">
       <span>Showing {shown.toLocaleString("en-PH")}{total != null ? ` of ${total.toLocaleString("en-PH")}` : ""} {noun}, newest first</span>
       {hasMore && <button className="btn btn-light" disabled={loading} onClick={onMore}>{loading ? "Loading…" : "Load more"}</button>}
+    </div>
+  );
+}
+
+/**
+ * "Not enough data yet" — shown when an analytic is deliberately withholding a number (decision D-04).
+ *
+ * This is NOT an error and NOT an empty state, and it must not look like either. A forecast built on thin history is
+ * worse than no forecast, because one bad reorder suggestion loses a customer for good. So the screen says what is
+ * missing and roughly how long it will take, in words the owner can act on, and otherwise stays calm and neutral.
+ */
+export function NotEnoughYet({ title, detail, compact = false }: { title: string; detail: string; compact?: boolean }) {
+  return (
+    <div className={`rounded-xl border border-dashed border-slate-300 bg-slate-50 text-center ${compact ? "px-4 py-5" : "px-6 py-8"}`}>
+      <Hourglass size={compact ? 20 : 24} strokeWidth={1.75} className="mx-auto mb-2 text-slate-400" aria-hidden />
+      <p className={`font-semibold text-ink ${compact ? "text-sm" : "text-base"}`}>{title}</p>
+      <p className={`mx-auto mt-1 max-w-sm text-slate-500 ${compact ? "text-xs" : "text-sm"}`}>{detail}</p>
     </div>
   );
 }

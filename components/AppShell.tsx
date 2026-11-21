@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import {
-  AlertTriangle, BriefcaseBusiness, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Users, Wallet, X, type LucideIcon,
+  AlertTriangle, BriefcaseBusiness, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Sparkles, Users, Wallet, X, type LucideIcon,
 } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import type { NavFilter } from "@/lib/dashboard";
@@ -29,10 +29,11 @@ const Employees = screen(() => import("./modules/Employees"));
 const Projects = screen(() => import("./modules/Projects"));
 const SettingsPage = screen(() => import("./modules/Settings"));
 const MyWork = screen(() => import("./modules/MyWork"));
+const Insights = screen(() => import("./modules/Insights"));
 
 const BASE_NAV: { name: string; icon: LucideIcon }[] = [
   { name: "Overview", icon: LayoutDashboard }, { name: "Sales", icon: ShoppingBag }, { name: "Expenses", icon: Wallet },
-  { name: "Products & Services", icon: Package }, { name: "Customers", icon: Users }, { name: "Employees", icon: Contact }, { name: "Reports", icon: FileText },
+  { name: "Products & Services", icon: Package }, { name: "Customers", icon: Users }, { name: "Employees", icon: Contact }, { name: "Insights", icon: Sparkles }, { name: "Reports", icon: FileText },
   { name: "Settings", icon: Settings },
 ];
 
@@ -42,7 +43,7 @@ const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: 
 export default function AppShell() {
   const { business, user, isDemo, signOut, notice, notify, can, permsLoaded } = useWorkspace();
   // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
-  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => n.name !== "Reports" || can("view_reports"));
+  const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => (n.name !== "Reports" && n.name !== "Insights") || can("view_reports"));
   // Each section has its own address (/#reports). AppShell is never server-rendered (app/page.tsx shows a loader until
   // the workspace is ready), so the first frame can already read the address.
   const names = NAV.map((n) => n.name);
@@ -72,7 +73,7 @@ export default function AppShell() {
     window.history.replaceState(null, "", "#overview");
   }, [namesKey, nav.section]);
   // Screens behind a permission wait until this business's permissions are known, so they never open briefly for someone without it.
-  const waitsForPerms = !permsLoaded && (section === "Reports" || section === "Projects" || section === "Menu");
+  const waitsForPerms = !permsLoaded && (section === "Reports" || section === "Insights" || section === "Projects" || section === "Menu");
   // Computer sidebar: full or icons (remembered on this device, also set on <html> by the server). Phones and tablets: the menu drawer.
   const [bar, setBar] = useState<Sidebar>(() => currentSidebar());
   const aside = useRef<HTMLElement>(null);
@@ -170,6 +171,7 @@ export default function AppShell() {
             section === "Customers" ? <Customers /> :
             section === "Employees" ? <Employees /> :
             section === "Reports" && can("view_reports") ? <Reports key={nav.n} initial={nav.filter} goTo={setSection} /> :
+            section === "Insights" && can("view_reports") ? <Insights key={nav.n} /> :
             section === "Projects" && hasModule(business, "projects") && can("view_projects") ? <Projects key={nav.n} /> :
             section === "Services" && hasModule(business, "services") ? <Services key={nav.n} initialTab={nav.filter?.tab as never} /> :
             section === "Menu" && hasModule(business, "menu") && can("view_costs") ? <MenuPage /> :

@@ -6,12 +6,14 @@ import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Shopping
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
+import { demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
+         type Forecast, type StockRunout } from "@/lib/analytics";
 import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
-import { EmptyState, ErrorState, Modal, SkeletonRows, SkeletonStats, State } from "../ui";
+import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State } from "../ui";
 import { PayState } from "./Sales";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
@@ -76,6 +78,29 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
 
   const catId = (name: string) => (name === "Uncategorized" ? "none" : categories.rows.find((c) => c.kind === "expense" && c.name === name)?.id ?? "all");
   /** Chart click: choose between that day's (or month's) sales and expenses. */
+  // Projected sales for the Overview (decision D-05: forecasts appear here AND on the Insights tab). This Overview is
+  // already behind "See all sales"; the forecast also needs "See reports", so a person without it simply sees no card
+  // rather than an error.
+  const canForecast = can("view_reports") && can("view_all_sales");
+  const forecast = useInsight<Forecast>({
+    enabled: !!business?.id && canForecast,
+    isDemo,
+    demo: () => demoForecast(sales.rows, 7),
+    load: () => fetchForecast(business!.id, 7),
+    deps: [business?.id, canForecast],
+  });
+
+  // "Running out soon" (brief step 2). Quantities are not a report, so this needs no "See reports" - only the
+  // inventory module, matching what the database asks for in migration 037.
+  const stockOn = hasModule(business, "inventory");
+  const stockSoon = useInsight<StockRunout>({
+    enabled: !!business?.id && stockOn,
+    isDemo,
+    demo: () => demoStockRunout(products.rows, sales.rows),
+    load: () => fetchStockRunout(business!.id, 50),
+    deps: [business?.id, stockOn],
+  });
+
   const [picked, setPicked] = useState<string | null>(null);
   const pickedRange = (k: string) => {
     if (cur?.granularity === "month") { const [y, m] = k.split("-").map(Number); return { from: k.slice(0, 7) + "-01", to: dayKey(new Date(y, m, 0)) }; }
@@ -220,6 +245,81 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                     <button className="btn btn-light flex-1" onClick={() => { setPicked(null); goTo("Expenses", r); }}>View expenses</button>
                   </div>
                 </Modal>
+              );
+            })()}
+
+            {canForecast && (
+              <Section title="What is coming" note="From your own sales, not a guess at your industry"
+                       action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
+                {forecast.loading ? <div className="card p-4 sm:p-5"><SkeletonStats rows={2} label="Loading the forecast" /></div>
+                  : forecast.error ? null /* the Insights tab explains it properly; the Overview stays quiet */
+                  : !forecast.data ? null
+                  : !forecast.data.enough_data ? (
+                    <div className="card p-4 sm:p-5"><NotEnoughYet {...forecastWait(forecast.data)} compact /></div>
+                  ) : (
+                    <div className="card p-4 sm:p-5">
+                      <div className="grid gap-4 sm:grid-cols-2">
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Projected, next 7 days</p>
+                          <p className="mt-1 text-2xl font-extrabold tabular">{money(forecast.data.total ?? 0)}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {forecast.data.days_counted === forecast.data.days_asked
+                              ? "Every day has a figure"
+                              : `${forecast.data.days_counted} of ${forecast.data.days_asked} days have a figure`}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">This month</p>
+                          <p className="mt-1 text-2xl font-extrabold tabular">{money(forecast.data.month_total ?? 0)}</p>
+                          <p className="mt-0.5 text-xs text-slate-500">
+                            {money(forecast.data.month_actual_so_far ?? 0)} so far, {money(forecast.data.month_projected_rest ?? 0)} still to come
+                          </p>
+                        </div>
+                      </div>
+                      {forecast.data.usually_within_percent != null && (
+                        <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                          Over the last 4 weeks this method was usually within {forecast.data.usually_within_percent}%.
+                        </p>
+                      )}
+                    </div>
+                  )}
+              </Section>
+            )}
+
+            {stockOn && (() => {
+              // Only what is urgent belongs on the Overview: out of stock now, or running out within a week. The
+              // full list, the dead stock and the items still gathering history all live on the Insights tab.
+              const urgent = (stockSoon.data?.items ?? []).filter(
+                (i) => i.status === "out_now" || (i.status === "ok" && (i.days_left ?? 99) <= 7));
+              if (!urgent.length) return null;     // nothing to warn about: say nothing rather than fill space
+              return (
+                <Section title="Running out soon" note="Within the next 7 days, soonest first"
+                         action={<button className="link" onClick={() => goTo("Insights")}>See insights</button>}>
+                  <div className="list">
+                    {urgent.slice(0, 5).map((i) => (
+                      <div key={i.product_id} className="row">
+                        <span className="row-title">{i.name}</span>
+                        <span className="row-amount text-xl font-bold tabular">
+                          {i.status === "out_now" ? "0" : i.days_left}
+                          <span className="ml-1 text-sm font-medium text-slate-500">{i.days_left === 1 ? "day" : "days"}</span>
+                        </span>
+                        <span className="row-detail">
+                          {i.status === "out_now"
+                            ? (i.daily_use ? `Out of stock. About ${i.daily_use} a day were selling` : "Out of stock")
+                            : `${i.stock_qty}${i.unit ? ` ${i.unit}` : ""} left${i.runout_date ? `, runs out ${dateLabel(i.runout_date)}` : ""}`}
+                        </span>
+                        <State tone={i.status === "out_now" ? "neg" : "warn"}>
+                          {i.status === "out_now" ? "Out of stock" : "Running out"}
+                        </State>
+                      </div>
+                    ))}
+                  </div>
+                  {urgent.length > 5 && (
+                    <p className="mt-2 text-xs text-slate-500">
+                      and {urgent.length - 5} more on the Insights tab
+                    </p>
+                  )}
+                </Section>
               );
             })()}
 

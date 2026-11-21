@@ -123,6 +123,31 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-21 — [Added] The Insights tab and the Overview forecast card
+
+- **What changed:** the first screens for Stage 2. Migrations 033, 034 and 037 could answer two questions and nothing asked them; now something does.
+  - **New Insights tab**, next to Reports and behind the same "See reports" permission, loaded only when opened.
+  - **Projected sales:** the next 14 days as a bar chart, the next-14-day total, this month so far and the projected month total, the trend as a sentence ("Steady against last month") and, once there is enough history to check honestly, "usually within X%".
+  - **Days of stock left:** most urgent first, with the four statuses from 037 shown as four different things — a run-out date, out of stock, not selling, still gathering history. Dead stock is listed separately from new stock, because they are opposite problems.
+  - **Two Overview cards:** "What is coming" (decision D-05: forecasts appear in both places) and "Running out
+    soon", the items due to run out within 7 days, soonest first. The second one appears only when there is
+    something urgent to say, and needs only the inventory module, not "See reports" — quantities are not a report.
+    Both link into the tab.
+  - **`NotEnoughYet`**, one shared block for every "not enough data yet" case, in `components/ui.tsx`.
+- **Why:** Stage 2, and the only thing standing between the database work and anyone seeing it.
+- **Two rules run through the screen:** a number never looks more certain than it is, and "no number" is never shown as one thing. A day with no figure is listed with its reason in plain words ("Only sold on 1 of 6"); a day the shop never opens shows **₱0.00** and says so, because that is knowledge rather than missing data. The chart draws a closed day as no bar at all, so a line under it names the day and says the gap is a zero, not missing data.
+- **Feature / task:** Stage 2, screens for analytics 1 and 2.
+- **Files:** `lib/analytics.ts`, `lib/analytics.test.ts`, `components/modules/Insights.tsx`, `components/ui.tsx` (`NotEnoughYet`), `components/AppShell.tsx` (nav entry, permission gate, route), `components/modules/Dashboard.tsx` (both cards), `lib/demo-data.ts` (ten weeks of history).
+- **Demo mode:** the sample data had four sales over four days, so the forecast correctly refused and the feature could not be shown at all. It now carries ten weeks, shaped on purpose rather than at random: **Sundays closed** (so the meaningful zero is visible), Fridays and Saturdays about twice a Monday (so the weekday pattern is visible), and one ₱95,000 catering order on a single Wednesday (so the median ignoring it is visible). Two people opening the demo see the same numbers.
+- **Verified:** typecheck clean; **37 of 37 tests pass**, 11 of them new and covering the twins against the same rules as the SQL — the 28-day gate, the window ending yesterday, the median ignoring a ₱60M sale while the usual-range high still shows it, a closed day reading as a meaningful zero, and an out-of-stock item never getting a run-out date in the past. Production build compiles. Looked at in a real browser at **1280px and 360px, light and dark**: no console errors, no page errors, and **no horizontal overflow at 360px**.
+- **Not verified:** nobody has used this against a real signed-in business yet; the live data has too little history to show much. Owner check: checklist section 39.
+- **How to undo:** revert this commit. Nothing in the database changes, and the earlier screens are untouched.
+- **Known gap:** the brief asks the Insights chart to show the last 8 weeks of actual sales beside the projection.
+  It currently shows only the projection, because `sales_forecast` works the daily totals out internally but does
+  not return them. Adding them is a small change to the function, but the next migration number is spoken for
+  (038, role screens), so it waits rather than colliding.
+- **Follow-up:** analytics 3 to 6 (fast and slow movers, reorder suggestions, menu engineering, busiest days and hours). Busiest hours needs `sold_at`, which started collecting on 21 Nov, so it has no history yet.
+
 ### 2026-11-19 — [Docs] Roadmap brought up to date
 
 - **What changed:** `PROJECT_ROADMAP.md`: Download PDF marked as no bug (owner confirmed 19 Nov); the 19 Nov fixes and the five improvements now say "merged into `working`" instead of naming branches that are deleted; the sidebar line says version B (glide) was chosen; migration numbers say 001–036 are live; the rules point to `Optimization.md` instead of the retired `Performance.md`; the owner's open decisions drop Download PDF and Build E (built 13 Nov) and are renumbered.

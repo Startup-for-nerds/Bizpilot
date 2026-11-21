@@ -465,3 +465,37 @@ Leaving the last value as `null` is deliberate: it checks the function works out
 - [ ] **A genuinely new item is still held back.** First sold under two weeks ago → `"status": "not_enough_data"`, no numbers.
 - [ ] **The four counts add up.** `counted + out_of_stock + not_selling + still_gathering` equals your active stock-tracked products.
 - [ ] **New sales record their time.** Record a sale today, then check it in the SQL Editor: `select description, sold_at from sales order by created_at desc limit 5;` — today's sale has a time. Now record one with an older date: that one's `sold_at` stays empty, because the time isn't known. This is what busiest-hours will be built from, so it needs to start collecting now.
+
+## 39. The Insights tab and the Overview card (no database change)
+Nothing to run first; migrations 033, 034 and 037 are already on the live project. This is the first time the analytics appear on a screen, so it is worth a careful look.
+
+**Finding it**
+- [ ] **"Insights" is in the menu**, between Employees and Reports, with a sparkle icon.
+- [ ] **A cashier cannot see it.** Sign in as someone without "See reports": the menu item is absent. Typing `/#insights` in the address bar must not get them in either.
+- [ ] **The page has one heading**, not two.
+
+**Projected sales**
+- [ ] **It says what it is based on** — "Based on the 8 weeks to <date>" — and that date is **yesterday**, not today.
+- [ ] **A bar chart of the next 14 days**, with a figure above it for the 14-day total, this month so far, and the projected month total.
+- [ ] **A day with no figure is listed underneath with the reason**, in plain words such as "Only sold on 1 of 6". It must never be a blank space with nothing said.
+- [ ] **A day you never open shows as no bar**, with a line under the chart naming the day and saying it is a zero, not missing data. If you open every day, this line won't appear.
+- [ ] **The trend reads as a sentence** — "Steady against last month", or up/down by roughly a percentage.
+- [ ] **Accuracy is honest.** With under about 12 weeks of history it says *"Not enough past weeks yet to say how accurate this has been."* Once there is enough it shows "Usually within X%". A big number there means do not lean on the forecast, and that is the correct answer.
+- [ ] **A young business is told what it is waiting for**, for example "Projected sales start after 28 days of sales. There are 12 so far, so about 16 more days." Not an error, not a blank screen.
+
+**Days of stock left**
+- [ ] **Most urgent first**, each with days left, how much is on hand, roughly how much goes a day, and the run-out date.
+- [ ] **An item you have run out of** shows "Out of stock", **0 days** and **no run-out date**. If it has been selling, it also says roughly how many a day you were selling — that is what tells you how urgently to reorder.
+- [ ] **Stock that stopped selling is listed separately**, under "Not selling", with how much is sitting on the shelf. This is your dead stock and must not be mixed in with new items.
+- [ ] **A new item says it is still gathering history** rather than guessing.
+- [ ] **The badges along the top add up** to your active stock-tracked products.
+
+**The Overview**
+- [ ] **A "What is coming" card** on the Overview shows the next 7 days and this month, with a "See insights" link that opens the tab.
+- [ ] **A "Running out soon" card** lists the items due to run out within 7 days, soonest first. If nothing is urgent the card is absent — that is correct, not a fault.
+- [ ] **A stock clerk sees the stock card.** Someone with "Manage stock" but not "See reports" still sees "Running out soon", because quantities are not a report. They do not see "What is coming".
+- [ ] **A staff Overview has no card.** Someone without "See all sales" sees their own "My work" Overview and no forecast anywhere.
+
+**Everything, on a phone**
+- [ ] **At phone width** both sections stack, nothing runs off the side, and the chart stays readable.
+- [ ] **In dark mode** the chart, badges and text are all readable.

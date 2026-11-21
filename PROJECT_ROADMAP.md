@@ -80,8 +80,8 @@ No new infrastructure. Fastest to demonstrate. Every forecast must say **"not en
 
 | For | Analytics | Order |
 |---|---|---|
-| Both | ✅ **Projected sales** — migrations 033, 034 and 037. Weekday medians (not averages, so one freak sale cannot move it), a trend factor, a usual range, the month figure and an "usually within X%" accuracy check measured against the last 4 weeks. Applied to the live project 21 Nov. Database side only; no screen uses it | 1st |
-| Both | ✅ **Days of stock left and run-out dates** — migrations 033 and 037. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-17). Four statuses: has a date, out of stock now, not selling, still gathering. Applied to the live project 21 Nov. Database side only; no screen uses it | 2nd |
+| Both | ✅ **Projected sales** — migrations 033, 034 and 037. Weekday medians (not averages, so one freak sale cannot move it), a trend factor, a usual range, the month figure and an "usually within X%" accuracy check measured against the last 4 weeks. Applied to the live project 21 Nov. **Insights tab and Overview card built 21 Nov** | 1st |
+| Both | ✅ **Days of stock left and run-out dates** — migrations 033 and 037. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-17). Four statuses: has a date, out of stock now, not selling, still gathering. Applied to the live project 21 Nov. **Insights tab built 21 Nov** | 2nd |
 | Both | ⬜ Fast and slow movers, trend per item | 3rd |
 | Retail | Reorder suggestions; slow and dead stock | 4th |
 | Restaurants | Menu engineering (popularity against profit per dish); food cost trend | 5th |
@@ -92,10 +92,7 @@ No new infrastructure. Fastest to demonstrate. Every forecast must say **"not en
 
 Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff. Neither function built so far reads a cost, a price or a stock value, so neither needs that permission and neither can leak one.
 
-**Still to build for the two that are done (the database side is finished, the screens are not):**
-- The **Insights tab** and the **Overview forecast cards** (owner's answer 6: both).
-- Each projected day carries `basis` — `ok`, `closed`, `too_few_selling_days` or `too_few_weeks`. The screen must put that in plain words rather than leaving a blank cell: "closed Sundays" is knowledge, "only sold once in six Wednesdays" is a warning, and they must not look alike.
-- `stock_runout` returns `counted` and `skipped` over every tracked item, so the screen can honestly say "showing 50 of 2,400" and "120 still gathering history".
+**Built 21 Nov 2026:** the Insights tab (next to Reports, behind "See reports") and the Overview "What is coming" card, both covering analytics 1 and 2. Each projected day shows its `basis` in plain words rather than a blank cell, and a day the shop never opens reads as a meaningful ₱0.00 rather than missing data. Demo mode carries ten weeks of shaped sample history so the features can be shown without a database. Owner check: checklist section 39.
 
 ### Stage 3 — File import (CSV/Excel) ⬜
 Already planned after Phase 0.5; requirements and working defaults are in `docs/HISTORICAL_DATA_MIGRATION.md` (one record type at a time, owner/admin/manager only, 10 MB / 20,000 rows, skip-and-report bad rows).
