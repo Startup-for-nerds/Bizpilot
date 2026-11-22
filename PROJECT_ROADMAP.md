@@ -103,7 +103,7 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 | Change | Size | Needs from the owner |
 |---|---|---|
 | 🟡 **Role screens** (was "Overview show/hide switches"): owners and admins choose which screens and Overview sections managers and staff can use; hidden also means refused by the database | Medium, migration 038 | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-role-screens-design.md`); not built |
-| 🟡 **First-time Overview:** a "Get started" card whose steps tick themselves off | Small, no migration | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-get-started-card-design.md`); not built |
+| 🟡 **First-time Overview:** a "Get started" card whose steps tick themselves off | Small, no migration | **Built 22 Nov 2026 on `feat/get-started-card`** (owners, admins and managers only, owner's choice). Checked: tests, build, preview mode in light and dark at 1440 and 360 px. Not merged; owner check: checklist section 37 |
 | **Restaurant extras worth considering before launch:** waste and spoilage tracking | Medium. Not approved yet. | Whether it is needed for launch |
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.

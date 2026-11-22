@@ -423,3 +423,14 @@ Until custom SMTP is set up, only addresses in your Supabase team receive the em
 `npm run dev` on `feat/icon-and-404`.
 - [ ] The browser tab shows the BizPilot mark (dark green square with a briefcase).
 - [ ] Open `/does-not-exist`: "Page not found" in a BizPilot card; "Go to BizPilot" takes you to the app.
+
+## 37. "Get started" card on the Overview (branch `feat/get-started-card`, no database change)
+- [ ] Sign in as the owner of a **new, empty** business: the Overview shows **Get started** with "0 of N done". Steps: add a product, record a sale, add an expense, invite your team. Add stock appears only with Inventory on, and Build a dish only with Menu on.
+- [ ] Tap a step: it opens the right screen. Add an expense, go back to the Overview: that step shows **Done** with a tick.
+- [ ] **Hide for now:** the card disappears and stays hidden after a reload on this device. On another browser or phone it still shows.
+- [ ] Add a product and record a sale: the card is gone for good (also on other devices).
+- [ ] Sign in as a **manager**: the card shows without "Invite your team". Turn off "Manage stock" for them: "Add stock" disappears.
+- [ ] Sign in as **staff**: no card.
+- [ ] Open an established business (with sales): the card never appears, not even for a moment.
+- [ ] Phone (360 px) and computer, light and dark: nothing runs off the screen.
+
