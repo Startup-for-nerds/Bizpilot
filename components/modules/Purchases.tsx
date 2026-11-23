@@ -6,7 +6,7 @@ import { Plus, Search, ShoppingBag, Trash2, X } from "lucide-react";
 import { useWorkspace, type PurchaseDetail } from "@/lib/workspace";
 import { statusFor } from "@/lib/sales-calc";
 import { isTracked, qty } from "@/lib/inventory";
-import { dateLabel, dayKey, money, round2 } from "@/lib/format";
+import { dateLabel, dayKey, money, qtyUnit, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { PaymentStatus, Purchase } from "@/lib/types";
 import { Badge, ConfirmDialog, DateRange, EmptyState, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
@@ -148,7 +148,7 @@ function NewPurchase({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
           <div className="space-y-3">
             {lines.map((l, i) => (
               <div key={l.key} className="grid items-end gap-3 rounded-xl border border-slate-200 p-3 sm:grid-cols-[1fr_100px_130px_auto]">
-                <FormRow label={`Product ${i + 1}`}><select aria-label={`Product ${i + 1}`} className="field" value={l.productId} onChange={(e) => pick(l.key, e.target.value)}><option value="">Choose a product</option>{tracked.map((p) => <option key={p.id} value={p.id}>{p.name} ({qty(Number(p.stock_qty ?? 0))} {p.unit} in stock)</option>)}</select></FormRow>
+                <FormRow label={`Product ${i + 1}`}><select aria-label={`Product ${i + 1}`} className="field" value={l.productId} onChange={(e) => pick(l.key, e.target.value)}><option value="">Choose a product</option>{tracked.map((p) => <option key={p.id} value={p.id}>{p.name} ({qtyUnit(Number(p.stock_qty ?? 0), p.unit)} in stock)</option>)}</select></FormRow>
                 <FormRow label="Quantity"><input aria-label={`Purchase quantity ${i + 1}`} className="field" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></FormRow>
                 <FormRow label="Cost per unit"><input aria-label={`Cost per unit ${i + 1}`} className="field" type="number" min="0" step="0.01" value={l.cost} onChange={(e) => setLine(l.key, { cost: e.target.value })} /></FormRow>
                 <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="mb-1 rounded-lg p-2 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>

@@ -2,7 +2,7 @@
 
 import { AlertTriangle, Check } from "lucide-react";
 import { IN_STOCK, STOCK_WORDS, stockTiming, trimQty, type StockItem } from "@/lib/analytics";
-import { dateLabel } from "@/lib/format";
+import { dateLabel, qtyUnit } from "@/lib/format";
 import { State } from "./ui";
 
 /**
@@ -15,7 +15,7 @@ import { State } from "./ui";
  */
 export function StockRow({ item: i }: { item: StockItem }) {
   const t = stockTiming(i, dateLabel);
-  const stock = `Stock: ${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""}`;
+  const stock = `Stock: ${qtyUnit(Number(i.stock_qty), i.unit)}`;
   const rate = i.daily_use ? `about ${trimQty(i.daily_use)} a day` : null;
   const words = i.status === "ok" && !t.urgent ? IN_STOCK : STOCK_WORDS[i.status];
   return (

@@ -12,7 +12,7 @@ import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
-import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
+import { dateLabel, dayKey, money, moneyShort, qtyUnit, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State, StatList } from "../ui";
 import { PayState } from "./Sales";
 import { GetStartedCard } from "../GetStartedCard";
@@ -400,7 +400,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                       : out && run?.daily_use ? `was selling about ${trimQty(run.daily_use)} a day` : null;
                     const detail = [when, reorder].filter(Boolean).join(", ");
                     return (
-                      <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{qty(stockOf(p))} {p.unit}</span>
+                      <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{qtyUnit(stockOf(p), p.unit)}</span>
                         <span className="row-detail">{detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : "Tracked item"}</span>
                         {out ? <State tone="neg" icon={AlertTriangle}>Out of stock</State>
                           : soon ? <State tone="warn" icon={AlertTriangle}>Running out</State>

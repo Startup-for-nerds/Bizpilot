@@ -490,15 +490,9 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
  */
 export const accuracyLabel = (pct: number) => `Off by about ${pct}% on average`;
 
-/**
- * A quantity for the screen: whole where it can be, at most 3 decimals, the most BizPilot stores (Agents.md §10).
- * "4.286 a day", never "4.2857"; and 0.001 kg stays 0.001, never "0".
- */
-export function trimQty(n: number): string {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return "0";
-  return v.toLocaleString("en-PH", { maximumFractionDigits: 3 });
-}
+/** A quantity for the screen. Lives in format.ts with the other formatters; re-exported here
+ *  because every screen already imports it from analytics. */
+export { trimQty } from "./format";
 
 /** "Saturday, Sunday or Monday": a list joined the way a person writes it. */
 export const listOr = (items: string[]) => new Intl.ListFormat("en-GB", { type: "disjunction" }).format(items);

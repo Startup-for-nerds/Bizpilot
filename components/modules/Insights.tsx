@@ -9,7 +9,7 @@ import {
   accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
   hasProjection, listOr, simpleCaveat, trimQty, weekdayName, type Forecast, type SoFar, type StockRunout,
 } from "@/lib/analytics";
-import { money, moneyShort, dateLabel } from "@/lib/format";
+import { dateLabel, money, moneyShort, qtyUnit } from "@/lib/format";
 import { hasModule } from "@/lib/modules";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { Badge, ErrorState, NotEnoughYet, SkeletonStats, StatList, type Stat } from "../ui";
@@ -313,12 +313,12 @@ function StockSection({ data }: { data: Loaded<StockRunout> }) {
           <ItemList
             title={`Not selling: sold before, but nothing in ${s.window_days} days`}
             items={idle.map((i) => ({ id: i.product_id, name: i.name,
-                                      detail: `${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""} on the shelf` }))}
+                                      detail: `${qtyUnit(Number(i.stock_qty), i.unit)} on the shelf` }))}
           />
           <ItemList
             title={`Gathering history: under ${s.needs_days} days of selling`}
             items={gathering.map((i) => ({ id: i.product_id, name: i.name,
-                                           detail: `Stock: ${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""}` }))}
+                                           detail: `Stock: ${qtyUnit(Number(i.stock_qty), i.unit)}` }))}
           />
         </>
       )}

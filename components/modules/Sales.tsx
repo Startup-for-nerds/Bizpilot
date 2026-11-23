@@ -8,7 +8,7 @@ import { useWorkspace, type SaleDetail } from "@/lib/workspace";
 import { uid } from "@/lib/uid";
 import { calcSale, statusFor, type DraftLine } from "@/lib/sales-calc";
 import { isTracked, qty, stockOf } from "@/lib/inventory";
-import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
+import { dateLabel, dayKey, money, qtyUnit, round2, toNumber } from "@/lib/format";
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
@@ -230,7 +230,7 @@ function NewSale({ onClose }: { onClose: () => void }) {
                       const want = lines.filter((x) => x.productId === p.id).reduce((t, x) => t + num(x.qty), 0);
                       const left = stockOf(p) - want;
                       return <p className={`mt-1 text-xs ${left < 0 ? "font-semibold text-rose-600" : stockOf(p) <= Number(p.reorder_level ?? 0) ? "text-amber-600" : "text-slate-400"}`}>
-                        {qty(stockOf(p))} {p.unit} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
+                        {qtyUnit(stockOf(p), p.unit)} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
                     })()}
                   </div>
                   <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
