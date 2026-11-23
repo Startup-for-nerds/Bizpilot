@@ -101,3 +101,14 @@ export function demoSummary(sales: Sale[], expenses: Expense[], categories: Cate
 
 /** Filters the dashboard hands to another tab when you click a tile, chart point or list item. */
 export type NavFilter = { from?: string; to?: string; status?: string; q?: string; cat?: string; tab?: string };
+
+/**
+ * The "missing cost price" warning (audit 23 Nov 2026). The old wording told the owner to add cost prices in Products &
+ * Services even when the lines without one were one-off items typed into a sale, which have no product to add a cost
+ * to. The database does not say which kind the missing lines are, so the sentence covers both.
+ */
+export function costCoverageNote(pct: number | null, missing: number): string {
+  const lines = `${missing.toLocaleString("en-PH")} item line${missing === 1 ? "" : "s"}`;
+  return `Only ${pct ?? 0}% of product sales in this period have a cost price (${lines} without one), so profit is overstated. `
+    + "Add cost prices in Products & Services for items you sell regularly; one-off items typed into a sale have no cost to add.";
+}

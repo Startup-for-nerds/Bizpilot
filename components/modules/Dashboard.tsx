@@ -6,12 +6,12 @@ import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Info, Sh
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
-import { accuracyLabel, hasProjection, RUNNING_OUT_DAYS, trimQty, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
+import { accuracyLabel, hasProjection, rateLabel, RUNNING_OUT_DAYS, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
          type Forecast, type StockItem, type StockRunout } from "@/lib/analytics";
 import { hasModule } from "@/lib/modules";
 import { dishCost, foodCostBand } from "@/lib/menu";
-import { isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
-import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
+import { isTracked, qty, restockState, restockSummary, stockOf, summarizeStock } from "@/lib/inventory";
+import { PRESET_LABEL, costCoverageNote, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State, StatList } from "../ui";
 import { PayState } from "./Sales";
@@ -104,16 +104,14 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   // One Stock card (UI review, 21 Nov 2026): items that are out, under their reorder level, OR run out within a week
   // by the run-out figures. Before, a second "Running out soon" card could call the same item "Running out" while
   // this one called it "Running low", or warn about an item this card said was fine.
+  // The same rule as the Inventory screen (restockState in lib/inventory.ts), so both show the same count.
   const restock = useMemo(() => {
-    const runs = new Map((stockSoon.data?.items ?? []).map((i) => [i.product_id, i]));
-    const days = (x: { soon: boolean; run?: StockItem }) => (x.soon && x.run?.days_left != null ? x.run.days_left : Infinity);
-    return products.rows.filter((p) => isTracked(p) && p.is_active).map((p) => {
-      const run = runs.get(p.id);
-      const out = stockState(p) === "out";
-      const soon = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
-      return { p, run, out, soon, low: stockState(p) === "low" };
-    }).filter((x) => x.out || x.soon || x.low)
-      .sort((a, b) => Number(b.out) - Number(a.out) || days(a) - days(b)
+    const { byId } = restockSummary(products.rows, stockSoon.data?.items);
+    const days = (run?: StockItem) => (run?.status === "ok" && run.days_left != null ? run.days_left : Infinity);
+    return products.rows.filter((p) => isTracked(p) && p.is_active)
+      .map((p) => ({ p, run: byId.get(p.id), state: restockState(p, byId.get(p.id)) }))
+      .filter((x) => x.state !== null)
+      .sort((a, b) => Number(b.state === "out") - Number(a.state === "out") || days(a.run) - days(b.run)
         || stockOf(a.p) - stockOf(b.p) || a.p.name.localeCompare(b.p.name));
   }, [products.rows, stockSoon.data]);
 
@@ -205,7 +203,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               </div>
               {costs && !cur.costs_hidden && cur.gross_profit.coverage_pct != null && (cur.gross_profit.coverage_pct < 99.95 || cur.gross_profit.missing_cost_items > 0) && (
                 <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
-                  <span>Only {cur.gross_profit.coverage_pct}% of product sales in this period have a cost price ({cur.gross_profit.missing_cost_items} item line{cur.gross_profit.missing_cost_items === 1 ? "" : "s"} without one). Profit is overstated until you add cost prices in Products &amp; Services.</span>
+                  <span>{costCoverageNote(cur.gross_profit.coverage_pct, cur.gross_profit.missing_cost_items)}</span>
                 </p>
               )}
             </section>
@@ -328,7 +326,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             <Section title="Recent sales" action={<button className="link" onClick={() => goTo("Sales")}>View all</button>}>
               {cur.recent_sales.length === 0 ? <div className="card"><EmptyState icon={ShoppingBag} title="No sales yet" text="Sales you record will appear here." /></div> : (
                 <div className="list">{cur.recent_sales.map((s) => (
-                  <div key={s.id} className="row"><span className="row-title truncate">{s.description}</span><span className="row-amount">{money(Number(s.amount))}</span>
+                  <div key={s.id} className="row"><span className="row-title line-clamp-2" title={s.description}>{s.description}</span><span className="row-amount">{money(Number(s.amount))}</span>
                     <span className="row-detail">{dateLabel(s.sale_date)}</span><PayState status={s.payment_status} saleDate={s.sale_date} /></div>
                 ))}</div>
               )}
@@ -337,7 +335,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             <Section title="Recent expenses" action={<button className="link" onClick={() => goTo("Expenses")}>View all</button>}>
               {cur.recent_expenses.length === 0 ? <div className="card"><EmptyState icon={Wallet} title="No expenses yet" text="Expenses you record will appear here." /></div> : (
                 <div className="list">{cur.recent_expenses.map((e) => (
-                  <div key={e.id} className="row"><span className="row-title truncate">{e.description}</span><span className="row-amount">{money(Number(e.amount))}</span>
+                  <div key={e.id} className="row"><span className="row-title line-clamp-2" title={e.description}>{e.description}</span><span className="row-amount">{money(Number(e.amount))}</span>
                     <span className="row-detail">{dateLabel(e.expense_date)}, {e.category}</span><span /></div>
                 ))}</div>
               )}
@@ -352,7 +350,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                   <BalanceRow title="Owed on projects" amount={money(prj.owed)} detail={`${prj.openCount} open project${prj.openCount === 1 ? "" : "s"}, billed but not yet paid`} onOpen={() => goTo("Projects")}
                     state={prj.owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>} />
                   {prj.top.map(({ p, s }) => (
-                    <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{money(s.profit)}</span>
+                    <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{money(s.profit)}</span>
                       <span className="row-detail">{PROJECT_STATUS[p.status]}, profit so far</span>{s.profit < 0 ? <State tone="neg" icon={ArrowDownRight}>Losing money</State> : <span />}</div>
                   ))}
                   {prj.top.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">No open projects. Create one in Projects.</p>}
@@ -366,7 +364,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                   <BalanceRow title="Today" amount={String(svc.today)} detail="Booked or in progress" onOpen={() => goTo("Services")} />
                   <BalanceRow title="Top staff this month" amount={perf.loading ? "…" : perf.error ? "Could not load" : svc.top?.staff?.name ?? "None yet"} detail={svc.top ? `${money(svc.top.revenue)} from ${svc.top.jobs} job${svc.top.jobs === 1 ? "" : "s"}` : "Assign staff to sales or appointments to see this"} onOpen={() => goTo("Services", { tab: "performance" })} />
                   {svc.next.map((a) => (
-                    <div key={a.id} className="row"><span className="row-title truncate">{a.service_name}</span><span className="row-amount font-normal text-slate-600">{timeLabel(a.starts_at)}</span>
+                    <div key={a.id} className="row"><span className="row-title line-clamp-2" title={a.service_name}>{a.service_name}</span><span className="row-amount font-normal text-slate-600">{timeLabel(a.starts_at)}</span>
                       <span className="row-detail">{dayLabel(a.starts_at)}</span><span /></div>
                   ))}
                   {svc.next.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">Nothing booked. Book a customer from Services.</p>}
@@ -380,7 +378,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                   <BalanceRow title="Average food cost" amount={avgFood != null ? `${avgFood}%` : "Not set"} detail={`${dishes.length} dish${dishes.length === 1 ? "" : "es"}. About 30% or less is healthy.`} onOpen={() => goTo("Menu")}
                     state={avgFood == null ? undefined : avgFood > 40 ? <State tone="warn" icon={AlertTriangle}>High</State> : <State tone="pos" icon={Check}>Healthy</State>} />
                   {reviewDishes.map(({ p, c }) => (
-                    <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{c.foodCostPct}%</span>
+                    <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{c.foodCostPct}%</span>
                       <span className="row-detail">Food cost</span>{foodCostBand(c.foodCostPct) === "high" ? <State tone="neg" icon={AlertTriangle}>Too high</State> : <State tone="warn" icon={AlertTriangle}>Watch</State>}</div>
                   ))}
                   {reviewDishes.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">Every dish has a healthy food cost.</p>}
@@ -393,17 +391,19 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                 <div className="list">
                   <BalanceRow title={costs ? "Stock value" : "Units in stock"} amount={costs ? money(stockSum.costValue) : qty(stockSum.units)} detail={costs ? `${qty(stockSum.units)} units at cost, ${money(stockSum.retailValue)} at selling price` : "Products you track"} onOpen={() => goTo("Inventory")}
                     state={restock.length > 0 ? <State tone="warn" icon={AlertTriangle}>{restock.length} to restock</State> : <State tone="pos" icon={Check}>All stocked</State>} />
-                  {restock.slice(0, 5).map(({ p, run, out, soon }) => {
+                  {restock.slice(0, 5).map(({ p, run, state }) => {
+                    const out = state === "out";
                     const reorder = Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null;
-                    const when = soon && run?.days_left != null
+                    const known = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
+                    const when = known && run?.days_left != null
                       ? (run.days_left === 0 ? "runs out today" : `runs out in ${run.days_left} ${run.days_left === 1 ? "day" : "days"}`)
-                      : out && run?.daily_use ? `was selling about ${trimQty(run.daily_use)} a day` : null;
+                      : out && run?.daily_use ? `was selling ${rateLabel(run.daily_use)}` : null;
                     const detail = [when, reorder].filter(Boolean).join(", ");
                     return (
-                      <div key={p.id} className="row"><span className="row-title truncate">{p.name}</span><span className="row-amount">{qty(stockOf(p))} {p.unit}</span>
+                      <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{qty(stockOf(p))} {p.unit}</span>
                         <span className="row-detail">{detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : "Tracked item"}</span>
                         {out ? <State tone="neg" icon={AlertTriangle}>Out of stock</State>
-                          : soon ? <State tone="warn" icon={AlertTriangle}>Running out</State>
+                          : state === "soon" ? <State tone="warn" icon={AlertTriangle}>Running out</State>
                           : <State tone="warn" icon={AlertTriangle}>Running low</State>}</div>
                     );
                   })}
@@ -420,7 +420,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
               {cur.top_items.length === 0 ? <p className="text-base text-slate-500">{business?.id === "demo" ? "Item-level data is not available in preview mode." : "No itemised sales in this period."}</p> : (
                 <div className="list">{cur.top_items.map((t) => (
                   <button key={t.name} type="button" className="row" onClick={() => goTo("Products & Services", { q: t.name })}>
-                    <span className="row-title truncate">{t.name}</span><span className="row-amount">{money(t.revenue)}</span>
+                    <span className="row-title line-clamp-2" title={t.name}>{t.name}</span><span className="row-amount">{money(t.revenue)}</span>
                     <span className="row-detail">{Number(t.quantity)} sold</span><span />
                   </button>
                 ))}</div>
@@ -433,7 +433,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                   const share = cur.expenses.total > 0 ? Math.round((c.total / cur.expenses.total) * 100) : 0;
                   return (
                     <button key={c.name} type="button" className="row" onClick={() => goTo("Expenses", { ...range, cat: catId(c.name) })}>
-                      <span className="row-title truncate">{c.name}</span><span className="row-amount">{money(c.total)}</span>
+                      <span className="row-title line-clamp-2" title={c.name}>{c.name}</span><span className="row-amount">{money(c.total)}</span>
                       <span className="col-span-2 mt-1.5 flex items-center gap-3">
                         <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-500" style={{ width: `${share}%` }} /></span>
                         <span className="w-10 text-right text-sm text-slate-500 tabular">{share}%</span>

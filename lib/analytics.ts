@@ -3,6 +3,10 @@
 import { supabase } from "./supabase";
 import { explain } from "./errors";
 import type { Product, Sale } from "./types";
+import { RUNNING_OUT_DAYS } from "./inventory";
+
+/** Re-exported so screens keep importing the threshold from one place; the rule itself lives in lib/inventory.ts. */
+export { RUNNING_OUT_DAYS };
 
 /**
  * Stage 2 analytics: projected sales and days of stock left (migrations 033, 034, 037 and 039).
@@ -550,6 +554,20 @@ export function trimQty(n: number): string {
   return v.toLocaleString("en-PH", { maximumFractionDigits: 3 });
 }
 
+/**
+ * A selling rate the way a person says it (audit 23 Nov 2026): "about 12 a day", "about 3.3 a day", and under one a
+ * day "about 4 a week" or, slower still, "about 1 a month", never "about 0.036 a day" or "3.286 a day".
+ */
+export function rateLabel(perDay: number): string {
+  const v = Number(perDay);
+  if (!Number.isFinite(v) || v <= 0) return "none lately";
+  const one = (n: number) => (Math.round(n * 10) / 10).toLocaleString("en-PH", { maximumFractionDigits: 1 });
+  if (v >= 10) return `about ${Math.round(v).toLocaleString("en-PH")} a day`;
+  if (v >= 1) return `about ${one(v)} a day`;
+  if (v * 7 >= 1) return `about ${Math.round(v * 7)} a week`;
+  return `about ${Math.max(1, Math.round(v * 30))} a month`;
+}
+
 /** "Saturday, Sunday or Monday": a list joined the way a person writes it. */
 export const listOr = (items: string[]) => new Intl.ListFormat("en-GB", { type: "disjunction" }).format(items);
 
@@ -565,7 +583,6 @@ export function basedOnLabel(f: Forecast, dateLabel: (s: string) => string): str
 }
 
 /** The days-left column of a stock row, and the words that go with it (review of 21 Nov 2026, findings 4 and 5). */
-export const RUNNING_OUT_DAYS = 7;
 export function stockTiming(i: StockItem, date: (s: string) => string = (x) => x): { amount: string; unit: string; when: string | null; urgent: boolean } {
   if (i.status === "out_now") return { amount: "0", unit: "days", when: null, urgent: true };
   if (i.status !== "ok" || i.days_left == null) return { amount: "—", unit: "", when: null, urgent: false };

@@ -658,10 +658,37 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
 - [ ] Open an established business (with sales): the card never appears, not even for a moment.
 - [ ] Phone (360 px) and computer, light and dark: nothing runs off the screen.
 
+## 46. Restock counts, names, numbers and rates (no database change)
+
+- [ ] **Overview and Inventory agree.** The Overview's "N to restock" equals Inventory's Running low + Out of stock +
+      Runs out within a week, and "Needs attention" in Inventory lists the same items as the Overview's Stock card.
+- [ ] **Inventory filter "Runs out within a week"** lists only items above their reorder level that run out soon; they
+      read "Running out".
+- [ ] **Long product names** on the Overview wrap to two lines; hovering shows the full name.
+- [ ] **Big counts have commas:** "2,288 sales recorded", "Showing 1 to 10 of 2,288".
+- [ ] **Rates read naturally:** "about 3.3 a day", "about 4 a week", "about 1 a month" — never "0.036 a day".
+- [ ] **Insights chart:** the "today" marker sits on today's bar.
+- [ ] **Profit warning** about missing cost prices mentions one-off typed items.
+
+## 47. Faster Profit report and Overview — migration 043 (already on the live project, 23 Nov)
+
+The assistant applied it on 23 Nov 2026 and checked that every live business with sales gives identical figures
+before and after (Profit report and Overview, 7 periods each). Nothing to run.
+
+- [ ] **The figures look as before:** Reports → Profit & loss and the Overview show the same Sales, Cost of goods
+      sold, Expenses and Net profit as you remember. The chart, "Profit by item" and the
+      expense categories show the same amounts (items with exactly the same profit may swap places; they are now in
+      name order).
+- [ ] **Speed:** Reports → Profit & loss opens noticeably faster on a business with a lot of history. Measure it on the
+      deployed (production) app, not on `npm run dev`: the dev server spends about 3–4 seconds preparing the screen
+      the first time it is opened.
+- [ ] **Permissions, unchanged:** a staff login without "See cost prices and profit" still gets no Profit & loss tab
+      and no profit figures on the Overview; a staff login with costs but without "See all sales" still sees figures
+      for their own sales only.
 
 ---
 
-## 46. Fast and slow movers — migration 045
+## 48. Fast and slow movers — migration 045
 
 **Run this first.** Run `supabase/migrations/045_product_movers.sql` in the Supabase SQL Editor. It only adds a
 function, so nothing that already works can change. Until the app is on the new build, nothing looks different.

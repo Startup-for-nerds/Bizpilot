@@ -1,5 +1,6 @@
 import { round2 } from "./format";
 import type { Product, StockMovementType } from "./types";
+import type { StockItem } from "./analytics";
 
 export type StockState = "out" | "low" | "ok";
 export const isTracked = (p: Product) => p.item_type === "product" && !!p.track_stock;
@@ -37,3 +38,34 @@ export const MOVEMENT_LABEL: Record<StockMovementType, string> = {
 };
 
 export const qty = (n: number) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 4 }).format(n);
+
+/**
+ * What needs restocking, one rule for every screen (audit 23 Nov 2026: the Overview said "10 to restock" while
+ * Inventory said "6 running low, 1 out", because only the Overview looked at run-out days).
+ *   out   nothing on hand
+ *   low   at or below the reorder level you set
+ *   soon  above the reorder level, but the sales rate says it runs out within RUNNING_OUT_DAYS
+ * Each item lands in exactly one bucket, so the counts add up the same everywhere.
+ */
+export const RUNNING_OUT_DAYS = 7;
+export type Restock = "out" | "low" | "soon" | null;
+
+export function restockState(p: Product, run?: StockItem): Restock {
+  const st = stockState(p);
+  if (st === "out") return "out";
+  if (st === "low") return "low";
+  if (run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS) return "soon";
+  return null;
+}
+
+/** Counts for the active tracked products, using the run-out figures where they are known. */
+export function restockSummary(products: Product[], runs: StockItem[] = []) {
+  const byId = new Map(runs.map((r) => [r.product_id, r]));
+  let out = 0, low = 0, soon = 0;
+  for (const p of products) {
+    if (!isTracked(p) || !p.is_active) continue;
+    const s = restockState(p, byId.get(p.id));
+    if (s === "out") out++; else if (s === "low") low++; else if (s === "soon") soon++;
+  }
+  return { out, low, soon, total: out + low + soon, byId };
+}

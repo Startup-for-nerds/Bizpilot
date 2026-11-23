@@ -81,6 +81,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
 | D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
+| D-23 | 2026-11-23 | One restock rule for every screen: an item needs restocking when it is out, at or below its reorder level, or (above the reorder level) runs out within 7 days by its sales rate. Each item is in exactly one of those three; the Overview and Inventory both use `restockState` in `lib/inventory.ts` | The Overview said "10 to restock" while Inventory said "6 running low, 1 out" (live audit, 23 Nov). Owner chose option A; turned down: Overview counting reorder level only (option B) | Yes |
 | D-24 | 2026-11-23 | Fast and slow movers reads `sale_items`, not `stock_movements` (deliberately unlike D-17); an item needs 3 selling days in BOTH 4-week windows before any trend is claimed; a move must be at least 25%; and if more than half of a window's quantity came from one line, no trend is given at all | Popularity and depletion are different questions. An owner asking "is the sisig selling?" does not want an answer about pork belly, so a dish is counted as itself; stock still counts it through its ingredients. The refusals are D-16's three-example bar applied per item, and a direct guard against the failure that has already bitten this project twice - one freak sale once projected PHP 10,000,138.33 for a Thursday | Yes |
 
 ## Mistakes and lessons
@@ -177,9 +178,127 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Known wart, not introduced here:** units are shown exactly as the owner typed them, so a countable unit reads
   "60 cup" rather than "60 cups". The rest of the app does the same ("Stock: 8 cup"), so this was left alone
   rather than fixed in one screen only. Worth a single app-wide decision.
-- **Not verified:** not applied to the live project, not pushed. Owner check: checklist section 46.
+- **Not verified:** not applied to the live project, not pushed. Owner check: checklist section 48.
 - **How to undo:** `drop function public.product_movers(uuid, int, date);`. Nothing else reads it, and the screen
   hides the section when the call fails.
+### 2026-11-23 — [Changed] Migration 043 applied to the live project
+
+- **What changed:** `043_reports_read_lines_once.sql` (entry below) applied to the live project through the Supabase
+  connector, verbatim as committed in `b968fad`. No data changed.
+- **Why:** owner's request, 23 Nov 2026 ("Apply").
+- **Feature / task:** Reports and Overview speed (entry below).
+- **Files:** `docs/PROGRESS_REPORT.md`, `docs/TEST_CHECKLIST.md` (section 47), `PROJECT_ROADMAP.md` (status only).
+- **Verified:** before applying, the live `profit_report` and `dashboard_summary` matched the 027 and 036 bodies
+  exactly (whitespace ignored), so 043 replaced only what test 19 compared against. After: the live functions match
+  the committed 043 exactly, same grants (`authenticated` only, not `anon`), and 043 is in the migration history.
+  For both live businesses with sales (15 and 1 sales), the Profit report with and without detail and the Overview
+  were fingerprinted as the owner for 7 periods (today to 10 years) before and after: 42 of 42 identical. Read-only
+  queries; the test identity set for them was cleared afterwards. **Not checked:** speed on live (too little data to
+  show a difference), and the screens in a signed-in browser.
+- **How to undo:** re-run the `profit_report` body from `027_view_costs_permission.sql` and the `dashboard_summary`
+  body from `036_report_number_fixes.sql` in the Supabase SQL Editor.
+- **Follow-up:** merge `perf/reports-load` into `working` so the repo matches the live database.
+
+### 2026-11-23 — [Speed] Profit report and Overview read each period's sale lines once (migration 043)
+
+- **What changed:** `profit_report` (Reports → Profit & loss) and `dashboard_summary` (the Overview, and the
+  automated reports through `build_report_summary`) now read the period's sales, sale lines and expenses once each
+  and build every figure from those. Before, every part of the answer (totals, cost of goods, chart, item table)
+  read the business's *whole* sale-line history again and matched it to the period afterwards. Same formulas, same
+  fields. One deliberate difference: entries that tie (same profit, revenue or category total) are now in name order;
+  before, their order was random.
+- **Why:** the 23 Nov live UI audit timed Reports at about 2.9 s. Measured first (Optimization.md rule 6):
+  - Opening Reports makes 4 `profit_report` calls at once (the chosen period with detail, plus today, this week and
+    this month) and 3 small table reads. The screen does not download sales.
+  - Inside, each call read all of the business's sale lines 2–4 times (`Seq Scan on sale_items`, 80,000 rows to find
+    1,788), so about 10 full reads per open; the Overview's 2 calls about 6.
+  - At live size (2,288 sales, 3,141 lines) the 4 calls finished in about 130 ms on scratch, so the database alone did
+    not explain 2.9 s. In the browser: production build, demo mode, first open 0.46 s; dev server first open 4.25 s,
+    of which 3.7 s is the dev server compiling the screen on first request. The audit did not record which server it
+    used, so the 2.9 s was probably mostly dev-server compile time plus network. The database cost grows with history.
+  - Tried and dropped: only reordering the join (same results, not faster).
+- **Before → after** (scratch PG 17, owner, warm, median of 3; the code in the browser is unchanged):
+
+  | Call | 60,000 sales / 80,000 lines | Live-sized cafe (2,288 / 3,141) |
+  | --- | --- | --- |
+  | Profit report, this month, with detail | 400 → 128 ms | 154 → 113 ms |
+  | Profit report, this month, totals only | 141 → 69 ms | 44 → 54 ms |
+  | Profit report, last 90 days | 612 → 182 ms | 166 → 93 ms |
+  | Profit report, last 365 days | ~2,000 → 770 ms | 175 → 96 ms |
+  | Overview, last 30 days | 305 → 100 ms | 89 → 62 ms |
+  | Overview, this year | 1,266 → 459 ms | 138 → 82 ms |
+
+  The totals-only call is 10 ms slower at cafe size; it runs alongside the detail call, so the screen does not wait
+  for it.
+- **Security.md:** rules 4, 7, 14, 18, 23. Same membership and "See cost prices and profit" checks first, same
+  SECURITY INVOKER mode, so row-level security still decides which sales a person sees; costs still come only through
+  `visible_item_costs()`; no SQL built from text; same grants.
+- **Feature / task:** follow-up from the live UI audit (`docs/reviews/2026-11-23-live-ui-audit.md`, Reports load time).
+- **Files:** `supabase/migrations/043_reports_read_lines_once.sql` (new), `supabase/tests/19_test_043_read_lines_once.sql`
+  (new), `docs/PROGRESS_REPORT.md`, `docs/TEST_CHECKLIST.md` (section 47), `PROJECT_ROADMAP.md`.
+- **Verified:** scratch database: test 19 copies the old functions, applies 043 twice (safe to re-run) and compares
+  72 results (owner, staff with costs but not "See all sales", staff without costs; 8 periods from today to 1,000
+  days and an empty month; Profit report with and without detail; Overview): all identical apart from tie order.
+  Staff without costs are refused the Profit report and see no costs on the Overview; staff with costs but not
+  "See all sales" still see only their own sales; outsider and signed-out visitor refused; 90-day sales, cost of goods
+  and net profit match the tables to the cent and the chart adds up. Ponytail review: no findings. **Not checked:**
+  the live project (043 is not applied there), network time to Supabase, Reports timed on a production deploy.
+- **How to undo:** re-run the `profit_report` body from `027_view_costs_permission.sql` and the `dashboard_summary`
+  body from `036_report_number_fixes.sql`; or revert the commit before 043 is applied.
+- **Follow-up:** apply 043 on the live project (owner's OK), then time Reports on a production build (Vercel
+  preview) rather than `npm run dev`.
+
+### 2026-11-23 — [Fixed] Findings from the live UI audit
+
+- **What changed:** the fixes from `docs/reviews/2026-11-23-live-ui-audit.md`, on branch `fix/live-audit-findings`.
+  - **One restock rule (D-23).** The Overview and Inventory now count the same items: out, at or below the reorder
+    level, or running out within 7 days. Inventory gains a "Runs out within a week" count and filter, and those items
+    read "Running out". "Needs attention" includes them. Inventory loads the run-out figures for this (one extra read).
+    The "Runs out within a week" and "Needs attention" filters work on the products already loaded, because the
+    server's product search does not know run-out days; the other filters stay on the server.
+  - **Readable names.** The Overview's small lists (Stock, Top sellers, recent sales and expenses, and the rest) wrap a
+    long name to two lines instead of cutting it off, with the full name on hover and for screen readers.
+  - **Thousands separators** in the shared pager and filter summary ("Showing 1 to 10 of 2,288", "Page 1 of 229") and
+    in the Sales, Expenses and Purchases headers ("2,288 sales recorded").
+  - **Rates in plain words:** "about 12 a day", "about 3.3 a day", "about 4 a week", "about 1 a month" (`rateLabel`).
+  - **Small fixes:** the chart's "today" marker sits on today's bar; on phones a money figure of 11+ characters
+    (₱100,000.00 and up) gets its own line under its label; the cost-price warning no longer tells the owner to fix
+    one-off typed items they cannot fix (one shared sentence for the Overview and the Profit report). The database does
+    not say which kind the missing lines are, so the sentence covers both rather than guessing.
+- **Not done:** Reports taking about 2.9 s with 90 days of data. Optimization.md asks to measure first; that is its own
+  investigation.
+- **Files:** `lib/inventory.ts`, `lib/analytics.ts`, `lib/dashboard.ts`, `lib/restock.test.ts` (new),
+  `components/modules/Inventory.tsx`, `components/modules/Dashboard.tsx`, `components/modules/Insights.tsx`,
+  `components/modules/ProfitReport.tsx`, `components/modules/Sales.tsx`, `components/modules/Expenses.tsx`,
+  `components/modules/Purchases.tsx`, `components/StockRow.tsx`, `components/ui.tsx`.
+- **Verified:** `npm test` 78 of 78 (4 new tests), also with TZ=America/New_York; type check and production build
+  pass. Demo mode in the browser: with "Max amounts" Inventory shows 2 running low, 1 out, 1 running out within a week,
+  and the Overview "4 to restock" with the same four items; the new filter and "Needs attention" list the right items;
+  long names wrap to two lines with the full name as a tooltip; "6,000 sales recorded" and "Showing 1 to 10 of 6,000"
+  with "6,000 rows"; rates read "about 3 a day"; the "today" marker sits on Nov 23; at 360 px the money labels use the
+  full width; no console errors. **Not checked:** the live project signed in (no database change, so nothing to apply),
+  and lint (not configured).
+- **How to undo:** revert the merge of `fix/live-audit-findings`.
+- **Follow-up:** Reports load time (measure first).
+
+### 2026-11-23 — [Security] Live UI test with simulated data in "Calibrated", then removed
+
+- **What changed:** nothing in code. At the owner's request, 90 days of tagged test trading ("[SIM]") was added to the
+  live business "Calibrated", the app was tested in the browser signed in as its owner (the owner signed in; the
+  assistant did not handle the password), and every test row was then deleted.
+- **Why:** owner's request, 23 Nov 2026: run the tests in the browser with `/impeccable` and `/break-ui` on a real
+  business with lots of data, then delete the data.
+- **Data added, then removed:** 2,287 sales, 3,141 sale lines, 3,311 stock movements, 58 expenses, 15 products, 30
+  customers, 5 staff, 7 categories. Inserted as the database owner (like `supabase/tests/02_seed_big.sql`), after the
+  same script ran on the scratch database first. A snapshot of every Calibrated row ID was taken before.
+- **Verified after cleanup:** every Calibrated table matches the snapshot (the original sale, expense, product,
+  stock movement, purchase, attachment, member and invite, same IDs); the audit log is back to its 6,021 entries
+  (IDs 15-6035, the entries created by deleting the test rows were removed too); the original product's stock is 16;
+  zero "[SIM]" rows remain anywhere. Deletion ran in one transaction that would have stopped if any row to delete
+  was not tagged "[SIM]".
+- **Findings:** `docs/reviews/2026-11-23-live-ui-audit.md` (impeccable audit 16/20, plus break-ui results).
+- **How to undo:** nothing to undo; the live data is back as it was.
+- **Follow-up:** the findings in the review file.
 
 ### 2026-11-23 — [Removed] Old branches that were already in `working`
 

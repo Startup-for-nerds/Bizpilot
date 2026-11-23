@@ -91,7 +91,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
   const clear = () => { setQ(""); setStatus("all"); setFrom(""); setTo(""); };
   return (
     <section>
-      <ListHeader summary={list.status === "loading" ? "Loading sales" : filtered ? "Filtered sales" : `${count} sale${count === 1 ? "" : "s"} recorded${can("view_all_sales") ? "" : " (yours only)"}`} action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button> : undefined} />
+      <ListHeader summary={list.status === "loading" ? "Loading sales" : filtered ? "Filtered sales" : `${count.toLocaleString("en-PH")} sale${count === 1 ? "" : "s"} recorded${can("view_all_sales") ? "" : " (yours only)"}`} action={can("record_sales") ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New sale</button> : undefined} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_220px_auto]">
         <SearchBox value={q} onChange={setQ} placeholder="Search item, customer or amount" />
         <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>
