@@ -163,6 +163,56 @@ export async function fetchStockRunout(businessId: string, limit = 50, today?: s
   return call<StockRunout>("stock_runout", { p_business_id: businessId, p_limit: limit, p_today: today ?? null });
 }
 
+/**
+ * Fast and slow movers (migration 043). Which products are speeding up, which are dying.
+ *
+ *   rising / falling   sold on 3+ days in BOTH windows and moved by at least 25%
+ *   steady             sold enough to judge, and did not move much
+ *   new                no sales in the earlier window, so there is nothing to compare against
+ *   stopped            sold before, nothing in the last 4 weeks. Money sitting on a shelf
+ *   one_off            more than half of a window came from a single order, so the comparison is about that
+ *                      order and not about the item. No percentage is given, on purpose
+ *   too_few_sales      under 3 selling days in a window. D-16's bar, per item
+ */
+export type MoverStatus =
+  | "rising" | "falling" | "steady" | "new" | "stopped" | "one_off" | "too_few_sales";
+
+export type Mover = {
+  product_id: string;
+  name: string;
+  unit: string | null;
+  status: MoverStatus;
+  recent_qty: number;
+  prior_qty: number;
+  recent_revenue: number;
+  recent_days: number;
+  prior_days: number;
+  /** Only present for rising, falling and steady. Absent elsewhere so it cannot be read as a claim. */
+  change_percent?: number | null;
+};
+
+export type Movers = {
+  as_of: string;
+  counted_to: string;
+  recent_from: string;
+  prior_from: string;
+  window_days: number;
+  needs_days: number;
+  move_percent: number;
+  rising: number;
+  falling: number;
+  steady: number;
+  new_items: number;
+  stopped: number;
+  too_few_sales: number;
+  one_off: number;
+  items: Mover[];
+};
+
+export async function fetchMovers(businessId: string, limit = 50, today?: string): Promise<R<Movers>> {
+  return call<Movers>("product_movers", { p_business_id: businessId, p_limit: limit, p_today: today ?? null });
+}
+
 /* ------------------------------------------------------------------ */
 /* Demo twins                                                          */
 /* ------------------------------------------------------------------ */
@@ -537,3 +587,135 @@ export const STOCK_WORDS: Record<StockStatus, { label: string; tone: "pos" | "ne
   not_selling:     { label: "Not selling",      tone: "muted" },
   not_enough_data: { label: "Gathering history", tone: "muted" },
 };
+
+/**
+ * How each verdict is worded and toned. "Stopped" is deliberately neutral rather than negative: an item that has
+ * stopped selling is information the owner can act on, not a telling-off.
+ */
+export const MOVER_WORDS: Record<MoverStatus, { label: string; tone: "pos" | "neg" | "warn" | "muted" }> = {
+  rising:        { label: "Selling faster",   tone: "pos" },
+  falling:       { label: "Slowing down",     tone: "warn" },
+  stopped:       { label: "Stopped selling",  tone: "neg" },
+  new:           { label: "New",              tone: "muted" },
+  steady:        { label: "Steady",           tone: "muted" },
+  one_off:       { label: "One large order",  tone: "muted" },
+  too_few_sales: { label: "Too few sales",    tone: "muted" },
+};
+
+/** The sentence under an item. Says what the figures are, and for the two refusals, why there is no figure. */
+export function moverDetail(m: Mover, movers: Movers, qty: (n: number) => string): string {
+  const unit = m.unit ? ` ${m.unit}` : "";
+  const sold = `${qty(m.recent_qty)}${unit} in ${movers.window_days} days`;
+  switch (m.status) {
+    case "rising":
+    case "falling":
+      return `${sold}, against ${qty(m.prior_qty)}${unit} the 4 weeks before`;
+    case "steady":
+      return `${sold}, about the same as the 4 weeks before`;
+    case "new":
+      return `${sold}. Nothing in the 4 weeks before, so there is no trend to show yet`;
+    case "stopped":
+      return `Nothing in ${movers.window_days} days, after ${qty(m.prior_qty)}${unit} the 4 weeks before`;
+    case "one_off":
+      return `${sold}, but over half of that was one order, so this says more about that order than about the item`;
+    case "too_few_sales":
+      return `${sold}, spread over too few days to compare. It needs ${movers.needs_days} selling days in each 4 weeks`;
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Movers: the shared rules, and the demo twin                         */
+/* ------------------------------------------------------------------ */
+
+const MOVER_MIN_DAYS = 3;     // D-16's three examples, per item, per window
+const MOVER_MOVE = 0.25;      // below this the wording would outrun the arithmetic
+const MOVER_DOMINANT = 0.5;   // one line being more than this much of a window means the window IS that line
+
+/**
+ * The verdict, exactly as migration 043 decides it. Kept as its own function because it is the whole feature: the
+ * screen is a list, but this is the part that can be wrong about someone's shop.
+ *
+ * The order of the tests matters and is not arbitrary. `one_off` is checked BEFORE the 25% threshold, because an
+ * item whose window is one catering order has no meaningful percentage to compare in the first place - checking
+ * the threshold first would label it rising and then never reconsider.
+ */
+export function classifyMover(w: {
+  recentQty: number; priorQty: number;
+  recentDays: number; priorDays: number;
+  recentBiggest: number; priorBiggest: number;
+}): MoverStatus {
+  if (w.recentQty === 0 && w.priorQty > 0) return "stopped";
+  if (w.priorQty === 0 && w.recentQty > 0) return "new";
+  if (w.recentDays < MOVER_MIN_DAYS || w.priorDays < MOVER_MIN_DAYS) return "too_few_sales";
+  if (w.priorQty <= 0) return "too_few_sales";
+  if (w.recentBiggest > w.recentQty * MOVER_DOMINANT) return "one_off";
+  if (w.priorBiggest > w.priorQty * MOVER_DOMINANT) return "one_off";
+  const change = (w.recentQty - w.priorQty) / w.priorQty;
+  if (Math.abs(change) < MOVER_MOVE) return "steady";
+  return change > 0 ? "rising" : "falling";
+}
+
+/**
+ * Demo mode has no product line items at all - a demo sale carries one made-up custom line (workspace.tsx). So
+ * unlike the forecast twin, this cannot be computed from the demo sales, and pretending otherwise would be worse
+ * than saying so. Each product instead gets a fixed, deterministic profile, which is then put through
+ * classifyMover above - the same rules the database uses. The shape on screen is therefore real even though the
+ * quantities are invented, and the one case worth demonstrating, a single catering order, is included.
+ */
+export function demoMovers(products: Product[], now = new Date()): Movers {
+  const today = new Date(iso(now));
+  const end = addDays(today, -1);
+  const live = products.filter((p) => p.is_active !== false).slice(0, 9);
+
+  // recent, prior, recentDays, priorDays, recentBiggest, priorBiggest
+  //
+  // The ORDER matters, and not for arithmetic reasons. The stock card on the same screen lists the items running
+  // out soonest, and its demo twin picks those from the front of the same product list. If "stopped selling" sat
+  // near the front, demo mode would show one card saying an item has not sold in 4 weeks directly above another
+  // saying it runs out in 2 days. Both are invented, but a reader cannot know that, and a demo that argues with
+  // itself reads as a broken product. So the quiet verdicts are kept to the end of the list.
+  const profiles: [number, number, number, number, number, number][] = [
+    [60, 30, 3, 3, 20, 10],     // rising
+    [32, 80, 4, 4, 8, 20],      // falling
+    [115, 15, 4, 3, 100, 5],    // one large order: the case the rules exist for
+    [55, 50, 5, 5, 11, 10],     // steady
+    [15, 0, 3, 0, 5, 0],        // new
+    [300, 300, 3, 3, 100, 100], // genuine bulk seller: large orders, but none is half the window
+    [24, 40, 4, 4, 6, 10],      // falling
+    [15, 10, 3, 2, 5, 5],       // too few selling days
+    [0, 18, 0, 3, 0, 6],        // stopped — last, for the reason above
+  ];
+
+  const items: Mover[] = live.map((p, i) => {
+    const [rq, pq, rd, pd, rb, pb] = profiles[i % profiles.length];
+    const status = classifyMover({
+      recentQty: rq, priorQty: pq, recentDays: rd, priorDays: pd, recentBiggest: rb, priorBiggest: pb,
+    });
+    const change = pq > 0 ? ((rq - pq) / pq) * 100 : null;
+    return {
+      product_id: p.id, name: p.name, unit: p.unit ?? null, status,
+      recent_qty: rq, prior_qty: pq,
+      recent_revenue: round2(rq * Number(p.selling_price ?? 0)),
+      recent_days: rd, prior_days: pd,
+      change_percent: status === "rising" || status === "falling" || status === "steady"
+        ? round2(change ?? 0) : null,
+    };
+  });
+
+  const order: MoverStatus[] = ["rising", "falling", "stopped", "new", "steady", "one_off", "too_few_sales"];
+  items.sort((a, b) =>
+    order.indexOf(a.status) - order.indexOf(b.status) ||
+    Math.abs(b.change_percent ?? 0) - Math.abs(a.change_percent ?? 0) ||
+    b.recent_qty - a.recent_qty || a.name.localeCompare(b.name));
+
+  const count = (s: MoverStatus) => items.filter((i) => i.status === s).length;
+  return {
+    as_of: iso(today), counted_to: iso(end),
+    recent_from: iso(addDays(end, -27)), prior_from: iso(addDays(end, -55)),
+    window_days: 28, needs_days: MOVER_MIN_DAYS, move_percent: MOVER_MOVE * 100,
+    rising: count("rising"), falling: count("falling"), steady: count("steady"),
+    new_items: count("new"), stopped: count("stopped"),
+    too_few_sales: count("too_few_sales"), one_off: count("one_off"),
+    items,
+  };
+}

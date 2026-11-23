@@ -658,3 +658,37 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
 - [ ] Open an established business (with sales): the card never appears, not even for a moment.
 - [ ] Phone (360 px) and computer, light and dark: nothing runs off the screen.
 
+
+---
+
+## 46. Fast and slow movers — migration 043
+
+**Run this first.** Run `supabase/migrations/043_product_movers.sql` in the Supabase SQL Editor. It only adds a
+function, so nothing that already works can change. Until the app is on the new build, nothing looks different.
+
+**The quickest look:** demo mode, Insights tab, the new **"Fast and slow movers"** card between the forecast and
+the stock card.
+
+- [ ] **Every item says what it is** — selling faster, slowing down, stopped selling, new, steady, one large
+      order, or too few sales. None is a blank.
+- [ ] **A percentage appears only on "selling faster" and "slowing down."** If you see a percentage next to
+      "one large order" or "too few sales", tell me — that would be the app claiming something it cannot know.
+- [ ] **What changed is at the top.** Biggest movers first, then what has stopped, then the quieter ones.
+- [ ] **No badge has a stray dash in front of the word.**
+- [ ] **Nothing contradicts the stock card below it** — no item saying "stopped selling" while the card under it
+      says it runs out in two days.
+
+**On your own business, once there is a month or two of sales**
+- [ ] **Pick an item you know well** and check the two numbers against the Sales list. "60 in 28 days, against 30
+      the 4 weeks before" should be something you can verify by hand.
+- [ ] **An item you only sell occasionally** should say "too few sales", not guess at a trend.
+- [ ] **If you ever take a big one-off order** — a catering job, a bulk sale to one buyer — that item should say
+      **"one large order"** and give no percentage. This is the single most important box on this page. If it
+      instead says "selling faster", the app is about to make you over-order, and I want to know immediately.
+
+**Permissions**
+- [ ] **Someone with "See reports" but not "See all sales" sees no movers at all.** This reads every sale in the
+      business, so it must not become a way to read the whole order book one product at a time.
+
+**On a phone**
+- [ ] **Names, badges and percentages stack without running off the side**, and it stays readable in dark mode.

@@ -2,12 +2,13 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Boxes, CalendarX, Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
+import { ArrowDownRight, ArrowUpRight, Boxes, CalendarX, Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { useInsight } from "@/lib/insights";
 import {
-  accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
-  hasProjection, listOr, simpleCaveat, trimQty, weekdayName, type Forecast, type SoFar, type StockRunout,
+  accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoMovers, demoStockRunout, fetchForecast, fetchMovers,
+  fetchStockRunout, forecastWait, hasProjection, listOr, moverDetail, MOVER_WORDS, simpleCaveat, trimQty,
+  weekdayName, type Forecast, type Movers, type SoFar, type StockRunout,
 } from "@/lib/analytics";
 import { money, moneyShort, dateLabel } from "@/lib/format";
 import { hasModule } from "@/lib/modules";
@@ -52,6 +53,14 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
     deps: [businessId, canForecast],
   });
 
+  const movers = useInsight<Movers>({
+    enabled: !!businessId && canForecast,
+    isDemo,
+    demo: () => demoMovers(products.rows),
+    load: () => fetchMovers(businessId, 50),
+    deps: [businessId, canForecast],
+  });
+
   const stock = useInsight<StockRunout>({
     enabled: !!businessId && inventoryOn,
     isDemo,
@@ -67,6 +76,7 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
       <p className="-mt-2 text-base text-slate-500">What your own sales suggest is coming next.</p>
 
       <ForecastSection data={forecast} canForecast={canForecast} chart={chart} tip={tip} goTo={goTo} />
+      <MoversSection data={movers} canSee={canForecast} />
       {inventoryOn && <StockSection data={stock} />}
     </div>
   );
@@ -269,6 +279,89 @@ function NoFigureList({ days }: { days: Forecast["days"] }) {
 }
 
 /* ------------------------------------------------------------------ */
+
+/**
+ * Fast and slow movers (migration 043). A list, not a chart: the owner's question is "which of my things changed",
+ * and nine product names down a page answers that faster than nine bars they have to decode.
+ *
+ * The ordering is the feature as much as the arithmetic. What moved comes first, loudest change at the top, then
+ * what has stopped - money sitting on a shelf. The two "we cannot say" groups go last, and they are shown rather
+ * than hidden, because an owner who cannot find an item on this screen will assume the screen is broken.
+ */
+function MoversSection({ data, canSee }: { data: Loaded<Movers>; canSee: boolean }) {
+  const m = data.data;
+  return (
+    <section className="card p-4 sm:p-5">
+      <div className="mb-4 flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <h2 className="flex items-center gap-2 text-lg font-semibold">
+          <ArrowUpRight size={19} strokeWidth={1.75} aria-hidden />Fast and slow movers
+        </h2>
+        {m && m.items.length > 0 && (
+          <p className="text-xs text-slate-500">
+            The {m.window_days} days to {dateLabel(m.counted_to)}, against the {m.window_days} before
+          </p>
+        )}
+      </div>
+
+      {!canSee ? (
+        <NotEnoughYet
+          title="You do not have access to this"
+          detail={'This reads every sale in the business, so it needs both "See reports" and "See all sales". Ask an owner or admin to turn these on.'}
+        />
+      ) : data.loading ? <SkeletonStats rows={4} label="Loading movers" />
+        : data.error ? <ErrorState message={data.error} onRetry={data.reload} />
+        : !m ? null
+        : m.items.length === 0 ? (
+          <NotEnoughYet
+            title="No product sales yet"
+            detail={`Once products have sold over a few weeks, this shows which are speeding up and which are dying. It compares the last ${m.window_days} days with the ${m.window_days} before.`}
+          />
+        ) : (
+        <>
+          <div className="mb-4 flex flex-wrap gap-2">
+            {m.rising > 0 && <Badge tone="green">{m.rising} selling faster</Badge>}
+            {m.falling > 0 && <Badge tone="amber">{m.falling} slowing down</Badge>}
+            {m.stopped > 0 && <Badge tone="rose">{m.stopped} stopped</Badge>}
+            {m.new_items > 0 && <Badge tone="slate">{m.new_items} new</Badge>}
+            {m.steady > 0 && <Badge tone="slate">{m.steady} steady</Badge>}
+          </div>
+
+          <ul className="list">
+            {m.items.map((i) => {
+              const w = MOVER_WORDS[i.status];
+              // Only the three directional verdicts get an arrow. A Minus in front of "New" or "Steady" reads as a
+              // stray dash rather than as an icon, which is worse than no icon at all.
+              const Icon = i.status === "rising" ? ArrowUpRight
+                : i.status === "falling" || i.status === "stopped" ? ArrowDownRight : null;
+              return (
+                <li key={i.product_id} className="row">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <span className="font-medium text-ink [overflow-wrap:anywhere]">{i.name}</span>
+                      <Badge tone={w.tone === "pos" ? "green" : w.tone === "warn" ? "amber"
+                                 : w.tone === "neg" ? "rose" : "slate"}>
+                        {Icon && <Icon size={13} strokeWidth={2} aria-hidden className="mr-0.5 inline-block" />}
+                        {w.label}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-sm text-slate-500">{moverDetail(i, m, trimQty)}</p>
+                  </div>
+                  {/* The percentage sits apart from the sentence so a glance down the right-hand edge reads as a
+                      column of changes. It is absent wherever no trend was claimed, which is the point. */}
+                  {i.change_percent != null && i.status !== "steady" && (
+                    <span className={`tabular text-sm font-semibold ${i.change_percent > 0 ? "text-emerald-600" : "text-amber-600"}`}>
+                      {i.change_percent > 0 ? "+" : ""}{Math.round(i.change_percent)}%
+                    </span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+    </section>
+  );
+}
 
 function StockSection({ data }: { data: Loaded<StockRunout> }) {
   const s = data.data;
