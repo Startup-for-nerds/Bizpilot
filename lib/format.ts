@@ -1,9 +1,20 @@
 export const money = (n: number) =>
   new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(n);
 
-/** Chart axes only (Design_System.md §3): compact, so a long amount is never cut off at the axis ("₱120M", "₱2.5K"). */
+/**
+ * Chart axes only (Design_System.md §3): compact, so a long amount is never cut off at the axis ("₱120M", "₱2.5K").
+ *
+ * minimumFractionDigits: 0 is set because the two ICU builds this code runs on disagree without it. `style:
+ * "currency"` takes its minimum from the currency, which for PHP is 2; that is then clamped down to the maximum
+ * of 1. Node's ICU resolves that to a forced decimal - "₱120.0M", "₱999.0", "₱0.0" - while Chromium does not,
+ * so the browser was always correct and only the test runner saw the decimal. Saying so explicitly makes the two
+ * agree, which is what the test asserts; it changes nothing a user ever saw.
+ */
 export const moneyShort = (n: number) =>
-  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", notation: "compact", maximumFractionDigits: 1 }).format(n);
+  new Intl.NumberFormat("en-PH", {
+    style: "currency", currency: "PHP", notation: "compact",
+    minimumFractionDigits: 0, maximumFractionDigits: 1,
+  }).format(n);
 
 export const dateLabel = (value: string) =>
   new Date(value).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
