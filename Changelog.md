@@ -178,7 +178,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Known wart, not introduced here:** units are shown exactly as the owner typed them, so a countable unit reads
   "60 cup" rather than "60 cups". The rest of the app does the same ("Stock: 8 cup"), so this was left alone
   rather than fixed in one screen only. Worth a single app-wide decision.
-- **Not verified:** not applied to the live project, not pushed. Owner check: checklist section 48.
+- **Verified since:** applied to the live project on 23 Nov 2026 and called on live data; see the "Migrations 044 and 045 applied" entry on `fix/anon-grants`. Owner check: checklist section 48.
 - **How to undo:** `drop function public.product_movers(uuid, int, date);`. Nothing else reads it, and the screen
   hides the section when the call fails.
 ### 2026-11-23 — [Changed] Migration 043 applied to the live project
