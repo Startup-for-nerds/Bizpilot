@@ -81,6 +81,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
 | D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
+| D-25 | 2026-11-23 | Passwords are at least 8 characters, with no character-class rule, and an owner whose existing password is shorter is signed in and nudged, never refused | Length is the rule people can actually follow; a forced symbol makes a phone-typed password worse, and the leaked-password check that would catch the common ones is Supabase Pro, which this project does not have (owner, 23 Nov 2026). Turned down: 12 characters (too much friction for an SME owner at a counter) and requiring letters + digits. D-23 and D-24 are taken on unmerged branches | Yes |
 
 ## Mistakes and lessons
 
@@ -127,6 +128,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Security] Password minimum raised to 8, without locking out existing owners
+
+- **What changed:** the shortest password BizPilot accepts went from 6 characters to 8, on sign-up and on the reset screen alike, both now judging a password by one shared rule (`passwordProblem` / `newPasswordProblem` in `lib/password-reset.ts`). Before that, sign-in learned to handle Supabase's `weakPassword`: an owner whose password predates the new minimum is still signed in and gets a notice asking them to change it, instead of a refusal they cannot act on. No character-class rule was added.
+- **Why:** 6 was the Supabase default, never a decision (`Security.md` rule 25 says use the provider, not that its defaults are right). Found while going through the gaps the owner asked to close, 23 Nov 2026. Leaked-password protection, which is what actually catches `password1`, is a Supabase Pro feature and is not available (owner, 23 Nov 2026), so length is the only lever here.
+- **Feature / task:** gap-closing pass, task 52
+- **Files:** `lib/password-reset.ts`, `lib/password-reset.test.ts`, `components/AuthScreens.tsx`, `lib/workspace.tsx`
+- **Verified:** `npx tsc --noEmit` clean. `npm test` 75 of 76 pass; the one failure is the known `moneyShort` ICU test that only fails under Node and is already fixed on `fix/money-short` — it fails on `working` untouched and none of the files above are involved. New tests cover the 8-character rule, that sign-up and reset give the same verdict for the same password, and that the weak-password notice reads as a nudge rather than a failure. **Not checked:** the live sign-in path with a real short-password account, because the Supabase Auth minimum is still 6 so `weakPassword` never fires yet.
+- **How to undo:** commit `a7866ab` on `fix/password-rules`.
+- **Follow-up:** the owner needs to raise **Supabase Auth → Policies → Minimum password length to 8** in the dashboard; it is the setting that is actually enforced, and the app rule only stops the screen sending something the server would refuse. Until it is raised, new accounts are held to 8 by the app and to 6 by the server, which is safe but inconsistent. Not pushed: `fix/password-rules` is local, awaiting the owner's approval.
 
 ### 2026-11-23 — [Removed] Old branches that were already in `working`
 
