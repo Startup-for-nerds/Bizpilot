@@ -10,11 +10,13 @@
 //   Classes    PRE-REG PHP 300 | WALK-IN PHP 400
 //   Studio A   up to 50-60 for classes. Regular 10AM-6PM PHP 700/hr, peak from 6PM PHP 750/hr
 //   Studio B   up to 25-30 for classes. Regular 10AM-6PM PHP 450/hr, peak from 6PM PHP 500/hr
+//   Classes    30 people at the most, usually 15 to 25 - from the owner. Note this is lower than Studio A's
+//              floor capacity: it is the class that fills, not the room.
 //              both inclusive of speakers, air-conditioning and mirrors; student rate is PHP 50 off
 //   Timetable  Fri: Open Style 6:15pm (Nicco), Open Style 8pm (Yuwe), both Studio B
 //              Sat: Heels 6:15pm (Abby) and Open Style 8pm (Lyod) in Studio A; House 8pm (Albert) in Studio B
 //
-// WHAT IS INVENTED, because no public source gives it: the student names, how many people are in each class, how
+// WHAT IS INVENTED, because no public source gives it: the student names, how
 // often the studios are rented, the merchandise, and every figure that follows from those. The owner should read
 // the shapes as right and the volumes as a guess to be corrected.
 //
@@ -28,6 +30,7 @@ const HISTORY_DAYS = 70;              // ten weeks, so the weekday forecast has 
 const PRE_REG = 300;
 const WALK_IN = 400;
 const RATE = { A_REG: 700, A_PEAK: 750, B_REG: 450, B_PEAK: 500 };
+const CLASS_MAX = 30;                 // the owner's ceiling; a class usually runs 15 to 25
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 const dateOnly = (n: number) => daysAgo(n).slice(0, 10);
@@ -61,27 +64,45 @@ const FIRST = ["Andrea", "Bea", "Carlo", "Danica", "Elijah", "Faith", "Gab", "Ha
 const LAST = ["Abad", "Bautista", "Cruz", "Dizon", "Esguerra", "Flores", "Gamboa", "Hizon", "Ilagan", "Javier",
   "Katigbak", "Lazaro", "Magno", "Navarro", "Ocampo"];
 
-export const BACKSTAGE_CUSTOMERS: Customer[] = FIRST.map((f, i) => ({
-  id: `bc${i}`, name: `${f} ${LAST[i % LAST.length]}`,
+/**
+ * The roster has to be big enough for the class numbers to make sense. The first version of this had 36 students
+ * covering 563 bookings a month, which works out at 15.6 visits each - every student at nearly every class, which
+ * is not how a dance studio works. Around 180 on the books puts the average near 3 visits a month, with a core of
+ * regulars who come weekly and a long tail who drop in. Checking that ratio is the only way the error showed up.
+ */
+export const BACKSTAGE_CUSTOMERS: Customer[] = Array.from({ length: 180 }, (_, i) => ({
+  id: `bc${i}`,
+  name: `${FIRST[i % FIRST.length]} ${LAST[(i * 7 + Math.floor(i / FIRST.length)) % LAST.length]}`,
   email: null, phone: null, address: null, notes: null,
-  created_at: daysAgo(HISTORY_DAYS - wob(i, 50)),
+  created_at: daysAgo(Math.max(1, HISTORY_DAYS - wob(i, 68))),
 })) as Customer[];
 
-type Session = { product: string; label: string; staff: string; studio: "A" | "B"; cap: number };
+/**
+ * Who is in the room. A fifth of the roster are regulars who account for about half the bookings; the rest drop
+ * in. Deterministic, so the demo is the same studio every time it is opened.
+ */
+const pickStudent = (seed: number) => {
+  const regulars = Math.floor(BACKSTAGE_CUSTOMERS.length / 5);
+  return wob(seed, 10) < 5
+    ? BACKSTAGE_CUSTOMERS[(seed * 13) % regulars]
+    : BACKSTAGE_CUSTOMERS[regulars + ((seed * 29) % (BACKSTAGE_CUSTOMERS.length - regulars))];
+};
+
+type Session = { product: string; label: string; staff: string; studio: "A" | "B" };
 /** Straight off the weekly schedule posters. Sunday is the owner's "Friday to Sunday", not on those two sheets. */
 const TIMETABLE: Record<number, Session[]> = {
   5: [ // Friday — Studio B
-    { product: "bp-open",  label: "Open Style 6:15pm", staff: "bs-nicco", studio: "B", cap: 26 },
-    { product: "bp-open",  label: "Open Style 8pm",    staff: "bs-yuwe",  studio: "B", cap: 26 },
+    { product: "bp-open",  label: "Open Style 6:15pm", staff: "bs-nicco", studio: "B" },
+    { product: "bp-open",  label: "Open Style 8pm",    staff: "bs-yuwe",  studio: "B" },
   ],
   6: [ // Saturday — Studio A and Studio B
-    { product: "bp-heels", label: "Heels 6:15pm",      staff: "bs-abby",   studio: "A", cap: 50 },
-    { product: "bp-open",  label: "Open Style 8pm",    staff: "bs-lyod",   studio: "A", cap: 50 },
-    { product: "bp-house", label: "House 8pm",         staff: "bs-albert", studio: "B", cap: 26 },
+    { product: "bp-heels", label: "Heels 6:15pm",      staff: "bs-abby",   studio: "A" },
+    { product: "bp-open",  label: "Open Style 8pm",    staff: "bs-lyod",   studio: "A" },
+    { product: "bp-house", label: "House 8pm",         staff: "bs-albert", studio: "B" },
   ],
   7: [ // Sunday
-    { product: "bp-open",  label: "Open Style 4pm",    staff: "bs-nicco",  studio: "B", cap: 26 },
-    { product: "bp-heels", label: "Heels 6:15pm",      staff: "bs-abby",   studio: "A", cap: 50 },
+    { product: "bp-open",  label: "Open Style 4pm",    staff: "bs-nicco",  studio: "B" },
+    { product: "bp-heels", label: "Heels 6:15pm",      staff: "bs-abby",   studio: "A" },
   ],
 };
 
@@ -120,16 +141,18 @@ export function backstageSales(): Sale[] {
     const progress = (HISTORY_DAYS - d) / HISTORY_DAYS; // 0 at the start of the window, 1 at today
 
     for (const s of TIMETABLE[dow] ?? []) {
-      let heads = Math.round(s.cap * 0.45) + wob(d + s.label.length, 7) - 3;
+      // The owner's own figures: a class takes 30 at the most and usually runs 15 to 25. That holds in both
+      // rooms - Studio A can physically hold 50 to 60, but it is the class that fills, not the floor.
+      let heads = 15 + wob(d + s.label.length, 11);
       if (s.product === "bp-house") heads = Math.round(heads * (0.55 + progress * 0.95));   // catching on
       if (s.label === "Open Style 8pm" && dow === 5) heads = Math.round(heads * (1.3 - progress * 0.75)); // fading
-      heads = Math.max(4, Math.min(s.cap, heads));
+      heads = Math.max(6, Math.min(CLASS_MAX, heads));
 
       for (let h = 0; h < heads; h++) {
         n++;
         const walkIn = wob(n + h, 10) < 4;              // roughly 4 in 10 pay on the door
         const price = walkIn ? WALK_IN : PRE_REG;
-        const student = BACKSTAGE_CUSTOMERS[(n * 7 + h) % BACKSTAGE_CUSTOMERS.length];
+        const student = pickStudent(n * 7 + h);
         out.push({
           id: `bsale-${n}`,
           description: `${s.label} — Studio ${s.studio}${walkIn ? " (walk-in)" : ""}`,
@@ -160,7 +183,7 @@ export function backstageSales(): Sale[] {
         description: `Studio ${bigRoom ? "A" : "B"} rental — ${hours} hrs${peak ? ", peak" : ""}${student ? ", student rate" : ""}`,
         amount, subtotal: amount, discount_amount: 0,
         amount_paid: amount, payment_status: "paid",
-        customer_id: BACKSTAGE_CUSTOMERS[(n * 3) % BACKSTAGE_CUSTOMERS.length].id,
+        customer_id: pickStudent(n * 3).id,
         staff_id: null,
         sale_date: dateOnly(d), created_at: daysAgo(d),
         payment_method: "GCash",
@@ -177,7 +200,7 @@ export function backstageSales(): Sale[] {
         description: tee ? "Backstage tee" : "Backstage tote",
         amount: tee ? 550 : 350, subtotal: tee ? 550 : 350, discount_amount: 0,
         amount_paid: tee ? 550 : 350, payment_status: "paid",
-        customer_id: BACKSTAGE_CUSTOMERS[(n * 5) % BACKSTAGE_CUSTOMERS.length].id,
+        customer_id: pickStudent(n * 5).id,
         staff_id: null,
         sale_date: dateOnly(d), created_at: daysAgo(d),
         payment_method: "Cash",
