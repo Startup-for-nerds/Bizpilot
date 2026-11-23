@@ -129,6 +129,55 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Speed] Profit report and Overview read each period's sale lines once (migration 043)
+
+- **What changed:** `profit_report` (Reports → Profit & loss) and `dashboard_summary` (the Overview, and the
+  automated reports through `build_report_summary`) now read the period's sales, sale lines and expenses once each
+  and build every figure from those. Before, every part of the answer (totals, cost of goods, chart, item table)
+  read the business's *whole* sale-line history again and matched it to the period afterwards. Same formulas, same
+  fields. One deliberate difference: entries that tie (same profit, revenue or category total) are now in name order;
+  before, their order was random.
+- **Why:** the 23 Nov live UI audit timed Reports at about 2.9 s. Measured first (Optimization.md rule 6):
+  - Opening Reports makes 4 `profit_report` calls at once (the chosen period with detail, plus today, this week and
+    this month) and 3 small table reads. The screen does not download sales.
+  - Inside, each call read all of the business's sale lines 2–4 times (`Seq Scan on sale_items`, 80,000 rows to find
+    1,788), so about 10 full reads per open; the Overview's 2 calls about 6.
+  - At live size (2,288 sales, 3,141 lines) the 4 calls finished in about 130 ms on scratch, so the database alone did
+    not explain 2.9 s. In the browser: production build, demo mode, first open 0.46 s; dev server first open 4.25 s,
+    of which 3.7 s is the dev server compiling the screen on first request. The audit did not record which server it
+    used, so the 2.9 s was probably mostly dev-server compile time plus network. The database cost grows with history.
+  - Tried and dropped: only reordering the join (same results, not faster).
+- **Before → after** (scratch PG 17, owner, warm, median of 3; the code in the browser is unchanged):
+
+  | Call | 60,000 sales / 80,000 lines | Live-sized cafe (2,288 / 3,141) |
+  | --- | --- | --- |
+  | Profit report, this month, with detail | 400 → 128 ms | 154 → 113 ms |
+  | Profit report, this month, totals only | 141 → 69 ms | 44 → 54 ms |
+  | Profit report, last 90 days | 612 → 182 ms | 166 → 93 ms |
+  | Profit report, last 365 days | ~2,000 → 770 ms | 175 → 96 ms |
+  | Overview, last 30 days | 305 → 100 ms | 89 → 62 ms |
+  | Overview, this year | 1,266 → 459 ms | 138 → 82 ms |
+
+  The totals-only call is 10 ms slower at cafe size; it runs alongside the detail call, so the screen does not wait
+  for it.
+- **Security.md:** rules 4, 7, 14, 18, 23. Same membership and "See cost prices and profit" checks first, same
+  SECURITY INVOKER mode, so row-level security still decides which sales a person sees; costs still come only through
+  `visible_item_costs()`; no SQL built from text; same grants.
+- **Feature / task:** follow-up from the live UI audit (`docs/reviews/2026-11-23-live-ui-audit.md`, Reports load time).
+- **Files:** `supabase/migrations/043_reports_read_lines_once.sql` (new), `supabase/tests/19_test_043_read_lines_once.sql`
+  (new), `docs/PROGRESS_REPORT.md`, `docs/TEST_CHECKLIST.md` (section 47), `PROJECT_ROADMAP.md`.
+- **Verified:** scratch database: test 19 copies the old functions, applies 043 twice (safe to re-run) and compares
+  72 results (owner, staff with costs but not "See all sales", staff without costs; 8 periods from today to 1,000
+  days and an empty month; Profit report with and without detail; Overview): all identical apart from tie order.
+  Staff without costs are refused the Profit report and see no costs on the Overview; staff with costs but not
+  "See all sales" still see only their own sales; outsider and signed-out visitor refused; 90-day sales, cost of goods
+  and net profit match the tables to the cent and the chart adds up. Ponytail review: no findings. **Not checked:**
+  the live project (043 is not applied there), network time to Supabase, Reports timed on a production deploy.
+- **How to undo:** re-run the `profit_report` body from `027_view_costs_permission.sql` and the `dashboard_summary`
+  body from `036_report_number_fixes.sql`; or revert the commit before 043 is applied.
+- **Follow-up:** apply 043 on the live project (owner's OK), then time Reports on a production build (Vercel
+  preview) rather than `npm run dev`.
+
 ### 2026-11-23 — [Fixed] Findings from the live UI audit
 
 - **What changed:** the fixes from `docs/reviews/2026-11-23-live-ui-audit.md`, on branch `fix/live-audit-findings`.
