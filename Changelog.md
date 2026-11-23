@@ -129,6 +129,24 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Changed] Migration 043 applied to the live project
+
+- **What changed:** `043_reports_read_lines_once.sql` (entry below) applied to the live project through the Supabase
+  connector, verbatim as committed in `b968fad`. No data changed.
+- **Why:** owner's request, 23 Nov 2026 ("Apply").
+- **Feature / task:** Reports and Overview speed (entry below).
+- **Files:** `docs/PROGRESS_REPORT.md`, `docs/TEST_CHECKLIST.md` (section 47), `PROJECT_ROADMAP.md` (status only).
+- **Verified:** before applying, the live `profit_report` and `dashboard_summary` matched the 027 and 036 bodies
+  exactly (whitespace ignored), so 043 replaced only what test 19 compared against. After: the live functions match
+  the committed 043 exactly, same grants (`authenticated` only, not `anon`), and 043 is in the migration history.
+  For both live businesses with sales (15 and 1 sales), the Profit report with and without detail and the Overview
+  were fingerprinted as the owner for 7 periods (today to 10 years) before and after: 42 of 42 identical. Read-only
+  queries; the test identity set for them was cleared afterwards. **Not checked:** speed on live (too little data to
+  show a difference), and the screens in a signed-in browser.
+- **How to undo:** re-run the `profit_report` body from `027_view_costs_permission.sql` and the `dashboard_summary`
+  body from `036_report_number_fixes.sql` in the Supabase SQL Editor.
+- **Follow-up:** merge `perf/reports-load` into `working` so the repo matches the live database.
+
 ### 2026-11-23 — [Speed] Profit report and Overview read each period's sale lines once (migration 043)
 
 - **What changed:** `profit_report` (Reports → Profit & loss) and `dashboard_summary` (the Overview, and the
