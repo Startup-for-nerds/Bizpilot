@@ -23,7 +23,7 @@
 // The trading pattern is what makes this worth looking at. A studio that teaches Friday to Sunday, rents the
 // floor through the week and closes on Mondays gives the analytics something real: three busy days, three quiet
 // ones, and one that has to read as "closed" rather than as "no data".
-import type { Customer, Product, Sale, StaffMember } from "./types";
+import type { Appointment, Customer, Product, Sale, StaffMember } from "./types";
 import { classifyMover, type Mover, type Movers, type MoverStatus, type StockItem, type StockRunout } from "./analytics";
 
 const HISTORY_DAYS = 70;              // ten weeks, so the weekday forecast has its full 8-week window
@@ -304,3 +304,53 @@ export function backstageStock(now = new Date()): StockRunout {
     items,
   };
 }
+
+/**
+ * What is in the diary. The studio's two kinds of booking map onto appointments differently, and the distinction
+ * is the one thing worth getting right when they are set up:
+ *
+ *   A studio rental IS the booking. One appointment per hire, and completing it turns it into the sale, so the
+ *   money and the diary cannot drift apart.
+ *
+ *   A class is a session that many people pay for. The appointment is the SESSION - one per slot on the weekly
+ *   timetable - and each student who pays is a separate sale against it. Twenty students in a Saturday class is
+ *   one appointment and twenty sales, not twenty appointments.
+ */
+const at = (dayOffset: number, hour: number, minute = 0) => {
+  const d = new Date();
+  d.setDate(d.getDate() + dayOffset);
+  d.setHours(hour, minute, 0, 0);
+  return d.toISOString();
+};
+/** Days ahead until the next given weekday (1 Mon .. 7 Sun), 0 if that is today. */
+const until = (dow: number) => {
+  const today = ((new Date().getDay() + 6) % 7) + 1;
+  return (dow - today + 7) % 7;
+};
+
+export const BACKSTAGE_APPOINTMENTS: Appointment[] = [
+  // Studio hires. Midweek goes to Studio B for crews and shoots; the big room fills at the weekend.
+  { id: "bap1", service_name: "Studio B rental", product_id: "bp-studioB", staff_id: null,
+    price: 3 * 500, duration_minutes: 180, starts_at: at(until(2), 19),
+    notes: "Crew rehearsal — 8 pax", status: "booked" },
+  { id: "bap2", service_name: "Studio B rental", product_id: "bp-studioB", staff_id: null,
+    price: 2 * 450, duration_minutes: 120, starts_at: at(until(3), 14),
+    notes: "Photoshoot, student rate", status: "booked" },
+  { id: "bap3", service_name: "Studio A rental", product_id: "bp-studioA", staff_id: null,
+    price: 4 * 750, duration_minutes: 240, starts_at: at(until(4), 18, 30),
+    notes: "Competition practice — large group", status: "booked" },
+  { id: "bap4", service_name: "Studio A rental", product_id: "bp-studioA", staff_id: null,
+    price: 3 * 700, duration_minutes: 180, starts_at: at(until(7), 11),
+    notes: "Video shoot", status: "booked" },
+
+  // The weekly timetable, as sessions. One per slot — the students who pay are sales against it.
+  { id: "bap5", service_name: "Open Style — Nicco", product_id: "bp-open", staff_id: "bs-nicco",
+    price: 400, duration_minutes: 90, starts_at: at(until(5), 18, 15), notes: "Studio B", status: "booked" },
+  { id: "bap6", service_name: "Open Style — Yuwe", product_id: "bp-open", staff_id: "bs-yuwe",
+    price: 400, duration_minutes: 105, starts_at: at(until(5), 20), notes: "Studio B", status: "booked" },
+  { id: "bap7", service_name: "Heels — Abby", product_id: "bp-heels", staff_id: "bs-abby",
+    price: 400, duration_minutes: 105, starts_at: at(until(6), 18, 15), notes: "Studio A", status: "booked" },
+  { id: "bap8", service_name: "House — Albert", product_id: "bp-house", staff_id: "bs-albert",
+    price: 400, duration_minutes: 105, starts_at: at(until(6), 20), notes: "Studio B", status: "booked" },
+].map((a, i) => ({ ...a, customer_id: a.product_id?.includes("studio") ? BACKSTAGE_CUSTOMERS[i * 11].id : null,
+                   sale_id: null, created_at: new Date(Date.now() - 2 * 86400000).toISOString() })) as Appointment[];
