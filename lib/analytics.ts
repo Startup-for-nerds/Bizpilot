@@ -60,6 +60,13 @@ export type ForecastDay = {
   days_with_sales: number | null;  // how many of those actually sold something; null in simple mode on purpose
 };
 
+/**
+ * One real day's takings (migration 041). The chart draws these beside the projection so an owner can judge it
+ * rather than take it on faith. A quiet day is 0, never missing: a gap in a bar chart reads as "no data" when the
+ * truth is "we were closed".
+ */
+export type HistoryDay = { date: string; total: number };
+
 /** What has actually been taken. Available in every mode, from the very first sale, because it cannot be wrong. */
 export type SoFar = {
   days_traded: number;          // days that took something
@@ -73,7 +80,15 @@ export type SoFar = {
 export type Forecast = {
   mode: ForecastMode;
   enough_data: boolean;
-  reason: "no_sales" | "first_day" | "not_enough_history" | null;
+  /**
+   * Why there is no forward figure. These need different sentences on screen (migration 040, D-19):
+   *   not_enough_history    open a few days, trading normally. "Wait a bit longer" is the right advice
+   *   too_few_selling_days  open a while but barely sold, so the middle day is empty and a daily rate would be
+   *                         PHP 0.00. Telling this owner to wait would be wrong - waiting is not what fixes it
+   */
+  reason: "no_sales" | "first_day" | "not_enough_history" | "too_few_selling_days" | null;
+  days_traded?: number;
+  needs_selling_days?: number;
   as_of: string;
   history_days: number;
   needs_days: number;           // what THIS mode needed: 7 for a daily figure
@@ -81,6 +96,8 @@ export type Forecast = {
   weekday_needs_days?: number;  // 28
   weekday_in_days?: number;     // days until the weekday forecast appears
   so_far?: SoFar;
+  /** The last 8 weeks of real daily takings, oldest first. Capped to the window the figures were drawn from. */
+  history?: HistoryDay[];
   from?: string;
   to?: string;                  // the last COMPLETE day, i.e. yesterday
   trend?: number | null;        // 0.7 to 1.3; 1 means steady. null in simple mode: nothing to compare against yet
@@ -212,7 +229,8 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
   }
   if (!dates.length || dates[0] > iso(end)) {
     return { mode: "none", enough_data: false, reason: "no_sales", as_of: asOf, history_days: 0,
-             needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY, days: [] };
+             needs_days: MIN_SIMPLE, weekday_needs_days: MIN_HISTORY, weekday_in_days: MIN_HISTORY,
+             days: [], history: [] };
   }
   const first = day(dates[0]);
   const from = new Date(Math.max(first.getTime(), addDays(end, -(WINDOW - 1)).getTime()));
@@ -238,7 +256,10 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
   const common = {
     as_of: asOf, history_days: historyDays, from: iso(from), to: iso(end),
     weekday_needs_days: MIN_HISTORY, weekday_in_days: Math.max(0, MIN_HISTORY - historyDays),
-    so_far: soFar,
+    so_far: soFar, days_traded: soFar.days_traded, needs_selling_days: MIN_SELLING,
+    // byDate already spans exactly the window the figures come from, and every date in it is present, so a
+    // quiet day arrives as 0 rather than as a hole in the chart.
+    history: [...byDate.entries()].map(([date, total]) => ({ date, total: round2(total) })),
   };
 
   // Under a week: say what has happened, promise nothing.
@@ -247,10 +268,18 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
              needs_days: MIN_SIMPLE, days_to_go: MIN_SIMPLE - historyDays, days: [] };
   }
 
+  // D-19: a median of zero is never presented as a figure. Most days taking nothing means "per day" describes
+  // nothing, and PHP 0.00 shown as a projection reads as a broken screen rather than as a refusal. In practice
+  // this offers a daily figure only to a business trading on more than half its days.
+  const mid = round2(median(totals));
+  if (historyDays < MIN_HISTORY && mid <= 0) {
+    return { ...common, mode: "none", enough_data: false, reason: "too_few_selling_days",
+             needs_days: MIN_SIMPLE, days_to_go: Math.max(0, MIN_SIMPLE - historyDays), days: [] };
+  }
+
   // One week to four: one plain figure a day, with the middle half of the spread. No weekday pattern is claimed,
   // so weeks_seen and days_with_sales stay null - the screen uses that to word it differently.
   if (historyDays < MIN_HISTORY) {
-    const mid = round2(median(totals));
     const lo = round2(quantile(totals, 0.25));
     const hi = round2(quantile(totals, 0.75));
     const out: ForecastDay[] = [];
@@ -278,6 +307,19 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     perDow.set(w, [...(perDow.get(w) ?? []), total]);
   }
 
+  /** Established = enough selling days AND a median above zero. Both halves matter: 3 selling days out of 8 clears
+   *  MIN_SELLING but still leaves the middle day empty, and before D-19 that was marked "ok" and projected 0.00. */
+  const established = (vals: number[]) =>
+    vals.filter((v) => v > 0).length >= MIN_SELLING && median(vals) > 0;
+
+  // D-19: "closed" asserts a habit — "never sells on this day". That is only knowledge if the shop has an
+  // established pattern somewhere. A shop trading 15 days in 50 has none, so its quiet Mondays mean only that it
+  // barely trades, and with nothing to draw the honest answer is the so-far figures instead of an empty chart.
+  if (![...perDow.values()].some(established)) {
+    return { ...common, mode: "none", enough_data: false, reason: "too_few_selling_days",
+             needs_days: MIN_SIMPLE, days_to_go: 0, weekday_in_days: 0, days: [] };
+  }
+
   const out: ForecastDay[] = [];
   let total = 0, counted = 0;
   for (let i = 0; i < days; i++) {
@@ -288,6 +330,7 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
     const basis: DayBasis = vals.length < MIN_WEEKDAY ? "too_few_weeks"
       : sold === 0 ? "closed"
       : sold < MIN_SELLING ? "too_few_selling_days"
+      : median(vals) <= 0 ? "too_few_selling_days"   // D-19: a median of zero is never a figure
       : "ok";
     const mid = basis === "ok" ? Math.round(median(vals) * 100) / 100 : null;
     if (basis === "ok" && mid !== null) { total += mid; counted++; } else if (basis === "closed") counted++;
@@ -312,7 +355,7 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
 
   return {
     ...common, mode: "weekday", enough_data: true, reason: null, needs_days: MIN_HISTORY,
-    // Like migration 040: no trend until there is a whole earlier 4 weeks to compare with.
+    // Like migration 042: no trend until there is a whole earlier 4 weeks to compare with.
     trend: historyDays >= WINDOW ? 1 : null, days: out,
     total: round2(total), days_counted: counted, days_asked: days,
     daily_average: counted ? round2(total / counted) : 0,
@@ -357,7 +400,7 @@ export function demoStockRunout(products: Product[], sales: Sale[], now = new Da
       below_reorder_level: p.reorder_level != null && qty <= Number(p.reorder_level),
     };
   }).sort((a, b) => {
-    // Out of stock first, as in migration 040 (review finding 1).
+    // Out of stock first, as in migration 042 (review finding 1).
     const rank = (s: StockStatus) => (s === "out_now" ? 0 : s === "ok" ? 1 : s === "not_selling" ? 2 : 3);
     return rank(a.status) - rank(b.status)
       || (a.days_left ?? Infinity) - (b.days_left ?? Infinity)
@@ -408,7 +451,12 @@ export function simpleCaveat(f: Forecast, money: (n: number) => string): string 
   return `A rough figure from ${f.history_days} days of sales, so it treats every day the same.${range}${next}`;
 }
 
-/** What is missing before any forward figure can be shown, and roughly how long that will take. */
+/**
+ * What is missing before any forward figure can be shown. The three reasons need genuinely different sentences,
+ * and the third is the one worth getting right: telling an owner who has been open three weeks and sold twice to
+ * "wait a few more days" is wrong advice, because waiting is not what fixes it. Their problem is sales, and the
+ * screen should not imply the app is the thing that is not ready.
+ */
 export function forecastWait(f: Forecast): { title: string; detail: string } {
   if (f.reason === "no_sales") {
     return { title: "No sales recorded yet",
@@ -417,6 +465,15 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
   if (f.reason === "first_day") {
     return { title: "Your first day of sales",
              detail: `Today is not over yet, so it is not counted. A daily figure appears after ${f.needs_days} full days.` };
+  }
+  if (f.reason === "too_few_selling_days") {
+    const traded = f.days_traded ?? 0;
+    return {
+      title: "Sales are too spread out for a daily figure",
+      detail: `You have sold on ${traded} of the last ${f.history_days} days. A "per day" figure only means `
+            + `something once most days have sales in them, so there is none here yet rather than a misleading `
+            + `one. Here is what you have actually taken.`,
+    };
   }
   const togo = f.days_to_go ?? Math.max(0, f.needs_days - f.history_days);
   return {

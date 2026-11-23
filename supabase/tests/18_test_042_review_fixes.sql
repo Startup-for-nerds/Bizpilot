@@ -1,6 +1,6 @@
--- Tests for migration 040 — fixes from the 21 Nov 2026 review of the analytics-033 branch.
+-- Tests for migration 042 — fixes from the 21-22 Nov 2026 reviews of the analytics branch (first written as 040).
 -- Run on a SCRATCH database only, never on the live project.
--- Order: 00_supabase_stubs.sql -> migrations 001..040 -> this file.
+-- Order: 00_supabase_stubs.sql -> migrations 001..042 -> this file.
 --
 -- Every check prints PASS or FAIL, so a run is judged by `grep -c FAIL` = 0. Every fixture passes a fixed p_today.
 

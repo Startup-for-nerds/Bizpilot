@@ -76,9 +76,10 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
 | D-16 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
 | D-17 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
+| D-19 | 2026-11-21 | A median of zero is never presented as a figure. In the daily tier that means no figure at all; per weekday it means the day is `too_few_selling_days`, not `ok`; and `closed` may only be asserted when some weekday is established | Found by running 039 against the live project. A shop that trades on under half its days has a middle day of ₱0, and ₱0.00 shown as a projection reads as a broken screen, not as a refusal. One rule, no threshold to argue about, and it cannot be satisfied by a number that would have displayed as zero anyway. In practice a daily figure is offered only to a business trading on more than half its days — which is the condition under which "per day" describes anything | Yes |
 | D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
-| D-19 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
-| D-20 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
+| D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
+| D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 
 ## Mistakes and lessons
 
@@ -132,9 +133,9 @@ The latest result of each test in `Security.md`. Update the row each time a test
   and the Overview cards, on branch `fix/analytics-033-review`.
   - **Nothing untrue on screen.** No more "₱0.00 next 14 days" when no coming day has a real figure: the screen says
     "Not enough to project yet" and lists why. No "Steady against last month" when there is no last month: migration
-    040 now sends `trend: null` under 8 weeks of history. The heading says what the figure rests on ("Based on 5 weeks
+    042 now sends `trend: null` under 8 weeks of history. The heading says what the figure rests on ("Based on 5 weeks
     to …"), not always "8 weeks".
-  - **Stock (decisions D-19, D-20).** One Stock card on the Overview instead of two that disagreed. Over a year reads
+  - **Stock (decisions D-20, D-21).** One Stock card on the Overview instead of two that disagreed. Over a year reads
     "1 year+", under a day "Today"; amber "Running out" only at 7 days or fewer, otherwise "In stock". Quantities keep
     3 decimals (0.001 kg no longer shows as 0). Units sit after "Stock:", so "bottle (500 ml)" needs no guessed plural.
     Items still gathering history are now listed, not only counted.
@@ -156,9 +157,9 @@ The latest result of each test in `Security.md`. Update the row each time a test
   "Go" (21–22 Nov 2026).
 - **Files:** `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`, `components/StockRow.tsx`,
   `components/ui.tsx`, `components/AppShell.tsx`, `app/globals.css`, `lib/analytics.ts`, `lib/format.ts`,
-  `lib/qa-data.tsx`, `lib/analytics.test.ts`, `supabase/migrations/040_analytics_review_fixes_2.sql`,
-  `supabase/tests/16_test_040_review_fixes.sql`.
-- **Security / Speed:** Security.md 4 and 7 re-checked for the 040 change (only the returned `trend` field changed;
+  `lib/qa-data.tsx`, `lib/analytics.test.ts`, `supabase/migrations/042_analytics_review_fixes.sql`,
+  `supabase/tests/18_test_042_review_fixes.sql`.
+- **Security / Speed:** Security.md 4 and 7 re-checked for the 042 change (only the returned `trend` field changed;
   same permission checks, grants and invoker rights). No new queries; the Overview Stock card reuses the run-out data
   it already loaded.
 - **Verified:** `npm test` 56 of 56, also with TZ=America/New_York; type-check and `npm run build` pass. Scratch
@@ -166,13 +167,13 @@ The latest result of each test in `Security.md`. Update the row each time a test
   trend at 70); tests 09, 10, 14, 15 no errors and all 65 expected values match. Demo mode in the browser: normal,
   worst case, empty and Max amounts, at 320, 700 and 1280 px, light and dark: no sideways scroll, no overlapping
   figures, no squeezed labels on these screens, no new console errors; Go to Sales opens Sales. **Not checked:** lint
-  (not configured), a real screen reader, the live project (040 not applied).
+  (not configured), a real screen reader, the live project (042 not applied).
 - **How to undo:** revert the commit that adds this entry.
 - **Follow-up:** the Overview's own money rows (Cash received, Gross profit, Net profit, a `BalanceRow`, not a
   `StatList`) still squeeze their labels at 320 px with amounts in the billions — older code, outside this change.
   Text sizes are in px, so a phone's large-text setting does not enlarge them: planned as its own branch.
 
-### 2026-11-21 — [Fixed] Analytics review fixes on the analytics-033 branch (migration 040)
+### 2026-11-21 — [Fixed] Analytics review fixes on the analytics-033 branch (migration 042)
 
 - **What changed:** nine findings from the owner-requested review of Kirk's `analytics-033` branch, fixed on a new
   branch `fix/analytics-033-review` (made from `analytics-033`, so Kirk's branch is untouched).
@@ -191,9 +192,9 @@ The latest result of each test in `Security.md`. Update the row each time a test
     not a re-parsed date; the accuracy line says "Off by about X% on average" instead of "Usually within X%",
     because it is an average miss; demo mode uses Manila's date and UTC-only date arithmetic.
 - **Why:** owner asked for a review of the co-dev's pushes and then for the findings to be fixed (21 Nov 2026).
-  Migration 040 rather than an edit to 039: 037 is live and 039 is still Kirk's work in progress.
+  Written as its own migration, not an edit to Kirk's: 037 is live and 039-041 are Kirk's. First written as 040; renumbered to 042 on 23 Nov when Kirk's own 040 and 041 arrived, and rebuilt on top of his 041 so both sets of fixes apply.
 - **Feature / task:** Stage 2 analytics.
-- **Files:** `supabase/migrations/040_analytics_review_fixes_2.sql`, `supabase/tests/16_test_040_review_fixes.sql`,
+- **Files:** `supabase/migrations/042_analytics_review_fixes.sql`, `supabase/tests/18_test_042_review_fixes.sql`,
   `supabase/tests/15_test_039_early_insights.sql` (one expectation), `lib/analytics.ts`, `lib/analytics.test.ts`,
   `components/StockRow.tsx`, `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`.
 - **Security / Speed:** Security.md 4, 7, 18 checked: both functions stay SECURITY INVOKER with the same permission
@@ -208,10 +209,106 @@ The latest result of each test in `Security.md`. Update the row each time a test
   type-check and `npm run build` pass. Demo mode in the browser: Insights and Overview, desktop and 375 px, no
   console errors, no sideways scroll; "12 days old" month figure 25,500 = 9 days + today. **Not checked:** lint
   (`next lint` is not configured in this project), dark mode, and the live project — 040 is not applied there.
-- **How to undo:** revert the commit that adds this entry. On a database where 040 was run, re-run 039 (it replaces
-  the same two functions).
-- **Follow-up:** Kirk to review and merge into `analytics-033` or `working`; owner to run 039 then 040 on the live
-  project when ready (checklist section 41).
+- **How to undo:** revert the commit that adds this entry. On a database where 040 was run, re-run 041 (forecast) and 039 (stock), which replace
+  the same two functions.
+- **Follow-up:** Kirk to review and merge into `analytics-033` or `working`; owner to run 039, 040, 041 then 042 on the
+  live project when ready (checklist section 43).
+### 2026-11-22 — [Added] The chart shows what actually happened beside what is projected (migration 041)
+
+- **What changed:** `sales_forecast` returns one new field, `history` — the last 8 weeks of real daily takings,
+  oldest first, as `{date, total}`. The Insights chart now draws the real days and the projected days on one
+  timeline, with a dashed "today" divider between them.
+- **Why:** the chart showed a projection with nothing to judge it against. An owner looking at "Thursday,
+  ₱4,600" had no way to tell from the screen whether that was plausible, and a forecast you cannot check is one
+  you either over-trust or ignore — in practice, ignore. This was recorded as a known gap when the Insights tab
+  was built on 21 Nov.
+- **Three decisions on the screen:**
+  - **Solid is real, faded is a guess**, in the same colour. It needs no legend and survives both themes; two
+    different colours would need decoding first.
+  - **As many past days as projected days** on a wide screen, so "last two weeks, next two weeks" is the obvious
+    reading. On a phone that would be 28 bars about 8px wide, so the past window halves — the comparison still
+    works and the bars stay thick enough to see.
+  - **No history is drawn in the tiers that refuse to project.** The so-far figures carry it there, and a lone
+    block of past bars under a refusal would read as though something had been forecast after all.
+- **A quiet day comes back as 0, never missing.** A gap in a bar chart reads as "no data" when the truth is "we
+  were closed", and that distinction is the whole point of how this screen handles closed days.
+- **Cost: nothing worth measuring.** The daily totals were already gathered by the single pass migration 037
+  introduced, so 041 reads them out of memory rather than going back to the table. Capped at the same 56 days
+  the forecast looks at, which keeps the payload near 2 KB and means the screen can never draw history the
+  figures were not based on.
+- **Nothing else moved.** Every existing field keeps its name, type and meaning, so a screen that ignores
+  `history` behaves exactly as before — which is why all six earlier SQL suites passed against 041 unchanged.
+- **Feature / task:** Stage 2, making the forecast checkable rather than something to be taken on faith.
+- **Files:** `supabase/migrations/041_history_beside_forecast.sql`, `supabase/tests/17_test_041_history.sql`,
+  `lib/analytics.ts`, `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
+- **Verified:** 37 migrations from an empty database, 041 re-applied safely, **6 new test groups**, all six
+  earlier suites pass unchanged, **attack suite 260 of 260**, **51 of 51 TypeScript tests** (3 new), typecheck
+  clean, production build compiles, and a browser check at 1280px and 360px in light and dark.
+- **One thing worth writing down about testing.** The first screenshot showed an empty chart and looked like a
+  serious bug. It was not: a full-page screenshot resizes the viewport, which makes Recharts re-measure and
+  restart its 1.5-second grow animation from zero, so the picture caught every bar at no height. Reading the
+  rendered DOM showed 24 bars with real heights and fills. **Check the evidence before believing the
+  screenshot** — and when shooting an animated chart, settle the layout first, then wait out the animation, and
+  capture the viewport rather than the full page.
+- **Not verified:** not applied to the live project, and not pushed. Owner check: checklist section 42.
+- **How to undo:** re-run 040. The screen reads `history` defensively (`?? []`), so it falls back to drawing the
+  projection alone rather than breaking.
+
+---
+
+### 2026-11-21 — [Fixed] A median of zero is never a figure (migration 040)
+
+- **How this was found:** by applying 039 to the live project and then looking at what it would actually show each
+  real business, rather than stopping at "the migration applied successfully". Neither problem below was
+  reachable from any test fixture, because every fixture written for 039 traded every single day. That is the
+  lesson worth keeping from this entry.
+- **Problem 1, mine, introduced by 039.** The live business "Calibrated" has 9 calendar days since its first sale
+  and exactly **one** sale in them. 039 put it in the `simple` tier, and the middle of nine days where eight are
+  empty is zero — so it would have shown **"Roughly, per day: ₱0.00"**, range ₱0.00 to ₱0.00, to a shop that had
+  actually taken ₱351. That reads as a broken screen, and it is discouraging to exactly the new shop 039 was
+  written for.
+- **Problem 2, older, shipped in 037 and live since 21 Nov.** The live business "test business" has 15 sales
+  spread over 50 days. Three weekdays have no sales in the window, so each was labelled **`closed`** and given a
+  confident ₱0.00 — the screen saying *"Never sells on this day"* about a shop that simply trades rarely.
+  `closed` is an assertion about the shop's habits, and it was being made from an absence of data.
+- **The first attempt was wrong and its own test caught it.** I first set a floor of 3 trading days. The test
+  showed 3 trading days in 9 still produces ₱0.00, because the middle day is still empty. Counting trading days
+  was treating the symptom. The rule that actually holds is **a median of zero is never presented as a figure**
+  (decision D-19): one rule, no threshold to argue into existence, and it cannot be satisfied by a number that
+  would have displayed as ₱0.00 anyway. In practice it offers a daily figure only to a business trading on more
+  than half its days.
+- **Applied in three places:** the daily tier refuses outright; a weekday is `ok` only when its median is above
+  zero — which also fixes a case predating 039, where a weekday with exactly 3 selling days out of 8 cleared
+  D-16's bar, was marked `ok`, and projected ₱0.00; and `closed` is reachable only when some weekday is
+  established, with the whole forecast falling back to "no figure" when none is.
+- **A genuinely closed Sunday still gets its confident ₱0.00**, because six other weekdays are established. That
+  case has its own test in both the SQL and the TypeScript suites, since it is the one this must not break.
+- **The two refusals now read differently, and that matters.** *"Too early to project"* tells a three-day-old
+  shop to wait. Telling a shop that has been open three weeks and sold twice to wait would be **wrong advice** —
+  waiting is not what fixes it. It gets *"Sales are too spread out for a daily figure"* and a plain count of how
+  often it sells. The app should not imply it is the thing that is not ready.
+- **One thing only the browser caught.** After all of the above, the "what you have taken so far" strip still
+  printed **"Middle day ₱0.00"** directly under the refusal — undoing it on the same screen. When the middle day
+  is zero that figure is now "Days with sales: 13 of 50" instead, which is the useful number for such a shop.
+- **Feature / task:** Stage 2, making analytics honest for shops that barely trade.
+- **Files:** `supabase/migrations/040_trading_days_not_calendar_days.sql`,
+  `supabase/tests/16_test_040_trading_days.sql`, `lib/analytics.ts`, `lib/analytics.test.ts`,
+  `components/modules/Insights.tsx`, `lib/qa-data.tsx` (a third dev-only variant).
+- **Demo and QA:** `?data=sparse`, in the chip row as **"Barely sells"** — 13 sales over 50 days, the live shape
+  that found this.
+- **Verified:** 36 migrations from an empty database, 040 re-applied safely, **6 test groups covering both live
+  shapes**, suites 09, 10, 12, 13, 14, 15 all still pass, **attack suite 260 of 260**, **48 of 48 TypeScript
+  tests** (5 new), typecheck clean, production build compiles, and a browser check at 1280px and 360px in light
+  and dark with no console errors and no horizontal overflow.
+- **Not verified:** not applied to the live project yet, so the two businesses above still show the wrong thing
+  until it is. Owner check: checklist section 41.
+- **How to undo:** 040 replaces one function. Re-running 039 restores the previous behaviour — including both
+  bugs above, so this is a revert of last resort rather than a safe rollback.
+- **Migration numbers, for whoever reads this next.** The role-screens design merged into `working` on 21 Nov
+  says "role screens take migration 038; the spreadsheet import moves to 039 and later". **039 and 040 are now
+  taken by analytics**, and 039 is already applied to the live project, so it cannot be renumbered. 038 is still
+  free and still Binsoy's. **The spreadsheet import should take 041 or later.** Flagged rather than silently
+  worked around, because two people each believing a number is free is exactly how the two 024s happened.
 
 ### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
 
@@ -274,8 +371,6 @@ The latest result of each test in `Security.md`. Update the row each time a test
   The screens read `mode`, which 037 does not return, and fall through to the weekday branch — so revert the
   commit as well rather than only the migration.
 
----
-
 ### 2026-11-21 — [Added] The Insights tab and the Overview forecast card
 
 - **What changed:** the first screens for Stage 2. Migrations 033, 034 and 037 could answer two questions and nothing asked them; now something does.
@@ -300,6 +395,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
   not return them. Adding them is a small change to the function, but the next migration number is spoken for
   (038, role screens), so it waits rather than colliding.
 - **Follow-up:** analytics 3 to 6 (fast and slow movers, reorder suggestions, menu engineering, busiest days and hours). Busiest hours needs `sold_at`, which started collecting on 21 Nov, so it has no history yet.
+### 2026-11-20 — [Docs] Designs: role screens and the "Get started" card
+
+- **What changed:** two designs for the owner and co-developers to check, nothing built. `docs/superpowers/specs/2026-11-20-role-screens-design.md`: owners and admins choose per role which screens and Overview sections managers and staff can use; hiding a screen also makes the database refuse its data; built on the existing permission switches (new screen switches, editable role starting sets, per-person changes kept). `docs/superpowers/specs/2026-11-20-get-started-card-design.md`: a self-ticking checklist on a new business's Overview.
+- **Why:** owner's answers of 20 Nov (per role, hide and protect, owners and admins edit, per-person overrides stay; prompts on an empty Overview). They replace the 18 Nov answers 11 and 12.
+- **Feature / task:** Stage 4 (Overview switches, first-time Overview).
+- **Files:** the two design files, `Changelog.md`.
+- **Verified:** read through; no code changed.
+- **How to undo:** revert this commit.
+- **Follow-up:** approved by the owner on 21 Nov 2026 and merged into `working`; next, the implementation plans. Role screens take migration 038 (Kirk has 037); the spreadsheet import moves to 039 and later.
 
 ### 2026-11-19 — [Docs] Roadmap brought up to date
 

@@ -1,8 +1,9 @@
--- BizPilot migration 040 — fixes from the 21 Nov 2026 review of the analytics-033 branch.
--- Run AFTER 039. Safe to re-run. Replaces sales_forecast and stock_runout; nothing else changes.
+-- BizPilot migration 042 — fixes from the 21-22 Nov 2026 reviews of the analytics branch.
+-- Run AFTER 041. Safe to re-run. Replaces sales_forecast and stock_runout; nothing else changes.
 --
--- Written as a new migration rather than an edit to 039, because 037 is live and 039 is still being worked on;
--- this file is correct on top of either (Agents.md §3: never edit an applied migration).
+-- First written as 040 on 21 Nov. Kirk's own 040 (trading days, D-19) and 041 (history beside the forecast) arrived
+-- the same night, so on 23 Nov this was renumbered to 042 and its forecast changes were carried onto 041's function
+-- by a three-way merge. Everything 040 and 041 do still holds; this adds:
 --
 --   Review finding                                           Fixed here by
 --   1 out-of-stock items fall off the 50-item page           'out_now' now sorts FIRST, before the run-out list
@@ -11,10 +12,10 @@
 --   4 the month total leaves out the rest of today           today adds whatever its usual figure still exceeds
 --                                                            what has been taken so far (never below zero)
 --   6 a shop on its first day is told "no sales yet"         a separate reason, 'first_day'
---   UI  "Steady against last month" with no last month       'trend' is null unless an earlier 4 weeks exists
+--   UI "Steady against last month" with no last month        'trend' is null unless an earlier 4 weeks exists
 --
--- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. Decisions D-04, D-13, D-16, D-18. No permission, grant
--- or row-level rule changes; both functions stay SECURITY INVOKER with the same two permission checks as 039.
+-- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. Decisions D-04, D-13, D-16, D-17, D-18, D-19. No
+-- permission, grant or row-level rule changes; both functions stay SECURITY INVOKER with the same permission checks.
 
 create or replace function public.sales_forecast(
   p_business_id uuid, p_days int default 14, p_today date default null
@@ -28,7 +29,7 @@ declare
   v_min_history int := 28;      -- D-04: the weekday method needs 4 weeks
   v_min_simple int := 7;        -- D-18: a plain daily figure needs one full week
   v_min_weekday int := 3;       -- D-04
-  v_min_selling int := 3;       -- D-16
+  v_min_selling int := 3;       -- D-16, and now D-19: the same bar for the business as a whole
   v_first date;
   v_from date;
   v_hist_from date;
@@ -49,6 +50,9 @@ declare
   v_month_projected numeric;
   v_accuracy numeric;
   v_so_far jsonb;
+  v_traded int;
+  v_any_established boolean;
+  v_hist_out jsonb;
   v_simple numeric; v_simple_lo numeric; v_simple_hi numeric;
 begin
   if not public.has_perm(p_business_id, 'view_reports') then
@@ -68,11 +72,12 @@ begin
     return jsonb_build_object('mode', 'none', 'enough_data', false, 'reason', 'first_day', 'as_of', v_today,
                               'history_days', 0, 'needs_days', v_min_simple, 'days_to_go', v_min_simple,
                               'weekday_needs_days', v_min_history, 'weekday_in_days', v_min_history,
-                              'days', '[]'::jsonb);
+                              'days', '[]'::jsonb, 'history', '[]'::jsonb);
   end if;
   if v_first is null or v_first > v_end then
     return jsonb_build_object('mode', 'none', 'enough_data', false, 'reason', 'no_sales', 'as_of', v_today,
-                              'history_days', 0, 'needs_days', v_min_simple, 'days', '[]'::jsonb);
+                              'history_days', 0, 'needs_days', v_min_simple, 'days', '[]'::jsonb,
+                              'history', '[]'::jsonb);
   end if;
 
   v_from := greatest(v_first, v_end - (v_window - 1));
@@ -104,19 +109,59 @@ begin
            'best_amount', round(coalesce((select d2.total from daily d2 order by d2.total desc, d2.day limit 1), 0), 2))
     into v_so_far from daily;
 
+  v_traded := (v_so_far ->> 'days_traded')::int;
+
+  -- What actually happened, day by day, for the chart to draw beside the projection. Read straight off v_daily,
+  -- so this costs nothing: the rows are already in memory from the single pass above. Capped at the same 8 weeks
+  -- the forecast itself looks at, so the screen never shows history the figures were not drawn from.
+  select jsonb_agg(jsonb_build_object('date', (e->>'d')::date, 'total', round((e->>'t')::numeric, 2))
+                   order by (e->>'d')::date)
+    into v_hist_out
+    from jsonb_array_elements(v_daily) e
+   where (e->>'d')::date >= v_end - (v_window - 1);
+
   v_mode := case when v_history >= v_min_history then 'weekday'
                  when v_history >= v_min_simple then 'simple'
                  else 'none' end;
 
+  -- D-19 (a): work the figure out BEFORE deciding whether to offer it, because the figure itself is the test.
+  -- The middle day, and the middle half of the spread around it. Quartiles rather than lowest and highest,
+  -- because with 10 days one closed Sunday would otherwise drag the bottom of the range to zero and make the
+  -- range look far wider than the trading actually is.
+  if v_mode = 'simple' then
+    with daily as (
+      select (e->>'t')::numeric as total from jsonb_array_elements(v_daily) e
+       where (e->>'d')::date >= v_from
+    )
+    select round(percentile_cont(0.5) within group (order by total)::numeric, 2),
+           round(percentile_cont(0.25) within group (order by total)::numeric, 2),
+           round(percentile_cont(0.75) within group (order by total)::numeric, 2)
+      into v_simple, v_simple_lo, v_simple_hi from daily;
+
+    -- A median of zero means most days take nothing, so "per day" describes nothing. Showing PHP 0.00 would be
+    -- the worst available answer: it looks like a figure, so it reads as a broken screen rather than as a refusal.
+    if coalesce(v_simple, 0) <= 0 then
+      v_mode := 'none';
+    end if;
+  end if;
+
+  ------------------------------------------------------------------
+  -- Nothing worth saying about the future yet
+  ------------------------------------------------------------------
   if v_mode = 'none' then
     return jsonb_build_object(
-      'mode', 'none', 'enough_data', false, 'reason', 'not_enough_history',
+      'mode', 'none', 'enough_data', false,
+      -- Two different situations, two different sentences on screen. "Wait a few more days" is wrong advice for a
+      -- shop that has been open three weeks and sold twice; waiting is not what fixes that.
+      'reason', case when v_history >= v_min_simple
+                     then 'too_few_selling_days' else 'not_enough_history' end,
       'as_of', v_today, 'from', v_from, 'to', v_end,
       'history_days', v_history, 'needs_days', v_min_simple,
-      'days_to_go', v_min_simple - v_history,
+      'days_traded', v_traded, 'needs_selling_days', v_min_selling,
+      'days_to_go', greatest(v_min_simple - v_history, 0),
       'weekday_needs_days', v_min_history,
-      'weekday_in_days', v_min_history - v_history,
-      'so_far', v_so_far, 'days', '[]'::jsonb);
+      'weekday_in_days', greatest(v_min_history - v_history, 0),
+      'so_far', v_so_far, 'history', coalesce(v_hist_out, '[]'::jsonb), 'days', '[]'::jsonb);
   end if;
 
   -- This month so far (today included), and today on its own, for the month figure (both modes below; not
@@ -129,15 +174,7 @@ begin
      and s.sale_date between date_trunc('month', v_today)::date and v_today;
 
   if v_mode = 'simple' then
-    with daily as (
-      select (e->>'t')::numeric as total from jsonb_array_elements(v_daily) e
-       where (e->>'d')::date >= v_from
-    )
-    select round(percentile_cont(0.5) within group (order by total)::numeric, 2),
-           round(percentile_cont(0.25) within group (order by total)::numeric, 2),
-           round(percentile_cont(0.75) within group (order by total)::numeric, 2)
-      into v_simple, v_simple_lo, v_simple_hi from daily;
-
+    -- v_simple, v_simple_lo and v_simple_hi were worked out above and have already passed the above-zero test.
     select jsonb_agg(jsonb_build_object(
              'date', d::date, 'weekday', extract(isodow from d)::int,
              'projected', v_simple, 'low', v_simple_lo, 'high', v_simple_hi,
@@ -155,9 +192,10 @@ begin
       'mode', 'simple', 'enough_data', true, 'reason', null,
       'as_of', v_today, 'from', v_from, 'to', v_end,
       'history_days', v_history, 'needs_days', v_min_simple,
+      'days_traded', v_traded, 'needs_selling_days', v_min_selling,
       'weekday_needs_days', v_min_history,
-      'weekday_in_days', v_min_history - v_history,
-      'so_far', v_so_far,
+      'weekday_in_days', greatest(v_min_history - v_history, 0),   -- until day-by-day patterns begin
+      'so_far', v_so_far, 'history', coalesce(v_hist_out, '[]'::jsonb),
       'simple_daily', v_simple, 'simple_low', v_simple_lo, 'simple_high', v_simple_hi,
       'days', coalesce(v_days_out, '[]'::jsonb),
       'total', round(v_simple * v_days, 2), 'days_counted', v_days, 'days_asked', v_days,
@@ -169,7 +207,7 @@ begin
   end if;
 
   ------------------------------------------------------------------
-  -- Four weeks and over: the weekday method, as in 037/039
+  -- Four weeks and over: the weekday method
   ------------------------------------------------------------------
   with daily as (
     select (e->>'d')::date as day, (e->>'w')::int as dow, (e->>'t')::numeric as total
@@ -201,6 +239,29 @@ begin
   select jsonb_object_agg(dow, jsonb_build_object('median', mid, 'low', lo, 'high', hi, 'days', n, 'sold', n_sold))
     into v_dow from per_dow;
 
+  -- D-19 (b): is this shop established enough for 'closed' to mean anything? 'closed' says "never sells on this
+  -- day", which is a claim about the shop's habits. A shop trading Mon-Sat for 8 weeks has six established
+  -- weekdays, so its silent Sunday really is a closed Sunday. A shop that traded 15 days out of 50 has established
+  -- nothing, and its silent Mondays mean only that it barely trades.
+  -- "Established" is the same test the 'ok' basis uses below: enough selling days AND a median above zero. The
+  -- second half matters - a weekday with 3 selling days out of 8 clears D-16's bar but still has a median of zero,
+  -- and before 040 it was marked 'ok' and projected PHP 0.00.
+  select coalesce(bool_or((v ->> 'sold')::int >= v_min_selling and (v ->> 'median')::numeric > 0), false)
+    into v_any_established
+    from jsonb_each(coalesce(v_dow, '{}'::jsonb)) as t(k, v);
+
+  -- D-19 (c): with no established weekday there is nothing to draw, so say so rather than returning an empty chart
+  -- and a total of PHP 0.00.
+  if not v_any_established then
+    return jsonb_build_object(
+      'mode', 'none', 'enough_data', false, 'reason', 'too_few_selling_days',
+      'as_of', v_today, 'from', v_from, 'to', v_end,
+      'history_days', v_history, 'needs_days', v_min_simple,
+      'days_traded', v_traded, 'needs_selling_days', v_min_selling,
+      'days_to_go', 0, 'weekday_needs_days', v_min_history, 'weekday_in_days', 0,
+      'so_far', v_so_far, 'history', coalesce(v_hist_out, '[]'::jsonb), 'days', '[]'::jsonb);
+  end if;
+
   with future as (
     select d::date as day, extract(isodow from d)::int as dow
       from generate_series(v_today, v_today + v_days - 1, interval '1 day') d
@@ -215,8 +276,12 @@ begin
   ), judged as (
     select d.*,
            case when d.weeks_seen < v_min_weekday then 'too_few_weeks'
+                -- 'closed' is only reachable because v_any_established is true above
                 when d.sold = 0 then 'closed'
                 when d.sold < v_min_selling then 'too_few_selling_days'
+                -- D-19 (b): a median of zero is never a figure. 3 selling days out of 8 clears D-16 but still
+                -- leaves the middle day empty, and PHP 0.00 presented as a projection reads as a broken screen.
+                when coalesce(d.mid, 0) <= 0 then 'too_few_selling_days'
                 else 'ok' end as basis
       from decided d
   )
@@ -284,10 +349,11 @@ begin
     'enough_data', true, 'reason', null, 'as_of', v_today,
     'history_days', v_history, 'needs_days', v_min_history,
     'needs_weekday', v_min_weekday, 'needs_selling_days', v_min_selling,
+    'days_traded', v_traded,
     -- null, not 1, when there was nothing to compare: the screen used to say "Steady against last month" for a shop
     -- with no last month (UI review, 21 Nov 2026). The projections still use 1, i.e. no adjustment.
     'from', v_from, 'to', v_end, 'trend', case when v_trend_known then round(v_trend, 4) end,
-    'so_far', v_so_far,
+    'so_far', v_so_far, 'history', coalesce(v_hist_out, '[]'::jsonb),
     'weekday_median', v_dow,
     'days', coalesce(v_days_out, '[]'::jsonb),
     'total', round(coalesce(v_total, 0), 2),

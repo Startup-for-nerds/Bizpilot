@@ -96,7 +96,7 @@ Rule for this stage: anything that shows cost, profit or stock value must read c
 
 **UI/UX review fixes (22 Nov 2026, same branch):** one Overview Stock card (D-19), honest wording when there is nothing to project, no trend without a last month, "1 year+" / "Today" for stock (D-20), Design_System.md layout and labels, compact chart axes app-wide, a screen-reader list for the chart. Tested in demo mode at 320/700/1280 px.
 
-**Review fixes (migration 040, 21 Nov 2026, branch `fix/analytics-033-review`, not live):** out-of-stock items always listed first, slow sellers measured over the full 4 weeks, the month total counts the rest of today, a first-day message, one shared stock row for both screens. Tested on scratch Postgres and in demo mode.
+**Review fixes (migration 042, first written as 040, 21 Nov 2026, branch `fix/analytics-033-review`, not live):** out-of-stock items always listed first, slow sellers measured over the full 4 weeks, the month total counts the rest of today, a first-day message, one shared stock row for both screens. Tested on scratch Postgres and in demo mode.
 
 **Three steps, not one cliff (migration 039, 21 Nov 2026, decision D-18).** The binding constraint on launch was never the code — it was that a new shop had no data, and D-04 refused to answer under 28 days. A cafe signing up on launch day would have seen an empty Insights tab until January: the feature it was sold on doing nothing for its first two months, which is the worst possible stretch to be silent in. So the cliff became three steps:
 
@@ -105,6 +105,8 @@ Rule for this stage: anything that shows cost, profit or stock value must read c
 | Under 7 days | No forward figure. But the takings so far — total, days traded, middle day, best day — which is arithmetic on the past and cannot be wrong |
 | 7 to 27 days | One plain figure a day, labelled **"Roughly, per day"**, with the range around it and a countdown to the real thing. No weekday pattern claimed, and no chart drawn |
 | 28 days and over | The weekday forecast, exactly as before. Untouched |
+
+**A median of zero is never a figure (migration 040, 21 Nov 2026, decision D-19).** Applying 039 to the live project and then looking at what it would actually show each real business turned up two faults, one of them introduced by 039 and one shipped in 037. Both came from the same gap: the functions measured how dense each *weekday* was and never whether the business trades often enough for any of it to mean anything. A shop trading on under half its days has a middle day of ₱0, which was being shown as a projection. The rule now is the title of this paragraph, applied in the daily tier, per weekday, and to the word "closed" — which may only be used of a shop with an established pattern. A genuinely closed Sunday keeps its confident ₱0.00; a shop that merely trades rarely is told, accurately, that its sales are too spread out. Owner check: checklist section 41.
 
 Days of stock left dropped from 14 days to 7 at the same time, with less hesitation: it is rate × quantity, not a forecast. Everything protective stayed — the median still ignores a freak sale, a thin weekday still gets no figure (D-16), and the permission rules did not move, because a rough figure is still a whole-business figure. Owner check: checklist section 40. **This does not remove the need for Stage 3 file import**, which is still what lets a shop with existing POS history see the full forecast on day one; it means a shop without that history is no longer shown nothing while it waits.
 
@@ -119,8 +121,8 @@ Already planned after Phase 0.5; requirements and working defaults are in `docs/
 ### Stage 4 — Smaller changes for launch ⬜
 | Change | Size | Needs from the owner |
 |---|---|---|
-| **Overview show/hide switches** for each section (covers "toggle categories") | Small | Whether the choice is per business or per person |
-| **First-time Overview:** short prompts such as "Add your first product" | Small | Confirm that "empty" means no sample data plus prompts, not a blank screen |
+| 🟡 **Role screens** (was "Overview show/hide switches"): owners and admins choose which screens and Overview sections managers and staff can use; hidden also means refused by the database | Medium, migration 038 | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-role-screens-design.md`); not built |
+| 🟡 **First-time Overview:** a "Get started" card whose steps tick themselves off | Small, no migration | **Design approved 21 Nov 2026** (`docs/superpowers/specs/2026-11-20-get-started-card-design.md`); not built |
 | **Restaurant extras worth considering before launch:** waste and spoilage tracking | Medium. Not approved yet. | Whether it is needed for launch |
 
 The other requested changes (project documents, calendar UI, recurring billing) are for service providers and agencies and are listed under "After launch" in section 4.
@@ -199,7 +201,7 @@ These modules are already built and stay switched on for businesses that use the
 
 ## 6. Rules for whoever builds next
 
-- **Migration numbers:** 001–036 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, and 036, report number fixes, applied 19 Nov 2026). The next free number is **037**. Agree numbers before two people build at the same time.
+- **Migration numbers:** 001–036 are on the live project (033–034 are Kirk's analytics, on `analytics-033`; 035, limits and price lock, and 036, report number fixes, applied 19 Nov 2026). The next free number is **038** (037 is taken by Kirk on `analytics-033`; 038 is planned for role screens). Agree numbers before two people build at the same time.
 - **Cost columns:** after migration 027, `products.cost_price`, `sale_items.unit_cost` and `stock_movements.unit_cost` cannot be selected directly. Read costs through `cost_data`, `visible_item_costs` or `can_view_costs`. A new column on `products`, `sale_items` or `stock_movements` must be granted to signed-in users or the app cannot read it.
 - **Live project:** nothing is run on the live Supabase project unless the owner asks for that specific action.
 - **GitHub:** nothing is merged or pushed until the owner approves (owner's instruction, 12 Nov).
