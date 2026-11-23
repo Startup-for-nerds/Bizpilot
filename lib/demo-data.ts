@@ -1,10 +1,16 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
-import { qa } from "./qa-data";
+import { qa, qaData } from "./qa-data";
+import { backstageMovers, backstageStock } from "./qa-backstage";
+import type { Movers, StockRunout } from "./analytics";
 import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, SaleItem, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
-export const DEMO_BUSINESS: Business = { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true, menu: true, services: true, projects: true } };
+export const DEMO_BUSINESS: Business = qaData === "backstage"
+  // The Backstage variant is a whole business, so it carries its own name and trade too - a dance studio
+  // labelled "Demo Business / Retail" would undercut the point of showing it.
+  ? { id: "demo", name: "BACKSTAGE PH", industry: "Dance studio", modules: { inventory: true, menu: false, services: true, projects: false } }
+  : { id: "demo", name: "Demo Business", industry: "Retail", modules: { inventory: true, menu: true, services: true, projects: true } };
 
 const dateOnly = (n: number) => {
   const d = new Date(Date.now() - n * 86400000);
@@ -194,3 +200,8 @@ export const DEMO_PROJECTS: Project[] = [
   { id: "pj1", customer_id: "u1", name: "Website redesign", description: "New company website and brand refresh", status: "active", start_date: dateOnly(20), due_date: dateOnly(-25), budget: 60000, notes: null, created_at: daysAgo(20) },
   { id: "pj2", customer_id: "u2", name: "Monthly social media", description: null, status: "planned", start_date: null, due_date: null, budget: 15000, notes: null, created_at: daysAgo(5) },
 ];
+
+/** The Backstage persona works its own movers out from its timetable; every other variant uses the
+  * generic twin, because it has no line items to work from either. */
+export const DEMO_MOVERS: Movers | null = qaData === "backstage" ? backstageMovers() : null;
+export const DEMO_STOCK: StockRunout | null = qaData === "backstage" ? backstageStock() : null;

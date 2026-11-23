@@ -7,9 +7,10 @@
 // ordinary demo products and staff, because the point is to look at the Insights and Overview wording, not to
 // stress the lists.
 import type { Customer, Product, Sale, StaffMember } from "./types";
+import { BACKSTAGE_CUSTOMERS, BACKSTAGE_PRODUCTS, BACKSTAGE_STAFF, backstageSales } from "./qa-backstage";
 
-export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "sparse" | "max";
-const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "sparse", "max"];
+export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "sparse" | "max" | "backstage";
+const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "sparse", "max", "backstage"];
 
 export const qaData: QaData | null = (() => {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
@@ -105,6 +106,11 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
   if (qaData === "new") return kind === "sales" ? youngShop(3) as unknown as T[] : demo;
   if (qaData === "rough") return kind === "sales" ? youngShop(12) as unknown as T[] : demo;
   if (qaData === "sparse") return kind === "sales" ? sporadicShop() as unknown as T[] : demo;
+  // A whole business rather than a stress case: see qa-backstage.ts.
+  if (qaData === "backstage") {
+    return ({ sales: backstageSales(), products: BACKSTAGE_PRODUCTS,
+              customers: BACKSTAGE_CUSTOMERS, staff: BACKSTAGE_STAFF }[kind]) as unknown as T[];
+  }
   if (qaData === "max") return kind === "sales" ? maxShop() as unknown as T[] : kind === "products" ? MAX_PRODUCTS as unknown as T[] : demo;
   const worst = { sales: WORST_SALES, customers: WORST_CUSTOMERS, staff: WORST_STAFF, products: WORST_PRODUCTS }[kind] as unknown as T[];
   if (qaData === "worst") return worst;
