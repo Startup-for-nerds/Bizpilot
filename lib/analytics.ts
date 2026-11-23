@@ -164,7 +164,7 @@ export async function fetchStockRunout(businessId: string, limit = 50, today?: s
 }
 
 /**
- * Fast and slow movers (migration 043). Which products are speeding up, which are dying.
+ * Fast and slow movers (migration 045). Which products are speeding up, which are dying.
  *
  *   rising / falling   sold on 3+ days in BOTH windows and moved by at least 25%
  *   steady             sold enough to judge, and did not move much
@@ -632,7 +632,7 @@ const MOVER_MOVE = 0.25;      // below this the wording would outrun the arithme
 const MOVER_DOMINANT = 0.5;   // one line being more than this much of a window means the window IS that line
 
 /**
- * The verdict, exactly as migration 043 decides it. Kept as its own function because it is the whole feature: the
+ * The verdict, exactly as migration 045 decides it. Kept as its own function because it is the whole feature: the
  * screen is a list, but this is the part that can be wrong about someone's shop.
  *
  * The order of the tests matters and is not arbitrary. `one_off` is checked BEFORE the 25% threshold, because an

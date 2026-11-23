@@ -661,9 +661,9 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
 
 ---
 
-## 46. Fast and slow movers — migration 043
+## 46. Fast and slow movers — migration 045
 
-**Run this first.** Run `supabase/migrations/043_product_movers.sql` in the Supabase SQL Editor. It only adds a
+**Run this first.** Run `supabase/migrations/045_product_movers.sql` in the Supabase SQL Editor. It only adds a
 function, so nothing that already works can change. Until the app is on the new build, nothing looks different.
 
 **The quickest look:** demo mode, Insights tab, the new **"Fast and slow movers"** card between the forecast and

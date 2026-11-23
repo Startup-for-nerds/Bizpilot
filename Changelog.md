@@ -129,7 +129,9 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
-### 2026-11-23 — [Added] Fast and slow movers (migration 043)
+### 2026-11-23 — [Added] Fast and slow movers (migration 045)
+
+> Numbered 045, not 043: Binsoy took 043 for `043_reports_read_lines_once` and applied it to the live project on 23 Nov while this work was still local, and 044 is `044_close_anon_helper_grants` on `fix/anon-grants`. Nothing in the migration changed with the renumber.
 
 - **What this is:** analytics 3 of the six planned for launch. For every product, whether it is selling faster or
   slower than it was four weeks ago — and, just as often, a plain statement that it cannot be said yet.
@@ -155,7 +157,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Permissions:** the same two the forecast needs. This reads every sale in the business, so a cashier limited
   to their own sales must not be able to read the whole order book one product at a time. Tested on its own.
 - **Feature / task:** Stage 2, analytics 3 of 6.
-- **Files:** `supabase/migrations/043_product_movers.sql`, `supabase/tests/19_test_043_product_movers.sql`,
+- **Files:** `supabase/migrations/045_product_movers.sql`, `supabase/tests/19_test_045_product_movers.sql`,
   `lib/analytics.ts` (`classifyMover` is shared with the demo twin so the rules are unit-testable),
   `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
 - **Demo mode note worth keeping.** Demo sales carry no product line items at all — `workspace.tsx` fabricates a
@@ -165,7 +167,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
   selling" sits last, because the stock card on the same screen draws its items from the front of the same list,
   and demo mode was showing one card saying an item had not sold in 4 weeks directly above another saying it runs
   out in 2 days. A demo that argues with itself reads as a broken product.
-- **Verified:** 38 migrations from an empty database, 043 re-applied safely, **12 SQL test groups** covering every
+- **Verified:** 38 migrations from an empty database, 045 re-applied safely, **12 SQL test groups** covering every
   verdict and both halves of the bulk-order trap, all eight earlier suites still pass, **attack suite 261 of 261**
   — it went up by one because the suite discovers analytics functions automatically and confirmed an outsider is
   refused. **8 new TypeScript tests**, typecheck clean, production build, and a browser check at 1280px and 360px

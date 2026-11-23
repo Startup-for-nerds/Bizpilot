@@ -1,7 +1,7 @@
--- Tests for migration 043 — fast and slow movers.
+-- Tests for migration 045 — fast and slow movers.
 -- Run on a SCRATCH database only, never on the live project.
 --
--- Order: 00_supabase_stubs.sql -> migrations 001..043 -> this file.
+-- Order: 00_supabase_stubs.sql -> migrations 001..045 -> this file.
 --
 -- The interesting tests are not the ones where it answers. They are M7 and M8: a single catering order must not be
 -- able to make an item read as "selling faster", and a shop that genuinely sells in bulk every week must not be
@@ -128,7 +128,7 @@ select i->>'status' as status_MUST_BE_one_off,
 \echo ''
 \echo '############ M8. ...but a shop that really does sell in bulk is judged normally ############'
 \echo 'Rice (bulk) sells 100 a week, every week, in both windows. Every order is large; none is half the window.'
-\echo 'This is the case the first draft of 043 got wrong, calling ordinary trade "one large order".'
+\echo 'This is the case the first draft of 045 got wrong, calling ordinary trade "one large order".'
 select i->>'status' as status_MUST_BE_steady,
        i->>'recent_qty' as recent_MUST_BE_300,
        i->>'change_percent' as change_MUST_BE_0
@@ -180,4 +180,4 @@ exception
 end $$;
 
 \echo ''
-\echo '############ 043 tests done — read the MUST_BE column names against the values ############'
+\echo '############ 045 tests done — read the MUST_BE column names against the values ############'

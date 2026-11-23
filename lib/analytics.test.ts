@@ -412,7 +412,7 @@ test("no trend is claimed without an earlier 4 weeks, and the heading says what 
   assert.equal(basedOnLabel(full, (s) => s), `Based on 8 weeks to ${full.to}`);
 });
 
-/* ---------------- fast and slow movers (migration 043) ---------------- */
+/* ---------------- fast and slow movers (migration 045) ---------------- */
 
 const mover = (o: Partial<Parameters<typeof classifyMover>[0]>) => classifyMover({
   recentQty: 60, priorQty: 30, recentDays: 3, priorDays: 3, recentBiggest: 20, priorBiggest: 10, ...o,

@@ -1,4 +1,4 @@
--- BizPilot migration 043 — which products are speeding up, and which are dying.
+-- BizPilot migration 045 — which products are speeding up, and which are dying.
 -- Run AFTER 042. Safe to re-run. Adds one function; changes nothing that exists.
 --
 -- Analytics 3 of the six planned for launch (PROJECT_ROADMAP.md, Stage 2). Serves retail and cafes equally: an
