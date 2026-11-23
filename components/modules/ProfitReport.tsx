@@ -7,7 +7,7 @@ import { Bar, BarChart, CartesianGrid, Legend, Line, LineChart, ResponsiveContai
 import { useWorkspace } from "@/lib/workspace";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { downloadPdf, pdfMoney, safeName } from "@/lib/pdf";
-import { PRESET_LABEL, rangeFor, type NavFilter, type Preset } from "@/lib/dashboard";
+import { PRESET_LABEL, rangeFor, type NavFilter, type Preset, costCoverageNote } from "@/lib/dashboard";
 import type { ProfitReport } from "@/lib/profit";
 import { marginText } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
@@ -141,9 +141,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
           <p className="text-sm text-slate-500">Report for {dateLabel(range.from)} to {dateLabel(range.to)}</p>
 
           {s.coverage_pct != null && (s.coverage_pct < 99.95 || s.missing_cost_items > 0) && (
-            <p className="flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" /><span>
-              Only {s.coverage_pct}% of product sales in this period have a cost price ({s.missing_cost_items} item line{s.missing_cost_items === 1 ? "" : "s"} without one).
-              Profit is overstated until you add cost prices in Products &amp; Services.</span>
+            <p className="flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" /><span>{costCoverageNote(s.coverage_pct, s.missing_cost_items)}</span>
             </p>
           )}
 

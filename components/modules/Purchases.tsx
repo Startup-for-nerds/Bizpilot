@@ -60,7 +60,7 @@ export default function Purchases() {
       </section>
 
       <section>
-        <ListHeader summary={`${allCount} purchase${allCount === 1 ? "" : "s"} recorded`} action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New purchase</button> : undefined} />
+        <ListHeader summary={`${allCount.toLocaleString("en-PH")} purchase${allCount === 1 ? "" : "s"} recorded`} action={canDelete ? <button className="btn btn-primary" onClick={() => setCreating(true)}><Plus size={18} /> New purchase</button> : undefined} />
         <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 lg:grid-cols-[minmax(0,1fr)_190px_auto]">
           <SearchBox className="sm:col-span-2 lg:col-span-1" value={q} onChange={setQ} placeholder="Search supplier, reference, item or amount" />
           <select className="field" aria-label="Payment status" value={status} onChange={(e) => setStatus(e.target.value)}>

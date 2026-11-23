@@ -81,6 +81,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
 | D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
+| D-23 | 2026-11-23 | One restock rule for every screen: an item needs restocking when it is out, at or below its reorder level, or (above the reorder level) runs out within 7 days by its sales rate. Each item is in exactly one of those three; the Overview and Inventory both use `restockState` in `lib/inventory.ts` | The Overview said "10 to restock" while Inventory said "6 running low, 1 out" (live audit, 23 Nov). Owner chose option A; turned down: Overview counting reorder level only (option B) | Yes |
 
 ## Mistakes and lessons
 
@@ -127,6 +128,39 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Fixed] Findings from the live UI audit
+
+- **What changed:** the fixes from `docs/reviews/2026-11-23-live-ui-audit.md`, on branch `fix/live-audit-findings`.
+  - **One restock rule (D-23).** The Overview and Inventory now count the same items: out, at or below the reorder
+    level, or running out within 7 days. Inventory gains a "Runs out within a week" count and filter, and those items
+    read "Running out". "Needs attention" includes them. Inventory loads the run-out figures for this (one extra read).
+    The "Runs out within a week" and "Needs attention" filters work on the products already loaded, because the
+    server's product search does not know run-out days; the other filters stay on the server.
+  - **Readable names.** The Overview's small lists (Stock, Top sellers, recent sales and expenses, and the rest) wrap a
+    long name to two lines instead of cutting it off, with the full name on hover and for screen readers.
+  - **Thousands separators** in the shared pager and filter summary ("Showing 1 to 10 of 2,288", "Page 1 of 229") and
+    in the Sales, Expenses and Purchases headers ("2,288 sales recorded").
+  - **Rates in plain words:** "about 12 a day", "about 3.3 a day", "about 4 a week", "about 1 a month" (`rateLabel`).
+  - **Small fixes:** the chart's "today" marker sits on today's bar; on phones a money figure of 11+ characters
+    (₱100,000.00 and up) gets its own line under its label; the cost-price warning no longer tells the owner to fix
+    one-off typed items they cannot fix (one shared sentence for the Overview and the Profit report). The database does
+    not say which kind the missing lines are, so the sentence covers both rather than guessing.
+- **Not done:** Reports taking about 2.9 s with 90 days of data. Optimization.md asks to measure first; that is its own
+  investigation.
+- **Files:** `lib/inventory.ts`, `lib/analytics.ts`, `lib/dashboard.ts`, `lib/restock.test.ts` (new),
+  `components/modules/Inventory.tsx`, `components/modules/Dashboard.tsx`, `components/modules/Insights.tsx`,
+  `components/modules/ProfitReport.tsx`, `components/modules/Sales.tsx`, `components/modules/Expenses.tsx`,
+  `components/modules/Purchases.tsx`, `components/StockRow.tsx`, `components/ui.tsx`.
+- **Verified:** `npm test` 78 of 78 (4 new tests), also with TZ=America/New_York; type check and production build
+  pass. Demo mode in the browser: with "Max amounts" Inventory shows 2 running low, 1 out, 1 running out within a week,
+  and the Overview "4 to restock" with the same four items; the new filter and "Needs attention" list the right items;
+  long names wrap to two lines with the full name as a tooltip; "6,000 sales recorded" and "Showing 1 to 10 of 6,000"
+  with "6,000 rows"; rates read "about 3 a day"; the "today" marker sits on Nov 23; at 360 px the money labels use the
+  full width; no console errors. **Not checked:** the live project signed in (no database change, so nothing to apply),
+  and lint (not configured).
+- **How to undo:** revert the merge of `fix/live-audit-findings`.
+- **Follow-up:** Reports load time (measure first).
 
 ### 2026-11-23 — [Security] Live UI test with simulated data in "Calibrated", then removed
 

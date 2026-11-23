@@ -108,6 +108,8 @@ function ForecastSection({ data, canForecast, chart, tip, goTo }: {
     ...projectedDays.map((d) => ({
       label: dateLabel(d.date).replace(/,.*$/, ""), date: d.date, weekday: d.weekday, value: Number(d.projected), basis: d.basis })),
   ], [f, projectedDays, pastCount]);
+  // The "today" marker sits on today's own bar (audit 23 Nov 2026: it used to sit on yesterday's, the last real day).
+  const todayLabel = bars.find((b) => b.date === f?.as_of)?.label ?? bars[pastCount - 1]?.label;
   const withoutNumber = (f?.days ?? []).filter((d) => d.projected === null);
   // A day the shop never opens is projected at zero, which draws as a bar of no height. That gap is correct but
   // silent, and a reader could just as easily take it for missing data, so it is named underneath the chart.
@@ -205,7 +207,7 @@ function ForecastSection({ data, canForecast, chart, tip, goTo }: {
                     {pastCount > 0 && (
                       // Sits between the last real day and the first projected one, so the eye can see at a glance
                       // where fact stops and estimate starts.
-                      <ReferenceLine x={bars[pastCount - 1]?.label} stroke={chart.border} strokeDasharray="4 4"
+                      <ReferenceLine x={todayLabel} stroke={chart.border} strokeDasharray="4 4"
                         label={{ value: "today", position: "top", fontSize: 13, fill: chart.tick }} />
                     )}
                     <Bar dataKey="value" radius={[6, 6, 0, 0]} maxBarSize={44}>

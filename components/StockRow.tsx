@@ -1,7 +1,7 @@
 "use client";
 
 import { AlertTriangle, Check } from "lucide-react";
-import { IN_STOCK, STOCK_WORDS, stockTiming, trimQty, type StockItem } from "@/lib/analytics";
+import { IN_STOCK, STOCK_WORDS, rateLabel, stockTiming, trimQty, type StockItem } from "@/lib/analytics";
 import { dateLabel } from "@/lib/format";
 import { State } from "./ui";
 
@@ -16,7 +16,7 @@ import { State } from "./ui";
 export function StockRow({ item: i }: { item: StockItem }) {
   const t = stockTiming(i, dateLabel);
   const stock = `Stock: ${trimQty(i.stock_qty)}${i.unit ? ` ${i.unit}` : ""}`;
-  const rate = i.daily_use ? `about ${trimQty(i.daily_use)} a day` : null;
+  const rate = i.daily_use ? rateLabel(i.daily_use) : null;
   const words = i.status === "ok" && !t.urgent ? IN_STOCK : STOCK_WORDS[i.status];
   return (
     <div className="row">
