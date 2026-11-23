@@ -21,7 +21,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Email delivery | ⏸ Built, never set up. |
 
 - **Latest code:** branch `working` (16 Nov 2026): `kirky-dog` (migrations 024–030) plus the new look from `abib`. `abib`'s migration 024 (list search) was not merged because it clashes with 027; see `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8.1.
-- **Live database:** Supabase project in Singapore, migrations 001–036 (030 on 15 Nov, 031 and 032 on 16 Nov, 033–034 Kirk's analytics, 035 and 036 on 19 Nov 2026, checked).
+- **Live database:** Supabase project in Singapore, migrations 001–042 except 038 (reserved), checked 23 Nov 2026. 033–041 are Kirk's analytics (039–041 applied 21 Nov); 042, the review fixes, applied 23 Nov.
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 
 ---
