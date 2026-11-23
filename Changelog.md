@@ -128,6 +128,25 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Security] Live UI test with simulated data in "Calibrated", then removed
+
+- **What changed:** nothing in code. At the owner's request, 90 days of tagged test trading ("[SIM]") was added to the
+  live business "Calibrated", the app was tested in the browser signed in as its owner (the owner signed in; the
+  assistant did not handle the password), and every test row was then deleted.
+- **Why:** owner's request, 23 Nov 2026: run the tests in the browser with `/impeccable` and `/break-ui` on a real
+  business with lots of data, then delete the data.
+- **Data added, then removed:** 2,287 sales, 3,141 sale lines, 3,311 stock movements, 58 expenses, 15 products, 30
+  customers, 5 staff, 7 categories. Inserted as the database owner (like `supabase/tests/02_seed_big.sql`), after the
+  same script ran on the scratch database first. A snapshot of every Calibrated row ID was taken before.
+- **Verified after cleanup:** every Calibrated table matches the snapshot (the original sale, expense, product,
+  stock movement, purchase, attachment, member and invite, same IDs); the audit log is back to its 6,021 entries
+  (IDs 15-6035, the entries created by deleting the test rows were removed too); the original product's stock is 16;
+  zero "[SIM]" rows remain anywhere. Deletion ran in one transaction that would have stopped if any row to delete
+  was not tagged "[SIM]".
+- **Findings:** `docs/reviews/2026-11-23-live-ui-audit.md` (impeccable audit 16/20, plus break-ui results).
+- **How to undo:** nothing to undo; the live data is back as it was.
+- **Follow-up:** the findings in the review file.
+
 ### 2026-11-23 — [Removed] Old branches that were already in `working`
 
 - **What changed:** deleted 11 branches on GitHub and 23 on the owner's PC. Every one was checked to be fully inside
