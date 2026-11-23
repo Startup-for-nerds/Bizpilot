@@ -647,3 +647,14 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
       reads normally above its amount.
 - [ ] **"Empty" → Insights:** "No sales recorded yet" has a Go to Sales button that opens Sales.
 - [ ] **No labels in ALL CAPS** on either screen.
+
+## 45. "Get started" card on the Overview (branch `feat/get-started-card`, no database change)
+- [ ] Sign in as the owner of a **new, empty** business: the Overview shows **Get started** with "0 of N done". Steps: add a product, record a sale, add an expense, invite your team. Add stock appears only with Inventory on, and Build a dish only with Menu on.
+- [ ] Tap a step: it opens the right screen. Add an expense, go back to the Overview: that step shows **Done** with a tick.
+- [ ] **Hide for now:** the card disappears and stays hidden after a reload on this device. On another browser or phone it still shows.
+- [ ] Add a product and record a sale: the card is gone for good (also on other devices).
+- [ ] Sign in as a **manager**: the card shows without "Invite your team". Turn off "Manage stock" for them: "Add stock" disappears. Turn off "See costs": "Build a dish" disappears. Turn off "See expenses": "Add an expense" disappears.
+- [ ] Sign in as **staff**: no card.
+- [ ] Open an established business (with sales): the card never appears, not even for a moment.
+- [ ] Phone (360 px) and computer, light and dark: nothing runs off the screen.
+

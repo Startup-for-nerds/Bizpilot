@@ -15,6 +15,7 @@ import { PRESET_LABEL, pctChange, previousRange, rangeFor, type DashboardSummary
 import { dateLabel, dayKey, money, moneyShort, round2 } from "@/lib/format";
 import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State, StatList } from "../ui";
 import { PayState } from "./Sales";
+import { GetStartedCard } from "../GetStartedCard";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
 import { projectStats, PROJECT_STATUS } from "@/lib/projects";
@@ -145,6 +146,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
 
   return (
     <>
+      <GetStartedCard goTo={(section) => goTo(section)} />
       <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex flex-wrap items-end gap-3">
           <label className="block text-sm font-semibold">Period

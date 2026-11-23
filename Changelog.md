@@ -80,6 +80,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
 | D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
 | D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
+| D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
 
 ## Mistakes and lessons
 
@@ -126,6 +127,49 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Fixed] "Get started" card: steps follow the person's permissions; numbers renumbered
+
+- **What changed:** two steps now follow the same permissions as the screens they open, and the card's decision and
+  checklist numbers were moved so they no longer clash with the analytics work.
+  - **"Build a dish"** shows only with "See costs". The Menu screen needs it, so before, a manager without it got a
+    step that went nowhere.
+  - **"Add an expense"** shows only with "See expenses". Without it the database hides every expense, so the step
+    could never tick.
+  - **Renumbered:** decision D-16 → **D-22** and checklist section 37 → **45**. D-16 to D-21 and sections 37 to 44 are
+    already used on the analytics branches (`analytics-033`, `fix/analytics-033-review`), which are not in `working`
+    yet, so the numbers here skip ahead on purpose.
+- **Why:** owner-requested review of Sigurd-28's `feat/get-started-card` (23 Nov 2026), then "fix first, then merge".
+- **Feature / task:** Roadmap Stage 4, "First-time Overview".
+- **Files:** `lib/get-started.ts`, `lib/get-started.test.ts`, `components/GetStartedCard.tsx`, `Changelog.md`,
+  `docs/TEST_CHECKLIST.md`.
+- **Verified:** `npm test` 36 of 36 (2 new, one per fix); type check and production build pass. Demo mode: the card
+  shows for an empty business, a step opens its screen, "Hide for now" survives a reload, the card never appears for
+  a business with sales, nothing runs off the screen at 360 px in dark mode. **Not checked:** signed in on a real
+  business as owner, manager and staff (checklist section 45). Security.md 16 unchanged (fixed wording only);
+  Optimization.md 1 and 8 unchanged (no new reads).
+- **How to undo:** revert this commit.
+- **Follow-up:** none beyond those in the 22 Nov entry.
+
+### 2026-11-22 — [Added] "Get started" card on the Overview
+
+- **What changed:** A new business now sees a "Get started" checklist at the top of the Overview.
+  - Steps: add a product, record a sale, add an expense, add stock (Inventory on and "Manage stock"), build a dish (Menu on), invite your team (owners and admins).
+  - Each step opens its screen and ticks itself off from the business's own data.
+  - The card goes away for good once there is a product and a sale. "Hide for now" hides it on that device only.
+  - Only owners, admins and managers see it (owner's choice, option A). Staff never do.
+- **Why:** Stage 4 item, design approved 21 Nov 2026 (`docs/superpowers/specs/2026-11-20-get-started-card-design.md`); build plan `docs/superpowers/plans/2026-11-22-get-started-card.md`.
+- **Feature / task:** Roadmap Stage 4, "First-time Overview".
+- **Files:** `lib/get-started.ts` (+ tests), `components/GetStartedCard.tsx`, `components/modules/Dashboard.tsx`.
+- **No database change.** Products, recipes and the team are already loaded. Sales and expenses each need one "is there at least one?" read (`select id limit 1`). The database's own access rules apply, and the reads stop once the card is gone. The card waits for the product list before showing, so an established business never sees it flash up.
+- **Verified:**
+  - `npm test` (34 pass, 8 new).
+  - Type check and production build.
+  - Headless Chrome in preview mode with `?data=empty`: the card shows, a step opens its screen (#sales), and "Hide for now" survives a reload. Normal sample data (which has sales) shows no card.
+  - Light and dark, 1440 and 360 px; nothing runs off the screen and there are no console errors.
+  - **Not checked:** signed in on a real business as owner, manager and staff (checklist section 45).
+- **How to undo:** revert the commit on `feat/get-started-card`, or remove `<GetStartedCard />` from `Dashboard.tsx`.
+- **Follow-up:** when Role screens (migration 038) lands, also hide steps whose screen is switched off for that person. Add the "Import from a spreadsheet" step once Stage 3 exists.
 
 ### 2026-11-22 — [Design] Insights and Overview: UI/UX review fixes (19 findings)
 
