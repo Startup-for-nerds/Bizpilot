@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDownRight, ArrowUpRight, Boxes, CalendarX, Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
+import { DEMO_MOVERS, DEMO_STOCK } from "@/lib/demo-data";
 import { useInsight } from "@/lib/insights";
 import {
   accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoMovers, demoStockRunout, fetchForecast, fetchMovers,
@@ -56,7 +57,8 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
   const movers = useInsight<Movers>({
     enabled: !!businessId && canForecast,
     isDemo,
-    demo: () => demoMovers(products.rows),
+    // The Backstage persona computes its own from its timetable; everything else uses the generic twin.
+    demo: () => DEMO_MOVERS ?? demoMovers(products.rows),
     load: () => fetchMovers(businessId, 50),
     deps: [businessId, canForecast],
   });
@@ -64,7 +66,7 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
   const stock = useInsight<StockRunout>({
     enabled: !!businessId && inventoryOn,
     isDemo,
-    demo: () => demoStockRunout(products.rows, sales.rows),
+    demo: () => DEMO_STOCK ?? demoStockRunout(products.rows, sales.rows),
     load: () => fetchStockRunout(businessId, 50),
     deps: [businessId, inventoryOn],
   });

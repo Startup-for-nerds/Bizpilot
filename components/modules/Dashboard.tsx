@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Info, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { DEMO_STOCK } from "@/lib/demo-data";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
 import { accuracyLabel, hasProjection, RUNNING_OUT_DAYS, trimQty, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
          type Forecast, type StockItem, type StockRunout } from "@/lib/analytics";
@@ -96,7 +97,8 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   const stockSoon = useInsight<StockRunout>({
     enabled: !!business?.id && stockOn,
     isDemo,
-    demo: () => demoStockRunout(products.rows, sales.rows),
+    // Same source as the Insights card, so the two can never disagree about an item.
+    demo: () => DEMO_STOCK ?? demoStockRunout(products.rows, sales.rows),
     load: () => fetchStockRunout(business!.id, 50),
     deps: [business?.id, stockOn],
   });

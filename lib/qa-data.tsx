@@ -8,9 +8,10 @@
 // ordinary demo products and staff, because the point is to look at the Insights and Overview wording, not to
 // stress the lists.
 import type { Customer, Product, Sale, StaffMember } from "./types";
+import { BACKSTAGE_CUSTOMERS, BACKSTAGE_PRODUCTS, BACKSTAGE_STAFF, backstageSales } from "./qa-backstage";
 
-export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "sparse" | "max";
-const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "sparse", "max"];
+export type QaData = "worst" | "empty" | "one" | "huge" | "new" | "rough" | "sparse" | "max" | "backstage";
+const VARIANTS: QaData[] = ["worst", "empty", "one", "huge", "new", "rough", "sparse", "max", "backstage"];
 
 export const qaData: QaData | null = (() => {
   if (process.env.NODE_ENV === "production" || typeof window === "undefined") return null;
@@ -106,6 +107,11 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
   if (qaData === "new") return kind === "sales" ? youngShop(3) as unknown as T[] : demo;
   if (qaData === "rough") return kind === "sales" ? youngShop(12) as unknown as T[] : demo;
   if (qaData === "sparse") return kind === "sales" ? sporadicShop() as unknown as T[] : demo;
+  // A whole business rather than a stress case: see qa-backstage.ts.
+  if (qaData === "backstage") {
+    return ({ sales: backstageSales(), products: BACKSTAGE_PRODUCTS,
+              customers: BACKSTAGE_CUSTOMERS, staff: BACKSTAGE_STAFF }[kind]) as unknown as T[];
+  }
   if (qaData === "max") return kind === "sales" ? maxShop() as unknown as T[] : kind === "products" ? MAX_PRODUCTS as unknown as T[] : demo;
   const worst = { sales: WORST_SALES, customers: WORST_CUSTOMERS, staff: WORST_STAFF, products: WORST_PRODUCTS }[kind] as unknown as T[];
   if (qaData === "worst") return worst;
@@ -119,7 +125,7 @@ export function qa<T>(kind: "sales" | "customers" | "staff" | "products", demo: 
 /** Dev-only switch shown at the bottom of the screen in demo mode. Switching reloads the page with ?data=… */
 export function QaDataSwitch() {
   if (process.env.NODE_ENV === "production") return null;
-  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"], ["sparse", "Barely sells"], ["max", "Max amounts"]];
+  const opts: [QaData | null, string][] = [[null, "Demo data"], ["worst", "Worst case"], ["empty", "Empty"], ["one", "One"], ["huge", "6,000 rows"], ["new", "3 days old"], ["rough", "12 days old"], ["sparse", "Barely sells"], ["backstage", "Backstage PH"], ["max", "Max amounts"]];
   return (
     <div style={{ position: "fixed", bottom: 12, left: "50%", transform: "translateX(-50%)", zIndex: 1000, display: "flex", gap: 2, padding: 3, borderRadius: 999, background: "#e5e7eb", font: "12px system-ui", boxShadow: "0 1px 4px rgba(0,0,0,.15)" }} aria-label="QA data (dev only)">
       {opts.map(([v, label]) => (
