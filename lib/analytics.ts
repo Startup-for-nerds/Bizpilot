@@ -2,7 +2,7 @@
 
 import { supabase } from "./supabase";
 import { explain } from "./errors";
-import type { Product, Sale } from "./types";
+import type { Product, RecipeLine, Sale, SaleItem } from "./types";
 
 /**
  * Stage 2 analytics: projected sales and days of stock left (migrations 033, 034, 037 and 039).
@@ -367,28 +367,73 @@ export function demoForecast(sales: Sale[], days = 14, now = new Date()): Foreca
 }
 
 /**
- * The demo twin for days of stock left. Demo mode has no stock movements, so usage is read from the sample sales
- * instead; the result is the same shape and the same four statuses. The real function reads stock_movements, which
- * also covers a dish's ingredients and returns - neither of which the sample data has.
+ * The demo twin for days of stock left: the same shape, the same four statuses and the same rules as the database
+ * function (migration 042), read off the sample sales instead of `stock_movements`.
+ *
+ * It counts what the lines of each sale actually contained, and expands a dish into its recipe the way a
+ * `recipe_use` movement would, so a latte draws down beans and milk. Sample sales that carry no lines at all (the
+ * dev-only QA variants in `lib/qa-data.ts` are rows without items) fall back to sharing the window's sales evenly
+ * across the shelf - rough, but it keeps the Stock card working on those variants instead of showing an empty one.
  */
-export function demoStockRunout(products: Product[], sales: Sale[], now = new Date()): StockRunout {
+export function demoStockRunout(
+  products: Product[], sales: Sale[], now = new Date(),
+  lines: Record<string, SaleItem[]> = {}, recipes: RecipeLine[] = [],
+): StockRunout {
   const today = day(manilaToday(now));
   const end = addDays(today, -1);
   const from = addDays(end, -27);
   const tracked = products.filter((p) => p.is_active && p.track_stock);
 
-  // Demo sales carry no line items, so usage is shared out evenly across tracked items by value. It only has to be
-  // believable enough to show the screen working.
   const windowSales = sales.filter((s) => s.sale_date >= iso(from) && s.sale_date <= iso(end));
-  const perItemPerDay = tracked.length && windowSales.length
+  const itemsOf = (s: Sale) => lines[s.id] ?? [];
+  const hasLines = sales.some((s) => itemsOf(s).length > 0);
+
+  // How much of each product a sale consumed: the line itself, plus the recipe behind a dish.
+  const usedBy = (s: Sale) => {
+    const out = new Map<string, number>();
+    const add = (id: string, qty: number) => out.set(id, (out.get(id) ?? 0) + qty);
+    for (const i of itemsOf(s)) {
+      if (!i.product_id) continue;                                   // a custom line belongs to no product
+      add(i.product_id, Number(i.quantity));
+      for (const r of recipes.filter((r) => r.product_id === i.product_id))
+        add(r.ingredient_id, Number(i.quantity) * Number(r.quantity));
+    }
+    return out;
+  };
+
+  const usedInWindow = new Map<string, number>();
+  const firstUse = new Map<string, string>();
+  const everBefore = new Set<string>();
+  for (const s of windowSales)
+    for (const [id, qty] of usedBy(s)) {
+      usedInWindow.set(id, (usedInWindow.get(id) ?? 0) + qty);
+      const seen = firstUse.get(id);
+      if (!seen || s.sale_date < seen) firstUse.set(id, s.sale_date);
+    }
+  for (const s of sales.filter((s) => s.sale_date < iso(from)))
+    for (const [id] of usedBy(s)) everBefore.add(id);
+
+  // The no-lines fallback, unchanged: one shared rate for every tracked item, believable rather than true.
+  const sharedRate = tracked.length && windowSales.length
     ? Math.max(1, Math.round(windowSales.length / tracked.length / 4)) : 0;
-  const firstSale = windowSales.map((s) => s.sale_date).sort()[0];
-  const daysOfData = firstSale ? Math.round((end.getTime() - day(firstSale).getTime()) / 86400000) + 1 : 0;
+  const sharedFirst = windowSales.map((s) => s.sale_date).sort()[0];
+  const sharedDays = sharedFirst ? Math.round((end.getTime() - day(sharedFirst).getTime()) / 86400000) + 1 : 0;
 
   const items: StockItem[] = tracked.map((p) => {
     const qty = Number(p.stock_qty ?? 0);
-    const use = perItemPerDay > 0 && daysOfData >= MIN_STOCK_DAYS ? perItemPerDay : null;
-    const status: StockStatus = qty <= 0 ? "out_now" : use === null ? "not_enough_data" : "ok";
+    const used = hasLines ? usedInWindow.get(p.id) ?? 0 : sharedRate * sharedDays;
+    const soldBefore = hasLines ? everBefore.has(p.id) : false;
+    // Review finding 2 of migration 042: an item already selling before the window is rated over all 28 days.
+    const first = hasLines ? firstUse.get(p.id) : sharedFirst;
+    const daysOfData = hasLines
+      ? (soldBefore ? 28 : first ? Math.round((end.getTime() - day(first).getTime()) / 86400000) + 1 : 0)
+      : sharedDays;
+
+    const status: StockStatus = qty <= 0 ? "out_now"
+      : used <= 0 && soldBefore ? "not_selling"
+      : daysOfData < MIN_STOCK_DAYS || used <= 0 ? "not_enough_data"
+      : "ok";
+    const use = status === "ok" ? Math.round((used / daysOfData) * 10000) / 10000 : null;
     const daysLeft = status === "ok" && use ? Math.floor(qty / use) : status === "out_now" ? 0 : null;
     return {
       product_id: p.id, name: p.name, unit: p.unit ?? null, stock_qty: qty,

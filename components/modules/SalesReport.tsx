@@ -32,7 +32,6 @@ export default function SalesReportView() {
   const [error, setError] = useState("");
   const [exporting, setExporting] = useState(false);
   const reqId = useRef(0);
-  const isDemo = business?.id === "demo";
   const { range, valid } = period;
 
   async function load() {
@@ -90,7 +89,7 @@ export default function SalesReportView() {
               <option value="">All customers</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select></label>
           <label className="block text-xs font-semibold text-slate-500">Product / service
-            <select className="field mt-1 w-48 font-normal" value={productId} disabled={isDemo} title={isDemo ? "Not available in preview mode" : undefined} onChange={(e) => setProductId(e.target.value)}>
+            <select className="field mt-1 w-48 font-normal" value={productId} onChange={(e) => setProductId(e.target.value)}>
               <option value="">All items</option>{products.rows.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select></label>
           <label className="block text-xs font-semibold text-slate-500">Payment
@@ -133,7 +132,7 @@ export default function SalesReportView() {
 
               <div className="grid gap-5 lg:grid-cols-2 print:break-inside-avoid">
                 <Breakdown title="Top customers" rows={data.by_customer.map((c) => ({ name: c.name, total: c.total, note: `${c.count} sale${c.count === 1 ? "" : "s"}` }))} />
-                <Breakdown title={productId ? "Selected item" : "Top products & services"} empty={isDemo ? "Item-level data is not available in preview mode." : "No itemised sales."}
+                <Breakdown title={productId ? "Selected item" : "Top products & services"} empty="No itemised sales."
                   rows={data.by_item.map((i) => ({ name: i.name, total: i.revenue, note: `×${Number(i.quantity)}` }))} />
               </div>
 

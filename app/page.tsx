@@ -4,7 +4,7 @@ import { WorkspaceProvider, useWorkspace } from "@/lib/workspace";
 import AppShell from "@/components/AppShell";
 import { useEffect, useState } from "react";
 import { AuthScreen, BusinessSetup, FullScreenError, FullScreenLoading } from "@/components/AuthScreens";
-import { QaDataSwitch } from "@/lib/qa-data";
+import { QaDataSwitch } from "@/components/QaDataSwitch";
 import JoinInvite, { readPendingInvite } from "@/components/JoinInvite";
 
 function Router() {

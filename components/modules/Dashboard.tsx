@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Info, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
+import { DEMO_SALE_LINES } from "@/lib/demo-data";
 import { fetchProjectsOverview, fetchStaffPerformance, useInsight, type ProjectsOverview } from "@/lib/insights";
 import { accuracyLabel, hasProjection, RUNNING_OUT_DAYS, trimQty, demoForecast, demoStockRunout, fetchForecast, fetchStockRunout, forecastWait,
          type Forecast, type StockItem, type StockRunout } from "@/lib/analytics";
@@ -96,7 +97,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   const stockSoon = useInsight<StockRunout>({
     enabled: !!business?.id && stockOn,
     isDemo,
-    demo: () => demoStockRunout(products.rows, sales.rows),
+    demo: () => demoStockRunout(products.rows, sales.rows, undefined, DEMO_SALE_LINES, recipeLines.rows),
     load: () => fetchStockRunout(business!.id, 50),
     deps: [business?.id, stockOn],
   });
@@ -417,7 +418,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
             )}
 
             <Section title="Top sellers" note="Highest revenue items in this period">
-              {cur.top_items.length === 0 ? <p className="text-base text-slate-500">{business?.id === "demo" ? "Item-level data is not available in preview mode." : "No itemised sales in this period."}</p> : (
+              {cur.top_items.length === 0 ? <p className="text-base text-slate-500">No itemised sales in this period.</p> : (
                 <div className="list">{cur.top_items.map((t) => (
                   <button key={t.name} type="button" className="row" onClick={() => goTo("Products & Services", { q: t.name })}>
                     <span className="row-title truncate">{t.name}</span><span className="row-amount">{money(t.revenue)}</span>

@@ -10,6 +10,7 @@ import {
   hasProjection, listOr, simpleCaveat, trimQty, weekdayName, type Forecast, type SoFar, type StockRunout,
 } from "@/lib/analytics";
 import { money, moneyShort, dateLabel } from "@/lib/format";
+import { DEMO_SALE_LINES } from "@/lib/demo-data";
 import { hasModule } from "@/lib/modules";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { Badge, ErrorState, NotEnoughYet, SkeletonStats, StatList, type Stat } from "../ui";
@@ -34,7 +35,7 @@ import { StockRow } from "../StockRow";
  * draws no chart: fourteen identical bars would imply day-by-day detail that does not exist yet.
  */
 export default function Insights({ goTo }: { goTo: (section: string) => void }) {
-  const { business, sales, products, isDemo, can } = useWorkspace();
+  const { business, sales, products, recipeLines, isDemo, can } = useWorkspace();
   const chart = useThemeColors();
   const tip = tooltipStyle(chart);
   const businessId = business?.id ?? "";
@@ -55,7 +56,7 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
   const stock = useInsight<StockRunout>({
     enabled: !!businessId && inventoryOn,
     isDemo,
-    demo: () => demoStockRunout(products.rows, sales.rows),
+    demo: () => demoStockRunout(products.rows, sales.rows, undefined, DEMO_SALE_LINES, recipeLines.rows),
     load: () => fetchStockRunout(businessId, 50),
     deps: [businessId, inventoryOn],
   });
