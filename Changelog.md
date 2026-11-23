@@ -74,6 +74,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-13 | 2026-11-19 | Analytics: Insights needs "See reports", sales-based parts also "See all sales", cost parts "See cost prices"; no forecast for staff without "See all sales" at launch; reorder fixed at 3 + 7 days; 0-sale dishes listed in menu engineering; damaged stock not counted as use; each forecast card gets its own Overview switch | Owner accepted all six suggested answers; `docs/ANALYTICS_BUILD_BRIEF.md` §6 | Yes |
 | D-14 | 2026-11-19 | Only owners and admins change prices; discounts and custom items stay open to everyone who records sales | Owner's choice after attack test 7; migration 035 | Yes |
 | D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
+| D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
 
 ## Mistakes and lessons
 
@@ -120,6 +121,49 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Fixed] "Get started" card: steps follow the person's permissions; numbers renumbered
+
+- **What changed:** two steps now follow the same permissions as the screens they open, and the card's decision and
+  checklist numbers were moved so they no longer clash with the analytics work.
+  - **"Build a dish"** shows only with "See costs". The Menu screen needs it, so before, a manager without it got a
+    step that went nowhere.
+  - **"Add an expense"** shows only with "See expenses". Without it the database hides every expense, so the step
+    could never tick.
+  - **Renumbered:** decision D-16 → **D-22** and checklist section 37 → **45**. D-16 to D-21 and sections 37 to 44 are
+    already used on the analytics branches (`analytics-033`, `fix/analytics-033-review`), which are not in `working`
+    yet, so the numbers here skip ahead on purpose.
+- **Why:** owner-requested review of Sigurd-28's `feat/get-started-card` (23 Nov 2026), then "fix first, then merge".
+- **Feature / task:** Roadmap Stage 4, "First-time Overview".
+- **Files:** `lib/get-started.ts`, `lib/get-started.test.ts`, `components/GetStartedCard.tsx`, `Changelog.md`,
+  `docs/TEST_CHECKLIST.md`.
+- **Verified:** `npm test` 36 of 36 (2 new, one per fix); type check and production build pass. Demo mode: the card
+  shows for an empty business, a step opens its screen, "Hide for now" survives a reload, the card never appears for
+  a business with sales, nothing runs off the screen at 360 px in dark mode. **Not checked:** signed in on a real
+  business as owner, manager and staff (checklist section 45). Security.md 16 unchanged (fixed wording only);
+  Optimization.md 1 and 8 unchanged (no new reads).
+- **How to undo:** revert this commit.
+- **Follow-up:** none beyond those in the 22 Nov entry.
+
+### 2026-11-22 — [Added] "Get started" card on the Overview
+
+- **What changed:** A new business now sees a "Get started" checklist at the top of the Overview.
+  - Steps: add a product, record a sale, add an expense, add stock (Inventory on and "Manage stock"), build a dish (Menu on), invite your team (owners and admins).
+  - Each step opens its screen and ticks itself off from the business's own data.
+  - The card goes away for good once there is a product and a sale. "Hide for now" hides it on that device only.
+  - Only owners, admins and managers see it (owner's choice, option A). Staff never do.
+- **Why:** Stage 4 item, design approved 21 Nov 2026 (`docs/superpowers/specs/2026-11-20-get-started-card-design.md`); build plan `docs/superpowers/plans/2026-11-22-get-started-card.md`.
+- **Feature / task:** Roadmap Stage 4, "First-time Overview".
+- **Files:** `lib/get-started.ts` (+ tests), `components/GetStartedCard.tsx`, `components/modules/Dashboard.tsx`.
+- **No database change.** Products, recipes and the team are already loaded. Sales and expenses each need one "is there at least one?" read (`select id limit 1`). The database's own access rules apply, and the reads stop once the card is gone. The card waits for the product list before showing, so an established business never sees it flash up.
+- **Verified:**
+  - `npm test` (34 pass, 8 new).
+  - Type check and production build.
+  - Headless Chrome in preview mode with `?data=empty`: the card shows, a step opens its screen (#sales), and "Hide for now" survives a reload. Normal sample data (which has sales) shows no card.
+  - Light and dark, 1440 and 360 px; nothing runs off the screen and there are no console errors.
+  - **Not checked:** signed in on a real business as owner, manager and staff (checklist section 45).
+- **How to undo:** revert the commit on `feat/get-started-card`, or remove `<GetStartedCard />` from `Dashboard.tsx`.
+- **Follow-up:** when Role screens (migration 038) lands, also hide steps whose screen is switched off for that person. Add the "Import from a spreadsheet" step once Stage 3 exists.
 
 ### 2026-11-20 — [Docs] Designs: role screens and the "Get started" card
 
