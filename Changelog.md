@@ -74,6 +74,12 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-13 | 2026-11-19 | Analytics: Insights needs "See reports", sales-based parts also "See all sales", cost parts "See cost prices"; no forecast for staff without "See all sales" at launch; reorder fixed at 3 + 7 days; 0-sale dishes listed in menu engineering; damaged stock not counted as use; each forecast card gets its own Overview switch | Owner accepted all six suggested answers; `docs/ANALYTICS_BUILD_BRIEF.md` §6 | Yes |
 | D-14 | 2026-11-19 | Only owners and admins change prices; discounts and custom items stay open to everyone who records sales | Owner's choice after attack test 7; migration 035 | Yes |
 | D-15 | 2026-11-19 | Password reset links last 1 hour (exception to Security.md rule 11); other one-time codes still expire within minutes. Forgot password is built now and works for customers once custom SMTP sends auth emails | Owner's answers to the builder check; `docs/superpowers/specs/2026-11-19-five-improvements-design.md` §7 | Yes |
+| D-16 | 2026-11-18 | A weekday that has sold on only 1 or 2 days gets no projection; one that has never sold gets a confident 0.00 | D-04's "3 of that weekday" counted calendar days, so one freak sale became a forecast of PHP 10,000,138.33 on the live project. Refines D-04, does not replace it | Yes |
+| D-17 | 2026-11-18 | Days of stock left is read from `stock_movements`, not recomputed from `sale_items` and recipes | The movements are what actually left the shelf, so dish ingredients (`recipe_use`) and returns (`sale_return`) are covered without repeating the recipe arithmetic | Yes |
+| D-19 | 2026-11-21 | A median of zero is never presented as a figure. In the daily tier that means no figure at all; per weekday it means the day is `too_few_selling_days`, not `ok`; and `closed` may only be asserted when some weekday is established | Found by running 039 against the live project. A shop that trades on under half its days has a middle day of ₱0, and ₱0.00 shown as a projection reads as a broken screen, not as a refusal. One rule, no threshold to argue about, and it cannot be satisfied by a number that would have displayed as zero anyway. In practice a daily figure is offered only to a business trading on more than half its days — which is the condition under which "per day" describes anything | Yes |
+| D-18 | 2026-11-21 | Analytics answers in three steps instead of one cliff: nothing under 7 days (but the takings so far are shown), a plain daily figure from 7 to 27 days, the weekday forecast from 28. Days of stock left needs 7 days, not 14 | D-04's 28-day rule is right for the weekday method and wrong as the only gate: a shop that starts today sees an empty Insights tab until January, which is the feature it was sold on doing nothing for two months. Days of stock left is rate × quantity, not a forecast, so its 14 was borrowed caution. Refines D-04, does not replace it | Yes |
+| D-20 | 2026-11-22 | The Overview has ONE Stock card. It lists items that are out, under their reorder level, or run out within 7 days, with the run-out time where it is known; the separate "Running out soon" card is gone | Two cards called the same item "Running out" and "Running low", and one warned about an item the other said was fine (owner, 22 Nov 2026). Turned down: keeping both cards with the same rule | Yes |
+| D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
 
 ## Mistakes and lessons
@@ -165,6 +171,274 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **How to undo:** revert the commit on `feat/get-started-card`, or remove `<GetStartedCard />` from `Dashboard.tsx`.
 - **Follow-up:** when Role screens (migration 038) lands, also hide steps whose screen is switched off for that person. Add the "Import from a spreadsheet" step once Stage 3 exists.
 
+### 2026-11-22 — [Design] Insights and Overview: UI/UX review fixes (19 findings)
+
+- **What changed:** everything from the owner-requested UI/UX check and the `break-ui` stress test of the Insights tab
+  and the Overview cards, on branch `fix/analytics-033-review`.
+  - **Nothing untrue on screen.** No more "₱0.00 next 14 days" when no coming day has a real figure: the screen says
+    "Not enough to project yet" and lists why. No "Steady against last month" when there is no last month: migration
+    042 now sends `trend: null` under 8 weeks of history. The heading says what the figure rests on ("Based on 5 weeks
+    to …"), not always "8 weeks".
+  - **Stock (decisions D-20, D-21).** One Stock card on the Overview instead of two that disagreed. Over a year reads
+    "1 year+", under a day "Today"; amber "Running out" only at 7 days or fewer, otherwise "In stock". Quantities keep
+    3 decimals (0.001 kg no longer shows as 0). Units sit after "Stock:", so "bottle (500 ml)" needs no guessed plural.
+    Items still gathering history are now listed, not only counted.
+  - **Design_System.md.** One headline amount plus a `StatList` instead of a grid of boxes (§1.2, §1.3, §4.3) — this
+    also fixed figures overlapping at tablet width from about ₱10M. Sentence-case labels (§1.5, §7). Trend badge has
+    its icon (§3). Notes carry an icon (§5.3). "No sales recorded yet" has Go to Sales (§5.3). "View all" like the
+    other Overview sections.
+  - **Charts.** Axis amounts are compact (`moneyShort`: "₱120M"), which stops "₱120,000,000" being cut to
+    "20,000,000". This applies to every chart in the app (Overview, Sales, Expense, Profit, Cash flow reports).
+  - **Accessibility (§6).** The day-by-day figures are also a screen-reader list, and the chart is keyboard-reachable
+    (Recharts accessibility layer).
+  - **Wording.** "Only sold on 1 of 8 Wednesdays"; the no-figure list names each weekday; "Saturday, Sunday or Monday".
+  - **Phones.** A long headline amount steps down a size below 640 px instead of wrapping mid-number. `StatList` rows
+    with a long amount (12+ characters) put it on its own line below 480 px (`.row-long` in `app/globals.css`), so the
+    label is never squeezed to one letter a line. Applies to every `StatList` in the app; wider screens unchanged.
+  - **Test data.** A dev-only "Max amounts" option on the demo data switch (`lib/qa-data.tsx`): ₱100,000,000 sales
+    (the per-sale limit since migration 035) and stock at the database's edges. Never in production builds.
+- **Why:** owner asked for a UI/UX check, then a `break-ui` pass and a Design_System.md check, then "plan for all" and
+  "Go" (21–22 Nov 2026).
+- **Files:** `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`, `components/StockRow.tsx`,
+  `components/ui.tsx`, `components/AppShell.tsx`, `app/globals.css`, `lib/analytics.ts`, `lib/format.ts`,
+  `lib/qa-data.tsx`, `lib/analytics.test.ts`, `supabase/migrations/042_analytics_review_fixes.sql`,
+  `supabase/tests/18_test_042_review_fixes.sql`.
+- **Security / Speed:** Security.md 4 and 7 re-checked for the 042 change (only the returned `trend` field changed;
+  same permission checks, grants and invoker rights). No new queries; the Overview Stock card reuses the run-out data
+  it already loaded.
+- **Verified:** `npm test` 56 of 56, also with TZ=America/New_York; type-check and `npm run build` pass. Scratch
+  Postgres 17: all migrations from empty, 040 re-applied; test 16 12 of 12 PASS (new check r9: no trend at 40 days, a
+  trend at 70); tests 09, 10, 14, 15 no errors and all 65 expected values match. Demo mode in the browser: normal,
+  worst case, empty and Max amounts, at 320, 700 and 1280 px, light and dark: no sideways scroll, no overlapping
+  figures, no squeezed labels on these screens, no new console errors; Go to Sales opens Sales. **Not checked:** lint
+  (not configured), a real screen reader, the live project (042 not applied).
+- **How to undo:** revert the commit that adds this entry.
+- **Follow-up:** the Overview's own money rows (Cash received, Gross profit, Net profit, a `BalanceRow`, not a
+  `StatList`) still squeeze their labels at 320 px with amounts in the billions — older code, outside this change.
+  Text sizes are in px, so a phone's large-text setting does not enlarge them: planned as its own branch.
+
+### 2026-11-21 — [Fixed] Analytics review fixes on the analytics-033 branch (migration 042)
+
+- **What changed:** nine findings from the owner-requested review of Kirk's `analytics-033` branch, fixed on a new
+  branch `fix/analytics-033-review` (made from `analytics-033`, so Kirk's branch is untouched).
+  - **Out-of-stock items always show.** `stock_runout` sorted every item with a run-out date ahead of empty ones
+    and then cut the list at 50, so a shop with 50+ selling items never saw its empty shelves. Empty items now come
+    first, then soonest to run out.
+  - **Slow sellers are no longer made to look fast.** An item that sold before the 4-week window was measured from
+    its latest sale (one sale 8 days ago = 1 every 8 days). It is now measured over all 28 days. New items are
+    unchanged.
+  - **The month total includes the rest of today.** It was today's sales so far plus a projection from tomorrow,
+    so the rest of today was counted nowhere. Today now adds whatever its usual figure still exceeds what has been
+    taken, never below zero (owner's "Go", 21 Nov 2026). Both the rough and the weekday forecast.
+  - **A shop on its first day** is told so (`reason: 'first_day'`), not "No sales recorded yet".
+  - **Screens:** one shared stock row (`components/StockRow.tsx`) for the Overview and Insights, so quantities show
+    at most 2 decimals everywhere ("4.29 a day", not "4.2857"); the closed weekday is named from the weekday number,
+    not a re-parsed date; the accuracy line says "Off by about X% on average" instead of "Usually within X%",
+    because it is an average miss; demo mode uses Manila's date and UTC-only date arithmetic.
+- **Why:** owner asked for a review of the co-dev's pushes and then for the findings to be fixed (21 Nov 2026).
+  Written as its own migration, not an edit to Kirk's: 037 is live and 039-041 are Kirk's. First written as 040; renumbered to 042 on 23 Nov when Kirk's own 040 and 041 arrived, and rebuilt on top of his 041 so both sets of fixes apply.
+- **Feature / task:** Stage 2 analytics.
+- **Files:** `supabase/migrations/042_analytics_review_fixes.sql`, `supabase/tests/18_test_042_review_fixes.sql`,
+  `supabase/tests/15_test_039_early_insights.sql` (one expectation), `lib/analytics.ts`, `lib/analytics.test.ts`,
+  `components/StockRow.tsx`, `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`.
+- **Security / Speed:** Security.md 4, 7, 18 checked: both functions stay SECURITY INVOKER with the same permission
+  checks, grants unchanged, no row-level rule touched; staff refused the forecast, outsider refused stock,
+  signed-out refused (scratch tests r8a–r8d). Optimization.md 1, 7, 10: no new table scans (today's takings come
+  from the same month query, now skipped under a week). Measured on 60,000 sales, median of 10 calls: forecast
+  about 100-120 ms before and after, stock list about 130-170 ms before and after; some runs of both versions spiked
+  to 250-400 ms while the PC was busy, so no difference can be claimed either way.
+- **Verified:** scratch Postgres 17: all 40 migrations from an empty database, 039 and 040 re-applied; new test file
+  11 of 11 PASS; tests 09, 10, 14, 15 run with no errors and all 65 expected values match (test 15's month figure
+  moved from 12,650 to 13,800 by design: today now counts). `npm test` 49 of 49, also with TZ=America/New_York;
+  type-check and `npm run build` pass. Demo mode in the browser: Insights and Overview, desktop and 375 px, no
+  console errors, no sideways scroll; "12 days old" month figure 25,500 = 9 days + today. **Not checked:** lint
+  (`next lint` is not configured in this project), dark mode, and the live project — 040 is not applied there.
+- **How to undo:** revert the commit that adds this entry. On a database where 040 was run, re-run 041 (forecast) and 039 (stock), which replace
+  the same two functions.
+- **Follow-up:** Kirk to review and merge into `analytics-033` or `working`; owner to run 039, 040, 041 then 042 on the
+  live project when ready (checklist section 43).
+### 2026-11-22 — [Added] The chart shows what actually happened beside what is projected (migration 041)
+
+- **What changed:** `sales_forecast` returns one new field, `history` — the last 8 weeks of real daily takings,
+  oldest first, as `{date, total}`. The Insights chart now draws the real days and the projected days on one
+  timeline, with a dashed "today" divider between them.
+- **Why:** the chart showed a projection with nothing to judge it against. An owner looking at "Thursday,
+  ₱4,600" had no way to tell from the screen whether that was plausible, and a forecast you cannot check is one
+  you either over-trust or ignore — in practice, ignore. This was recorded as a known gap when the Insights tab
+  was built on 21 Nov.
+- **Three decisions on the screen:**
+  - **Solid is real, faded is a guess**, in the same colour. It needs no legend and survives both themes; two
+    different colours would need decoding first.
+  - **As many past days as projected days** on a wide screen, so "last two weeks, next two weeks" is the obvious
+    reading. On a phone that would be 28 bars about 8px wide, so the past window halves — the comparison still
+    works and the bars stay thick enough to see.
+  - **No history is drawn in the tiers that refuse to project.** The so-far figures carry it there, and a lone
+    block of past bars under a refusal would read as though something had been forecast after all.
+- **A quiet day comes back as 0, never missing.** A gap in a bar chart reads as "no data" when the truth is "we
+  were closed", and that distinction is the whole point of how this screen handles closed days.
+- **Cost: nothing worth measuring.** The daily totals were already gathered by the single pass migration 037
+  introduced, so 041 reads them out of memory rather than going back to the table. Capped at the same 56 days
+  the forecast looks at, which keeps the payload near 2 KB and means the screen can never draw history the
+  figures were not based on.
+- **Nothing else moved.** Every existing field keeps its name, type and meaning, so a screen that ignores
+  `history` behaves exactly as before — which is why all six earlier SQL suites passed against 041 unchanged.
+- **Feature / task:** Stage 2, making the forecast checkable rather than something to be taken on faith.
+- **Files:** `supabase/migrations/041_history_beside_forecast.sql`, `supabase/tests/17_test_041_history.sql`,
+  `lib/analytics.ts`, `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
+- **Verified:** 37 migrations from an empty database, 041 re-applied safely, **6 new test groups**, all six
+  earlier suites pass unchanged, **attack suite 260 of 260**, **51 of 51 TypeScript tests** (3 new), typecheck
+  clean, production build compiles, and a browser check at 1280px and 360px in light and dark.
+- **One thing worth writing down about testing.** The first screenshot showed an empty chart and looked like a
+  serious bug. It was not: a full-page screenshot resizes the viewport, which makes Recharts re-measure and
+  restart its 1.5-second grow animation from zero, so the picture caught every bar at no height. Reading the
+  rendered DOM showed 24 bars with real heights and fills. **Check the evidence before believing the
+  screenshot** — and when shooting an animated chart, settle the layout first, then wait out the animation, and
+  capture the viewport rather than the full page.
+- **Not verified:** not applied to the live project, and not pushed. Owner check: checklist section 42.
+- **How to undo:** re-run 040. The screen reads `history` defensively (`?? []`), so it falls back to drawing the
+  projection alone rather than breaking.
+
+---
+
+### 2026-11-21 — [Fixed] A median of zero is never a figure (migration 040)
+
+- **How this was found:** by applying 039 to the live project and then looking at what it would actually show each
+  real business, rather than stopping at "the migration applied successfully". Neither problem below was
+  reachable from any test fixture, because every fixture written for 039 traded every single day. That is the
+  lesson worth keeping from this entry.
+- **Problem 1, mine, introduced by 039.** The live business "Calibrated" has 9 calendar days since its first sale
+  and exactly **one** sale in them. 039 put it in the `simple` tier, and the middle of nine days where eight are
+  empty is zero — so it would have shown **"Roughly, per day: ₱0.00"**, range ₱0.00 to ₱0.00, to a shop that had
+  actually taken ₱351. That reads as a broken screen, and it is discouraging to exactly the new shop 039 was
+  written for.
+- **Problem 2, older, shipped in 037 and live since 21 Nov.** The live business "test business" has 15 sales
+  spread over 50 days. Three weekdays have no sales in the window, so each was labelled **`closed`** and given a
+  confident ₱0.00 — the screen saying *"Never sells on this day"* about a shop that simply trades rarely.
+  `closed` is an assertion about the shop's habits, and it was being made from an absence of data.
+- **The first attempt was wrong and its own test caught it.** I first set a floor of 3 trading days. The test
+  showed 3 trading days in 9 still produces ₱0.00, because the middle day is still empty. Counting trading days
+  was treating the symptom. The rule that actually holds is **a median of zero is never presented as a figure**
+  (decision D-19): one rule, no threshold to argue into existence, and it cannot be satisfied by a number that
+  would have displayed as ₱0.00 anyway. In practice it offers a daily figure only to a business trading on more
+  than half its days.
+- **Applied in three places:** the daily tier refuses outright; a weekday is `ok` only when its median is above
+  zero — which also fixes a case predating 039, where a weekday with exactly 3 selling days out of 8 cleared
+  D-16's bar, was marked `ok`, and projected ₱0.00; and `closed` is reachable only when some weekday is
+  established, with the whole forecast falling back to "no figure" when none is.
+- **A genuinely closed Sunday still gets its confident ₱0.00**, because six other weekdays are established. That
+  case has its own test in both the SQL and the TypeScript suites, since it is the one this must not break.
+- **The two refusals now read differently, and that matters.** *"Too early to project"* tells a three-day-old
+  shop to wait. Telling a shop that has been open three weeks and sold twice to wait would be **wrong advice** —
+  waiting is not what fixes it. It gets *"Sales are too spread out for a daily figure"* and a plain count of how
+  often it sells. The app should not imply it is the thing that is not ready.
+- **One thing only the browser caught.** After all of the above, the "what you have taken so far" strip still
+  printed **"Middle day ₱0.00"** directly under the refusal — undoing it on the same screen. When the middle day
+  is zero that figure is now "Days with sales: 13 of 50" instead, which is the useful number for such a shop.
+- **Feature / task:** Stage 2, making analytics honest for shops that barely trade.
+- **Files:** `supabase/migrations/040_trading_days_not_calendar_days.sql`,
+  `supabase/tests/16_test_040_trading_days.sql`, `lib/analytics.ts`, `lib/analytics.test.ts`,
+  `components/modules/Insights.tsx`, `lib/qa-data.tsx` (a third dev-only variant).
+- **Demo and QA:** `?data=sparse`, in the chip row as **"Barely sells"** — 13 sales over 50 days, the live shape
+  that found this.
+- **Verified:** 36 migrations from an empty database, 040 re-applied safely, **6 test groups covering both live
+  shapes**, suites 09, 10, 12, 13, 14, 15 all still pass, **attack suite 260 of 260**, **48 of 48 TypeScript
+  tests** (5 new), typecheck clean, production build compiles, and a browser check at 1280px and 360px in light
+  and dark with no console errors and no horizontal overflow.
+- **Not verified:** not applied to the live project yet, so the two businesses above still show the wrong thing
+  until it is. Owner check: checklist section 41.
+- **How to undo:** 040 replaces one function. Re-running 039 restores the previous behaviour — including both
+  bugs above, so this is a revert of last resort rather than a safe rollback.
+- **Migration numbers, for whoever reads this next.** The role-screens design merged into `working` on 21 Nov
+  says "role screens take migration 038; the spreadsheet import moves to 039 and later". **039 and 040 are now
+  taken by analytics**, and 039 is already applied to the live project, so it cannot be renumbered. 038 is still
+  free and still Binsoy's. **The spreadsheet import should take 041 or later.** Flagged rather than silently
+  worked around, because two people each believing a number is free is exactly how the two 024s happened.
+
+### 2026-11-21 — [Changed] Analytics now says something useful before 4 weeks of trading (migration 039)
+
+- **What changed:** the one "not enough data yet" cliff at 28 days became three steps (decision D-18). Migration
+  `039_early_insights.sql`, plus the screens that read it.
+  - **Under 7 days — `mode: 'none'`.** Still no forward figure. But the screen now shows what the shop has
+    actually taken: total, days traded, the middle day, and the best day with its date. That is arithmetic on the
+    past, so it cannot be wrong about the future.
+  - **7 to 27 days — `mode: 'simple'`.** One plain figure for every day: the middle day of the history so far,
+    with the middle half of the spread as a range. No weekday pattern is claimed, and `weeks_seen` and
+    `days_with_sales` come back `null` on purpose so no screen can accidentally imply one.
+  - **28 days and over — `mode: 'weekday'`.** Exactly what 033, 034 and 037 already did. Not one line changed.
+  - **Days of stock left: 14 days → 7.**
+- **Why:** D-04 is right about the weekday method and was wrong as the only gate. A cafe that starts using
+  BizPilot today saw an empty Insights tab until January — the feature it was sold on doing nothing for two
+  months. That is its own kind of dishonesty, and for a shop deciding whether to keep paying in month one it is
+  the worst possible two months to be silent.
+- **Why 7 days:** a week covers every weekday once, so the figure is not skewed by happening to start on a
+  Monday. Under that there is nothing a median can usefully smooth.
+- **Why stock dropped to 7 with less hesitation:** it is not a forecast. Selling 5 a day for a week and holding
+  20 means 4 days left, and that arithmetic barely improves between day 7 and day 14. The 14 was caution carried
+  over from the sales forecast, where it is earned, rather than reasoned about here.
+- **Everything protective stays.** The median still ignores a freak sale (tested: nine ordinary days and one
+  ₱50,000 catering order give ₱1,150 a day, not the ₱5,990 an average would claim). A weekday that sold once or
+  twice still gets no figure (D-16). A closed day is still a confident ₱0.00. An item with no stock still gets no
+  run-out date. **The permission rules are untouched** — a "rough" figure is still a whole-business figure, so
+  someone who can only see their own sales is refused at the new tier exactly as at the old one, and that is
+  tested on its own because it was the easy thing to get wrong.
+- **The safety is in the labelling, so the labelling is not decoration.** Three things carry it, and the screen
+  does all three: the heading itself reads "Roughly, per day", not "Projected"; the caveat sits directly under
+  the figure rather than at the foot of the card; and **simple mode draws no chart at all**, because fourteen
+  identical bars would imply day-by-day detail that does not exist yet. The Overview card does the same in its
+  headings ("Roughly, next 7 days", "Month, rough total"), because nobody reads a footnote at a glance.
+- **Migration number:** 039, not 038. 038 is claimed for the role screens in
+  `docs/role-screens-and-start-card`. No migration file exists there yet, so 038 was technically free — taking it
+  anyway is how the 024 collision in the Mistakes table happened.
+- **Feature / task:** Stage 2, making analytics useful to a shop that has just opened.
+- **Files:** `supabase/migrations/039_early_insights.sql`, `supabase/tests/15_test_039_early_insights.sql`,
+  `supabase/tests/09_test_033_analytics.sql` (its "B too new" fixture asserted the 14-day rule this migration
+  changes, so it was shortened to 5 days and still tests a genuine refusal), `lib/analytics.ts`,
+  `lib/analytics.test.ts`, `components/modules/Insights.tsx`, `components/modules/Dashboard.tsx`,
+  `lib/qa-data.tsx` (two new dev-only variants).
+- **Demo and QA:** the sample shop has 70 days of history, so neither new tier was reachable without waiting a
+  month. `?data=new` (3 days) and `?data=rough` (12 days) are now in the dev QA chip row as "3 days old" and
+  "12 days old". Both carry a ₱24,000 catering order on the most recent day, so the median ignoring it is visible.
+- **Verified:** on a scratch Postgres 16, all 35 migrations applied from an empty database and 039 re-applied
+  safely. **8 test groups, all passing**, with both tier boundaries checked from both sides (6 days vs 7, 27 days
+  vs 28) by asking the same rows from different vantage points, so a boundary that moves by a day fails loudly
+  instead of passing by luck. Regression: suites 09, 10, 12, 13, 14 all pass, and the **attack suite is 260 of
+  260** on a fresh database. Typecheck clean; **43 of 43 TypeScript tests pass**, 7 of them new (17 of the 43 are
+  the analytics twins). Production build
+  compiles. Looked at in a real browser at **1280px and 360px, light and dark**, on both new tiers and on both
+  the Insights tab and the Overview: no console errors, no page errors, no horizontal overflow at 360px. One
+  thing the browser caught that the tests could not: in simple mode the "Middle day" figure in the so-far strip
+  was the same number as the headline, which reads as a bug rather than as detail, so it is hidden there now.
+- **Not verified:** not applied to the live project, and not pushed. No real business has under 4 weeks of data
+  on the live project yet, so the new tiers have not been seen against real rows. Owner check: checklist
+  section 40.
+- **How to undo:** 039 only replaces two functions, so re-running 037 restores the previous behaviour exactly.
+  The screens read `mode`, which 037 does not return, and fall through to the weekday branch — so revert the
+  commit as well rather than only the migration.
+
+### 2026-11-21 — [Added] The Insights tab and the Overview forecast card
+
+- **What changed:** the first screens for Stage 2. Migrations 033, 034 and 037 could answer two questions and nothing asked them; now something does.
+  - **New Insights tab**, next to Reports and behind the same "See reports" permission, loaded only when opened.
+  - **Projected sales:** the next 14 days as a bar chart, the next-14-day total, this month so far and the projected month total, the trend as a sentence ("Steady against last month") and, once there is enough history to check honestly, "usually within X%".
+  - **Days of stock left:** most urgent first, with the four statuses from 037 shown as four different things — a run-out date, out of stock, not selling, still gathering history. Dead stock is listed separately from new stock, because they are opposite problems.
+  - **Two Overview cards:** "What is coming" (decision D-05: forecasts appear in both places) and "Running out
+    soon", the items due to run out within 7 days, soonest first. The second one appears only when there is
+    something urgent to say, and needs only the inventory module, not "See reports" — quantities are not a report.
+    Both link into the tab.
+  - **`NotEnoughYet`**, one shared block for every "not enough data yet" case, in `components/ui.tsx`.
+- **Why:** Stage 2, and the only thing standing between the database work and anyone seeing it.
+- **Two rules run through the screen:** a number never looks more certain than it is, and "no number" is never shown as one thing. A day with no figure is listed with its reason in plain words ("Only sold on 1 of 6"); a day the shop never opens shows **₱0.00** and says so, because that is knowledge rather than missing data. The chart draws a closed day as no bar at all, so a line under it names the day and says the gap is a zero, not missing data.
+- **Feature / task:** Stage 2, screens for analytics 1 and 2.
+- **Files:** `lib/analytics.ts`, `lib/analytics.test.ts`, `components/modules/Insights.tsx`, `components/ui.tsx` (`NotEnoughYet`), `components/AppShell.tsx` (nav entry, permission gate, route), `components/modules/Dashboard.tsx` (both cards), `lib/demo-data.ts` (ten weeks of history).
+- **Demo mode:** the sample data had four sales over four days, so the forecast correctly refused and the feature could not be shown at all. It now carries ten weeks, shaped on purpose rather than at random: **Sundays closed** (so the meaningful zero is visible), Fridays and Saturdays about twice a Monday (so the weekday pattern is visible), and one ₱95,000 catering order on a single Wednesday (so the median ignoring it is visible). Two people opening the demo see the same numbers.
+- **Verified:** typecheck clean; **37 of 37 tests pass**, 11 of them new and covering the twins against the same rules as the SQL — the 28-day gate, the window ending yesterday, the median ignoring a ₱60M sale while the usual-range high still shows it, a closed day reading as a meaningful zero, and an out-of-stock item never getting a run-out date in the past. Production build compiles. Looked at in a real browser at **1280px and 360px, light and dark**: no console errors, no page errors, and **no horizontal overflow at 360px**.
+- **Not verified:** nobody has used this against a real signed-in business yet; the live data has too little history to show much. Owner check: checklist section 39.
+- **How to undo:** revert this commit. Nothing in the database changes, and the earlier screens are untouched.
+- **Known gap:** the brief asks the Insights chart to show the last 8 weeks of actual sales beside the projection.
+  It currently shows only the projection, because `sales_forecast` works the daily totals out internally but does
+  not return them. Adding them is a small change to the function, but the next migration number is spoken for
+  (038, role screens), so it waits rather than colliding.
+- **Follow-up:** analytics 3 to 6 (fast and slow movers, reorder suggestions, menu engineering, busiest days and hours). Busiest hours needs `sold_at`, which started collecting on 21 Nov, so it has no history yet.
 ### 2026-11-20 — [Docs] Designs: role screens and the "Get started" card
 
 - **What changed:** two designs for the owner and co-developers to check, nothing built. `docs/superpowers/specs/2026-11-20-role-screens-design.md`: owners and admins choose per role which screens and Overview sections managers and staff can use; hiding a screen also makes the database refuse its data; built on the existing permission switches (new screen switches, editable role starting sets, per-person changes kept). `docs/superpowers/specs/2026-11-20-get-started-card-design.md`: a self-ticking checklist on a new business's Overview.
@@ -193,6 +467,33 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** `npm test` 26/26, type-check and `npm run build` pass. Measured on the live Overview at 1280 px (dev server, 6 toggles): 12 of 104 frames over 20 ms, exactly 2 per toggle at the start (one layout and chart redraw), worst 102 ms, 6 long tasks; version A (stretch) on the same page: 34 of 52 frames late, 22 long tasks. Reduced motion: instant, as before.
 - **How to undo:** do not merge this branch, or revert its commits.
 - **Follow-up:** the owner chose B (19 Nov); `feat/smooth-sidebar-stretch` is deleted. The hitch at the start of each toggle was looked into on 19 Nov in a production build (the dev server had exaggerated it): the React re-render takes about 1 ms and layout 4–14 ms; the Overview chart redrawing once at its new width drops one frame (33–50 ms) on about 1 toggle in 3 to 10, and none with the chart hidden. Left as is: the only fix, holding the chart at its old width during the glide, would make it snap at the end.
+
+### 2026-11-19 — [Fixed] The six review findings on the analytics functions (migration 037)
+
+- **What changed:** Everything in `docs/REVIEW_ANALYTICS_033_034.md` is addressed, and both functions now meet `docs/ANALYTICS_BUILD_BRIEF.md` §3 and §4 steps 0-2. 033 and 034 are already on the live project, so they were left alone and this is a new migration (Agents.md §3).
+  1. **A part-forecast is refused instead of quietly shown.** `sales_forecast` now needs `view_reports` **and** `view_all_sales`. Because it runs as the signed-in person, row-level security was narrowing the forecast to that person's own sales: a cashier saw "PHP 100 a day" for a PHP 1,100 shop with nothing to say it was their slice. A part-figure presented as the whole is worse than no figure.
+  2. **Today is no longer counted as a whole day.** Every window ends yesterday. Counting a part-day dragged every average down — 12.5% in the review's example, and worse the earlier in the day you looked. Today is still reported separately as `month_actual_so_far`.
+  3. **The median replaced the average.** 034 caught a freak sale on a weekday that had sold only once or twice; it could not catch the same freak sale on a weekday that sells every week, where eight ordinary Thursdays plus one PHP 60M order still averaged PHP 7.5M. 034's gate stays, because it answers a different question.
+  4. **An oversold item no longer gets a run-out date in the past.** Stock at or below zero returns status `out_now`, `days_left` 0 and no date.
+  5. **Dead stock is told apart from a new item.** Four statuses — `ok`, `out_now`, `not_selling`, `not_enough_data` — where before both of the last two came back as a bare "not enough data". The screen would have said "still gathering history" about stock that is actually dead, which is the very thing the dead-stock analytic exists to find.
+  6. **"Today" falls back to Manila.** New `manila_today()`; `current_date` is UTC on Supabase and reads as yesterday until 8am local.
+- **Also added, from the brief:** `sales.sold_at` with a trigger that fills it for a sale recorded today and leaves a back-dated one empty, plus a one-time backfill for sales entered on the day they happened (step 0); and the trend factor, usual range, month figure and accuracy check the forecast was missing (step 1). The unused `sales.sale_time` column from 033 is dropped, guarded so it can only go if it holds no data. It held none.
+- **Two problems found while testing, not in the review:**
+  - **The trend factor had the same weakness as the average.** It compared period *totals*, so the PHP 60M order pinned it at the 1.3 clamp and lifted every projection by 30% — the median fix was being undone one layer down. It now compares the middle day of each period, which is what "is business picking up" actually means. Verified: the same fixture that projected 1430 now projects 1100.
+  - **The accuracy check took 1.8 seconds.** Written the obvious way it re-derived a weekday median from `sales` for each of 4 weeks x 7 days: 28 separate 56-day scans. The daily totals are now gathered once and every later step reads them from memory. **1,780 ms → 18.6 ms** on 60,000 sales, same answers.
+- **Two more found on a last read-through, before anything was pushed:**
+  - **`stock_runout` was gated too tightly.** It asked for `view_reports`, which neither the brief (§3) nor the review requires: stock quantities are not money and anyone who can open Products already sees stock on hand. The reader this answer serves best is the clerk doing the reordering, who may have "Manage stock" and no reports permission at all, so the gate locked out exactly the right person. Only the inventory module is checked now. The Insights **tab** still needs `view_reports` — that is the screen's job, not the function's.
+  - **An item that had run out lost its use-per-day.** The figure was only worked out when stock was above zero, but "you are selling 2 a day and you have none left" is the most useful thing that can be said about an empty shelf, and it is what decides how urgently to reorder. Only `days_left` and the run-out date need stock in hand.
+
+- **Why:** the screens are built on these functions next, and two of the findings change the numbers people would see.
+- **Feature / task:** Stage 2 analytics, after review.
+- **Files:** `supabase/migrations/037_analytics_review_fixes.sql`, `supabase/tests/14_test_037_review_fixes.sql`
+- **Verified:** On a scratch Postgres 16: all 38 migrations from an empty database, 037 re-applied twice (the first draft was not idempotent — the `sale_time` guard failed on the second run once the column was gone, and now defers that check). One test per finding, each with a fixture anchored to a fixed date. Both permission gates checked separately, including the case the finding is really about: someone who has "See reports" but not "See all sales". Regression: suites 09, 10, 12 and 13 pass, and **260 of 260 attack checks pass**. Speed on 60,000 sales / 2,400 tracked products: `sales_forecast` 18.6 ms, `stock_runout` 6-9 ms.
+- **Applied to the live project 21 Nov 2026**, this time verbatim as committed, comments and all. Checked after: the unused `sale_time` column was dropped (it held no data, and the guard confirmed that before dropping); `sold_at` created and backfilled for 15 of 16 sales, the one left empty being a back-dated sale whose time is genuinely unknown; row counts unchanged at 16 sales and 13 stock movements; `anon` cannot execute any of the four functions; `search_path` pinned on all four. On the live data the forecast now refuses the Thursday that migration 033 had projected at PHP 10,000,138.33, and the oversold item "mochi" (-7 in stock) comes back as `out_now` with no run-out date instead of a date in the past.
+- **Not verified:** no screen uses either function yet.
+- **How to undo:** revert this migration; 033 and 034 are untouched and would take effect again. `sales.sold_at` and its trigger can be dropped; the backfill only wrote rows that were null.
+- **Follow-up:** the Insights tab and Overview cards (brief step 0 and steps 1-2). The review's note that live was changed before review stands: 033 and 034 were applied at the owner's request, but with their comments stripped, so the live copies do not match the files by plain text. 037 was applied as committed.
+
 
 ### 2026-11-19 — [Changed] Migration 036 applied to the live project
 
@@ -424,6 +725,32 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Verified:** Table and column names, the 027 cost functions, the permission keys, `recipe_use` movements, the `sales.amount` / `subtotal` share formula and the Overview gating were checked against the migrations and code on `working` at `af32de2`. No code or migration was written; nothing was tested.
 - **How to undo:** Delete the brief and the pointer line in the roadmap, or revert the commit that adds them.
 - **Follow-up:** The owner answers the questions in §6 of the brief and says "Go" before any step starts. The migration number (033 next) is agreed first.
+
+### 2026-11-18 — [Changed] The forecast refuses a weekday it has only seen sell once or twice (migration 034)
+
+- **What changed:** `sales_forecast` now separates two cases that migration 033 treated alike. A weekday the shop has **never** sold on projects a confident `0.00` with `basis: 'closed'`; a weekday that sold on only **1 or 2** days returns no number at all, with `basis: 'too_few_selling_days'`. Each day also carries `weeks_seen`, `days_with_sales` and `basis`, so a screen can say *why* a day has no number. `total` and the new `days_counted` cover only the days that carry a number, so a refused day never silently counts as zero.
+- **Why:** The first run of 033 on the live project projected **PHP 10,000,138.33** for a Thursday. The arithmetic was correct: one Thursday in six carried a ~PHP 60M sale, and the average of six Thursdays is a sixth of it. D-04's "at least 3 of that weekday" counted calendar days, not selling days, so the gate let it through. An average over six days where one sold anything is not a forecast, and one absurd number would cost the owner trust in every other figure on the page — which is the whole reason D-04 exists. Refines D-04; does not replace it (decision D-16).
+- **Feature / task:** Stage 2 analytics. Owner approved the refinement the same evening, after being shown the PHP 10M output.
+- **Files:** `supabase/migrations/034_forecast_outlier_rule.sql`, `supabase/tests/10_test_034_forecast_outlier.sql`
+- **Verified:** On a scratch Postgres 16, with a shop that sells every Monday and Tuesday, sold on exactly one Wednesday (PHP 60M), and never sells Thursday to Sunday: Wednesday returns no number, Thursday to Sunday return `0.00` as `closed`, Monday and Tuesday are unchanged at `500.00`, and the total is `1000.00` over 6 of 7 days — the PHP 60M never reaches it. Migration re-applied twice (idempotent). The 033 test suite was re-run afterwards and still passes in full. Applied to the live project and re-checked there: the PHP 10M Thursday is gone.
+- **How to undo:** revert to the `sales_forecast` body in migration 033. Nothing else in 034 changes; no permission, grant or row-level rule is touched.
+- **Follow-up:** the Insights tab should show `basis` in plain words rather than leaving a blank cell. Not built yet.
+
+### 2026-11-18 — [Added] Projected sales and days of stock left (migration 033)
+
+- **What changed:** Two database functions, both `SECURITY INVOKER`, plus the `sales.sale_time` column.
+  - `sales_forecast(business, days, today)` projects the coming days from this business's own day-of-week pattern over the last 8 weeks, counting quiet days as zero so a slow Tuesday is not hidden by averaging only the days that sold.
+  - `stock_runout(business, limit, today)` gives days of stock left and a run-out date per item. Usage is read from `stock_movements` rather than recomputed from `sale_items` and recipes (decision D-17), so a sold dish's ingredients (`recipe_use`) are counted without repeating the recipe arithmetic and a returned item (`sale_return`) correctly reduces usage. `stock_in`, `adjustment` and `damaged` are deliberately excluded: they are not demand.
+  - `sales.sale_time` holds the time of day a sale happened (owner's answer 7, 16 Nov). Nothing fills it in yet; busiest-hours needs history, so it has to start collecting now.
+- **Why:** Stage 2 of the roadmap, and the headline of the analytics-first positioning (D-01). D-04's "not enough data yet" rules are enforced in the database, not in the screen, so no screen can accidentally show a number the data does not support.
+- **Feature / task:** Stage 2 analytics, part 1.
+- **Files:** `supabase/migrations/033_analytics_forecasts.sql`, `supabase/tests/09_test_033_analytics.sql`
+- **Also in this migration:** the read rule on `stock_movements` moved to the once-per-query membership form. D-12 made that change and measured it, and migrations 031 and 032 converted `products`, `sales` and `sale_items`, but `stock_movements` was missed. It is the table `stock_runout` reads, and the query plan showed `is_business_member()` being called for every one of 63,000 movement rows. **It is the same rule written differently, not a weaker one**, and the test checks every row for disagreement between the two forms.
+- **Verified:** On a scratch Postgres 16, all 34 migrations applied from an empty database and 033 re-applied safely. Weekday averages match independent SQL **to the centavo on all 7 weekdays**. The D-04 gates refuse at 0 and 20 days of history and allow at 40. Stock arithmetic exact on four fixtures, including a dish ingredient and a product with returns (4/day sold − 1/day returned = 3/day). Access: an owner sees only their own rows, a second business's owner sees only theirs, a signed-in outsider sees none, `anon` is refused outright, and **0 rows disagree** between the old and new forms of the read rule. Speed on 60,000 sales / 2,400 tracked products / 67,200 movements: `sales_forecast` 13–15 ms; `stock_runout` **290 ms → 28 ms** after the D-12 conversion, with identical results. Applied to the live project and verified there: 11 stock-movement rows visible before and after, 0 rows disagreeing, `search_path` pinned on all three functions, `anon` cannot execute any of them.
+- **Not verified:** no screen uses either function yet, so nothing has been tested in a browser.
+- **How to undo:** drop `sales_forecast`, `stock_runout`, `insight_guard` and the `sales.sale_time` column; the previous read rule on `stock_movements` is the one line in migration 012.
+- **Follow-up:** the Insights tab and the Overview forecast cards (owner's answer 6, "both"). Migration 034 followed the same evening.
+
 
 ### 2026-11-18 — [Security] Second malware push (17 Nov) found and reverted
 

@@ -71,17 +71,18 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (merged into `working` 19 Nov 2026, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.
    - 🟡 Lists refresh straight after a save, edit or delete (merged into `working` 19 Nov 2026, no database change). Checked on live with test records deleted after; owner check: checklist section 33.
 
-### Stage 2 — Analytics on the data BizPilot already has ⬜
+### Stage 2 — Analytics on the data BizPilot already has 🟡
 Build brief with methods, permissions, tests and open questions: `docs/ANALYTICS_BUILD_BRIEF.md` (18 Nov 2026).
-No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin.
+Review of the first two functions: `docs/REVIEW_ANALYTICS_033_034.md` (19 Nov 2026). All six findings answered by migration 037, with a test each (`supabase/tests/14_test_037_review_fixes.sql`).
+No new infrastructure. Fastest to demonstrate. Every forecast must say **"not enough data yet"** instead of showing a number when history is thin — but since migration 039 (21 Nov, decision D-18) that is a last resort rather than the only answer. A figure is withheld only where arithmetic genuinely cannot support it, and where a weaker figure is honest it is shown with what it rests on said plainly. See "Three steps, not one cliff" below.
 
 **For launch (retail and restaurants/cafes):**
 
 | For | Analytics | Order |
 |---|---|---|
-| Both | Projected sales (moving averages and day-of-week patterns) | 1st |
-| Both | Days of stock left and run-out dates, from the sales rate and, for dishes, the recipes ("you will run out of patties on Thursday") | 2nd |
-| Both | Fast and slow movers, trend per item | 3rd |
+| Both | ✅ **Projected sales** — migrations 033, 034 and 037. Weekday medians (not averages, so one freak sale cannot move it), a trend factor, a usual range, the month figure and an "usually within X%" accuracy check measured against the last 4 weeks. Applied to the live project 21 Nov. **Insights tab and Overview card built 21 Nov** | 1st |
+| Both | ✅ **Days of stock left and run-out dates** — migrations 033 and 037. Covers dishes through their ingredients, because usage is read from `stock_movements` rather than recomputed from recipes (D-17). Four statuses: has a date, out of stock now, not selling, still gathering. Applied to the live project 21 Nov. **Insights tab built 21 Nov** | 2nd |
+| Both | ⬜ Fast and slow movers, trend per item | 3rd |
 | Retail | Reorder suggestions; slow and dead stock | 4th |
 | Restaurants | Menu engineering (popularity against profit per dish); food cost trend | 5th |
 | Both | Busiest days and hours (staffing and prep) | 6th |
@@ -89,7 +90,25 @@ No new infrastructure. Fastest to demonstrate. Every forecast must say **"not en
 
 **After launch:** service providers (staff utilisation, busiest time slots, cancellations, repeat-client rate) and agencies (budget used against progress, profit trend per client and project).
 
-Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff.
+Rule for this stage: anything that shows cost, profit or stock value must read costs through the permission-checked functions from migration 027, so it never fails or leaks costs to staff. Neither function built so far reads a cost, a price or a stock value, so neither needs that permission and neither can leak one.
+
+**Built 21 Nov 2026:** the Insights tab (next to Reports, behind "See reports") and the Overview "What is coming" card, both covering analytics 1 and 2. Each projected day shows its `basis` in plain words rather than a blank cell, and a day the shop never opens reads as a meaningful ₱0.00 rather than missing data. Demo mode carries ten weeks of shaped sample history so the features can be shown without a database. Owner check: checklist section 39.
+
+**UI/UX review fixes (22 Nov 2026, same branch):** one Overview Stock card (D-19), honest wording when there is nothing to project, no trend without a last month, "1 year+" / "Today" for stock (D-20), Design_System.md layout and labels, compact chart axes app-wide, a screen-reader list for the chart. Tested in demo mode at 320/700/1280 px.
+
+**Review fixes (migration 042, first written as 040, 21 Nov 2026, branch `fix/analytics-033-review`, not live):** out-of-stock items always listed first, slow sellers measured over the full 4 weeks, the month total counts the rest of today, a first-day message, one shared stock row for both screens. Tested on scratch Postgres and in demo mode.
+
+**Three steps, not one cliff (migration 039, 21 Nov 2026, decision D-18).** The binding constraint on launch was never the code — it was that a new shop had no data, and D-04 refused to answer under 28 days. A cafe signing up on launch day would have seen an empty Insights tab until January: the feature it was sold on doing nothing for its first two months, which is the worst possible stretch to be silent in. So the cliff became three steps:
+
+| Age of the business | What it sees |
+|---|---|
+| Under 7 days | No forward figure. But the takings so far — total, days traded, middle day, best day — which is arithmetic on the past and cannot be wrong |
+| 7 to 27 days | One plain figure a day, labelled **"Roughly, per day"**, with the range around it and a countdown to the real thing. No weekday pattern claimed, and no chart drawn |
+| 28 days and over | The weekday forecast, exactly as before. Untouched |
+
+**A median of zero is never a figure (migration 040, 21 Nov 2026, decision D-19).** Applying 039 to the live project and then looking at what it would actually show each real business turned up two faults, one of them introduced by 039 and one shipped in 037. Both came from the same gap: the functions measured how dense each *weekday* was and never whether the business trades often enough for any of it to mean anything. A shop trading on under half its days has a middle day of ₱0, which was being shown as a projection. The rule now is the title of this paragraph, applied in the daily tier, per weekday, and to the word "closed" — which may only be used of a shop with an established pattern. A genuinely closed Sunday keeps its confident ₱0.00; a shop that merely trades rarely is told, accurately, that its sales are too spread out. Owner check: checklist section 41.
+
+Days of stock left dropped from 14 days to 7 at the same time, with less hesitation: it is rate × quantity, not a forecast. Everything protective stayed — the median still ignores a freak sale, a thin weekday still gets no figure (D-16), and the permission rules did not move, because a rough figure is still a whole-business figure. Owner check: checklist section 40. **This does not remove the need for Stage 3 file import**, which is still what lets a shop with existing POS history see the full forecast on day one; it means a shop without that history is no longer shown nothing while it waits.
 
 ### Stage 3 — File import (CSV/Excel) ⬜
 Already planned after Phase 0.5; requirements and working defaults are in `docs/HISTORICAL_DATA_MIGRATION.md` (one record type at a time, owner/admin/manager only, 10 MB / 20,000 rows, skip-and-report bad rows).

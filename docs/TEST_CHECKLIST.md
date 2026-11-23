@@ -424,6 +424,230 @@ Until custom SMTP is set up, only addresses in your Supabase team receive the em
 - [ ] The browser tab shows the BizPilot mark (dark green square with a briefcase).
 - [ ] Open `/does-not-exist`: "Page not found" in a BizPilot card; "Go to BizPilot" takes you to the app.
 
+## 37. Projected sales and days of stock left — migrations 033 and 034 (already on the live project, 18 Nov)
+Both migrations are applied, so there is nothing to run first. **There is no screen for these yet:** this section checks the database answers, so the Insights tab can be built on something known to be right. Do it in the Supabase SQL Editor, signed in as yourself.
+
+Paste this, replacing `YOUR-BUSINESS-ID` (Settings shows it, or use the first row of `select id, name from businesses`):
+```sql
+select jsonb_pretty(sales_forecast('YOUR-BUSINESS-ID', 7, current_date));
+select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, current_date));
+```
+
+- [ ] **A business with little history refuses to guess.** `enough_data` is `false` and `reason` is `no_sales` or `not_enough_history`, and `days` is empty. It must never show a figure for a shop that has been running under four weeks.
+- [ ] **A weekday you never open on reads as closed, not as missing data.** That day has `"basis": "closed"` and `"projected": "0.00"`. If your shop is closed on Sundays, Sunday should look like this.
+- [ ] **A weekday that sold only once or twice gets no number.** `"basis": "too_few_selling_days"` and `projected` is absent. This is the important one: before migration 034 a single large sale on one Thursday produced a projection of **PHP 10,000,138.33** on your live project.
+- [ ] **A normal weekday looks sensible.** `"basis": "ok"`, and `projected` is close to what that day usually takes. Compare two or three against Reports → Sales for the same weekday over the last few weeks.
+- [ ] **The total only counts the days that have a number.** `days_counted` is less than or equal to `days_asked`, and `total` is the sum of just those days.
+- [ ] **Stock: an item you sell steadily shows a believable run-out date.** `daily_use` matches roughly what you sell a day, and `runout_date` is about `stock_qty ÷ daily_use` days away. Sanity-check one item you know well.
+- [ ] **A dish's ingredients are counted.** If you sell a dish built from a recipe, its ingredients appear with a `daily_use` above zero, even though the ingredient itself is never sold directly.
+- [ ] **A new item is held back, not guessed at.** An item first sold under two weeks ago has `"enough_data": false`, no `days_left` and no `runout_date`.
+- [ ] **The counts describe your whole catalogue.** `counted` plus `skipped` equals the number of active, stock-tracked products you have — not the number of rows returned.
+- [ ] **A staff login sees only what it should.** Sign in as a cashier without "See all sales" and run the same two queries: the forecast is built only from their own sales, and neither answer contains a cost price, a profit or a stock value anywhere.
+
+
+## 38. Analytics review fixes — migration 037 (already on the live project, 21 Nov)
+Nothing to run first. There is still no screen for these, so this checks the database answers, as section 37 did. Two of these fixes change the numbers, so they are worth your eye before the Insights tab is built on them.
+
+```sql
+select jsonb_pretty(sales_forecast('YOUR-BUSINESS-ID', 14, null));
+select jsonb_pretty(stock_runout('YOUR-BUSINESS-ID', 20, null));
+```
+Leaving the last value as `null` is deliberate: it checks the function works out Manila's date for itself.
+
+- [ ] **A cashier is refused, not given a half-answer.** Sign in as someone without "See all sales" and run the first query. It must refuse with *"You need the 'See all sales' permission, because a forecast covers the whole business"*. Before this fix they got a forecast built only from their own sales, with nothing to say so — it looked like the shop's figure.
+- [ ] **Today is not treated as a finished day.** `to` in the answer is **yesterday's** date, not today's. Run it in the morning: the projection must not dip just because today has barely started.
+- [ ] **Today is still visible.** `month_actual_so_far` includes today's sales.
+- [ ] **One unusual day no longer moves the forecast.** If you have had a single very large sale, find that weekday: `projected` should look like an ordinary day of that weekday, while `high` still shows the big one happened. Before this fix a ₱60M order on one Thursday projected ₱7.5M for every Thursday.
+- [ ] **Business picking up or slowing down.** `trend` is near `1.0` for a steady shop, below for a slowing one, above for a growing one, and never outside 0.7–1.3.
+- [ ] **It says how reliable it is.** `usually_within_percent` is a number once you have about 12 weeks of history, and `null` before that. A big number here means the forecast is not to be trusted yet, and that is the honest answer.
+- [ ] **Stock you have run out of doesn't get a date in the past.** An item at zero or below shows `"status": "out_now"`, `days_left` 0 and **no** `runout_date`.
+- [ ] **Stock that stopped selling is not called "new".** An item you used to sell but haven't in a month shows `"status": "not_selling"`, not `not_enough_data`. This is your dead stock.
+- [ ] **A genuinely new item is still held back.** First sold under two weeks ago → `"status": "not_enough_data"`, no numbers.
+- [ ] **The four counts add up.** `counted + out_of_stock + not_selling + still_gathering` equals your active stock-tracked products.
+- [ ] **New sales record their time.** Record a sale today, then check it in the SQL Editor: `select description, sold_at from sales order by created_at desc limit 5;` — today's sale has a time. Now record one with an older date: that one's `sold_at` stays empty, because the time isn't known. This is what busiest-hours will be built from, so it needs to start collecting now.
+
+## 39. The Insights tab and the Overview card (no database change)
+Nothing to run first; migrations 033, 034 and 037 are already on the live project. This is the first time the analytics appear on a screen, so it is worth a careful look.
+
+**Finding it**
+- [ ] **"Insights" is in the menu**, between Employees and Reports, with a sparkle icon.
+- [ ] **A cashier cannot see it.** Sign in as someone without "See reports": the menu item is absent. Typing `/#insights` in the address bar must not get them in either.
+- [ ] **The page has one heading**, not two.
+
+**Projected sales**
+- [ ] **It says what it is based on** — "Based on the 8 weeks to <date>" — and that date is **yesterday**, not today.
+- [ ] **A bar chart of the next 14 days**, with a figure above it for the 14-day total, this month so far, and the projected month total.
+- [ ] **A day with no figure is listed underneath with the reason**, in plain words such as "Only sold on 1 of 6". It must never be a blank space with nothing said.
+- [ ] **A day you never open shows as no bar**, with a line under the chart naming the day and saying it is a zero, not missing data. If you open every day, this line won't appear.
+- [ ] **The trend reads as a sentence** — "Steady against last month", or up/down by roughly a percentage.
+- [ ] **Accuracy is honest.** With under about 12 weeks of history it says *"Not enough past weeks yet to say how accurate this has been."* Once there is enough it shows "Usually within X%". A big number there means do not lean on the forecast, and that is the correct answer.
+- [ ] **A young business is told what it is waiting for**, for example "Projected sales start after 28 days of sales. There are 12 so far, so about 16 more days." Not an error, not a blank screen.
+
+**Days of stock left**
+- [ ] **Most urgent first**, each with days left, how much is on hand, roughly how much goes a day, and the run-out date.
+- [ ] **An item you have run out of** shows "Out of stock", **0 days** and **no run-out date**. If it has been selling, it also says roughly how many a day you were selling — that is what tells you how urgently to reorder.
+- [ ] **Stock that stopped selling is listed separately**, under "Not selling", with how much is sitting on the shelf. This is your dead stock and must not be mixed in with new items.
+- [ ] **A new item says it is still gathering history** rather than guessing.
+- [ ] **The badges along the top add up** to your active stock-tracked products.
+
+**The Overview**
+- [ ] **A "What is coming" card** on the Overview shows the next 7 days and this month, with a "See insights" link that opens the tab.
+- [ ] **A "Running out soon" card** lists the items due to run out within 7 days, soonest first. If nothing is urgent the card is absent — that is correct, not a fault.
+- [ ] **A stock clerk sees the stock card.** Someone with "Manage stock" but not "See reports" still sees "Running out soon", because quantities are not a report. They do not see "What is coming".
+- [ ] **A staff Overview has no card.** Someone without "See all sales" sees their own "My work" Overview and no forecast anywhere.
+
+**Everything, on a phone**
+- [ ] **At phone width** both sections stack, nothing runs off the side, and the chart stays readable.
+- [ ] **In dark mode** the chart, badges and text are all readable.
+
+---
+
+## 40. Something useful before 4 weeks — migration 039
+
+**Run this first.** Open the Supabase SQL Editor and run `supabase/migrations/039_early_insights.sql` whole. It
+only replaces two functions, so re-running it is safe. Until it is run, Insights behaves exactly as it does today.
+
+**The quickest way to see it** (on your own machine, not the live site): open the app in demo mode and use the
+grey chip row at the bottom. **"3 days old"** and **"12 days old"** are new. Everything below can be checked from
+those two chips in about three minutes, without waiting a month for a real shop to build up history.
+
+**A three-day-old shop — "3 days old"**
+- [ ] **Insights no longer shows an empty card.** It says *"Too early to project"* and tells you a daily figure
+      needs 7 days of sales, how many there are so far, and roughly how many more days.
+- [ ] **Underneath, "What you have taken so far"** shows the total, the middle day, and the best day with its
+      date. These are real sales already recorded — check one against the Sales list if you like.
+- [ ] **No figure anywhere claims to be about the future.** Every label reads as the past: "so far", "best day".
+- [ ] **The Overview's "What is coming" card** says the same thing and adds one line: *"So far: ₱X over 3 days."*
+
+**A twelve-day-old shop — "12 days old"**
+- [ ] **A figure appears, and it says it is rough.** The heading is **"Roughly, per day"**, not "Projected".
+- [ ] **Directly under it, a sentence** says how many days it rests on, what most days fall between, and about how
+      many days until day-by-day patterns start. It must sit under the figure, not at the bottom of the card.
+- [ ] **There is no bar chart.** This is deliberate: fourteen identical bars would suggest the app knows your
+      Tuesdays from your Fridays, and at twelve days it does not. The chart returns at 28 days.
+- [ ] **The freak sale has not moved it.** The sample data has a ₱24,000 catering order on the most recent day.
+      The daily figure should be around **₱2,550**, not around ₱4,500. If it jumped, something is wrong.
+- [ ] **That order is still visible** as the "Best day" figure. Ignoring it for the projection is not the same as
+      hiding it.
+- [ ] **On the Overview**, the headings read **"Roughly, next 7 days"** and **"Month, rough total"**, and a line
+      underneath says every day is treated the same for now.
+
+**The real shop (28 days and over)**
+- [ ] **Nothing has changed.** Open Insights on your actual business: the bar chart, the weekday figures, the
+      trend sentence and the accuracy line are all exactly as they were. This migration must not touch them.
+
+**Stock**
+- [ ] **A run-out date now appears after 7 days of selling an item, not 14.** If you have an item you started
+      selling a week or so ago, it should now have a figure instead of "Gathering history".
+- [ ] **A genuinely new item still says it is gathering history** — under a week, it must not guess.
+
+**Permissions — the one worth being fussy about**
+- [ ] **Someone with "See reports" but not "See all sales" still sees no forecast at all**, at any age of
+      business. A rough figure is still a whole-business figure. If such a person can see one, stop and tell me.
+
+**Everything, on a phone**
+- [ ] **At phone width** the rough figure, its sentence and the so-far figures stack without running off the side.
+- [ ] **In dark mode** all of it stays readable.
+
+---
+
+## 41. A median of zero is never a figure — migration 040
+
+**Run this first.** Run `supabase/migrations/040_trading_days_not_calendar_days.sql` in the Supabase SQL Editor.
+It replaces one function and is safe to re-run. **Do this before showing BizPilot to anyone**, because until it is
+run, two of your own live businesses display a wrong answer — see the last two boxes.
+
+**The quick way to see it:** the new **"Barely sells"** chip in demo mode (13 sales spread over 50 days).
+
+- [ ] **Insights says "Sales are too spread out for a daily figure"**, and tells you plainly that you sold on 13
+      of the last 50 days, and why a "per day" figure would not mean anything yet.
+- [ ] **No ₱0.00 appears anywhere on that card.** Not as a projection, not as a "middle day". If you see a big
+      ₱0.00, the migration did not run or the app is on an old build.
+- [ ] **The third figure reads "Days with sales — 13 of 50"**, not "Middle day".
+- [ ] **No day is labelled "Never sells on this day."** That sentence is only allowed for a shop with a real
+      trading pattern.
+
+**The case this must not break — check your real business**
+- [ ] **A shop that genuinely closes one day a week still shows a confident ₱0.00 on that day**, and its other
+      weekdays still show their normal figures. If your own business closes on Sundays, Insights must still say
+      so. This is the whole point of keeping "closed" at all.
+- [ ] **Everything else on Insights is unchanged** — the chart, the trend sentence, the accuracy line.
+
+**Your two live businesses — worth looking at specifically**
+- [ ] **"Calibrated"** (9 days old, one sale). Before 040 this showed *"Roughly, per day: ₱0.00"*. It should now
+      say sales are too spread out, and show the ₱351 it has actually taken.
+- [ ] **"test business"** (15 sales over 50 days). Before 040 three weekdays said *"Never sells on this day"*.
+      None should now.
+
+---
+
+## 42. Actual sales beside the projection — migration 041
+
+**Run this first.** Run `supabase/migrations/041_history_beside_forecast.sql` in the Supabase SQL Editor. It
+replaces one function, adds one field, and changes nothing that already exists — so if you run it and look at
+Insights before updating the app, everything will look exactly as it does now. The chart changes once the app is
+on the new build.
+
+**On your own business (28+ days of sales)**
+- [ ] **The chart now has two kinds of bar.** The left-hand ones are solid: those are days that have actually
+      happened. The right-hand ones are faded: those are the projection.
+- [ ] **A dashed line marked "today"** sits between them. Everything left of it is fact; everything right is an
+      estimate.
+- [ ] **The "today" label is not cut off** at the top of the chart.
+- [ ] **Hover a solid bar** — it should say "Actually took". Hover a faded one — "Projected".
+- [ ] **Now the useful part:** do the faded bars look like a sensible continuation of the solid ones? If your
+      real Fridays are tall and the projected Fridays are short, something is wrong and I want to know.
+- [ ] **A day you never open has no bar on either side**, and the note under the chart still explains why.
+
+**On a phone**
+- [ ] **The chart shows fewer past days than on a laptop** — that is deliberate, so the bars stay thick enough
+      to read. You should still see a clear solid-then-faded split with the "today" line between.
+- [ ] **No sideways scrolling** on the Insights screen.
+
+**On a young or sparse business — use the demo chips**
+- [ ] **"12 days old"** — still no chart at all. The rough daily figure stands alone, as before. A block of past
+      bars here would suggest something had been forecast when it has not.
+- [ ] **"3 days old"** and **"Barely sells"** — still no chart, still the "what you have taken so far" figures.
+
+## 43. Analytics review fixes — migration 042
+
+**Run this after 041.** Open the Supabase SQL Editor and run `supabase/migrations/042_analytics_review_fixes.sql`
+whole. It only replaces the same two functions, so re-running it is safe.
+
+**Stock**
+- [ ] **Empty items come first** in "Days of stock left" on Insights, and in "Running out soon" on the Overview,
+      ahead of items that still have days left.
+- [ ] **A slow seller looks slow.** Pick an item that sells only now and then and sold once in the last week or
+      two. Its days left should be roughly "stock x 28 / units sold in 4 weeks", not a few days.
+- [ ] **No quantity shows more than 2 decimals**, on either screen ("about 4.29 a day", never "4.2857").
+
+**Forecast**
+- [ ] **This month's total includes today.** In the morning, "still to come" is roughly the rest of the month's
+      usual days plus what today usually takes beyond what is already recorded today.
+- [ ] **The accuracy line** reads *"Off by about X% on average"*, not "Usually within".
+- [ ] **A brand-new business on its first day** (record one sale in a test business) says *"Your first day of
+      sales"*, not "No sales recorded yet".
+
+**Permissions — unchanged, check once**
+- [ ] **A staff login without "See reports" still sees no forecast**, and can still see the stock card on the
+      Overview.
+
+## 44. Insights and Overview look and wording (no database change beyond 042)
+
+Open the app in demo mode on your own machine and use the grey switch at the bottom.
+
+- [ ] **Overview has one Stock card**, not two. Each item appears once, with one status, and says when it runs out
+      ("Runs out in 2 days") or, if that is not known, "Reorder at …".
+- [ ] **"Worst case" → Insights:** no ₱0.00 forecast. It says "Not enough to project yet", and each blank day names its
+      weekday ("Only sold on 1 of 8 Wednesdays").
+- [ ] **"Max amounts" → Insights:** the stock list shows "Today" for items that run out today, "1 year+" for the
+      1,000,000 bottles, "0.001 kg" for saffron (not 0), and only near items are amber "Running out".
+- [ ] **The chart's side labels** read "₱30M, ₱60M…", not cut-off numbers. Same on the Overview and Reports charts.
+- [ ] **On a phone (or a narrow window)** with "Max amounts", the big figures fit on one line and "This month so far"
+      reads normally above its amount.
+- [ ] **"Empty" → Insights:** "No sales recorded yet" has a Go to Sales button that opens Sales.
+- [ ] **No labels in ALL CAPS** on either screen.
+
 ## 45. "Get started" card on the Overview (branch `feat/get-started-card`, no database change)
 - [ ] Sign in as the owner of a **new, empty** business: the Overview shows **Get started** with "0 of N done". Steps: add a product, record a sale, add an expense, invite your team. Add stock appears only with Inventory on, and Build a dish only with Menu on.
 - [ ] Tap a step: it opens the right screen. Add an expense, go back to the Overview: that step shows **Done** with a tick.
