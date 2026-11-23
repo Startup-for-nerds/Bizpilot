@@ -128,6 +128,36 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Removed] Old branches that were already in `working`
+
+- **What changed:** deleted 11 branches on GitHub and 23 on the owner's PC. Every one was checked to be fully inside
+  `working` first, so no work was lost. GitHub now has only `main` and `working`. The two extra work folders
+  (`Bizpilot-analytics-fix`, `Bizpilot-getstarted`) were removed; their `node_modules` links were taken out first so
+  the real `node_modules` was not touched.
+- **Why:** owner's instruction, 23 Nov 2026 ("delete the other branches not in use").
+- **Kept:** `main`, `working`, `docs/import-plan` (one commit not in `working` yet), and `fix/text-scaling` and
+  `claude/suspicious-matsumoto-075c48` (used by the open text-size session). The local `evidence/*` tags from the
+  November incident are untouched and must never be pushed.
+- **Deleted on GitHub** (last commit of each):
+  - `abib` `46d90cb`
+  - `analytics-033` `68f8448`
+  - `chore/claude-code-setup` `8ffba8b`
+  - `docs/analytics-brief` `0cbda1e`
+  - `feat/get-started-card` `fd18f07`
+  - `fix/analytics-033-review` `8bc0bf0`
+  - `kirk-test` `c003e1f`
+  - `kirky-dog` `ef9e3cf`
+  - `merge-projects` `b34c409`
+  - `optimization` `128b9f1`
+  - `security-foundation` `da9af02`
+- **Deleted on the PC:** `chore/claude-code-setup` `8ffba8b`, `chore/merge-kirky-abib` `dd213f0`, `docs/analytics-brief` `0cbda1e`, `docs/analytics-import-notes` `183dc30`, `docs/changelog` `419029e`, `docs/dev-update` `18092d5`, `docs/improvements-design` `ce1cd4a`, `docs/incident-2026-11-17` `af32de2`, `docs/owner-answers` `b5f53d6`, `docs/owner-standards` `8de5734`, `docs/review-033-034` `0934180`, `feat/forgot-password` `2578633`, `feat/icon-and-404` `e15be4a`, `feat/paging-step2-lists` `9d7c883`, `feat/paging-step2-part2` `7c09eda`, `feat/sidebar-and-addresses` `c7b19cd`, `fix/analytics-033-review` `8bc0bf0`, `fix/csv-formula-cells` `8f67eab`, `fix/get-started-permissions` `cda73cc`, `fix/list-refresh` `e45a752`, `fix/report-numbers` `ea3288f`, `fix/small-ui-bugs` `008ed80`, `test/attack-tests` `956861d`.
+- **Verified:** each GitHub deletion was sent with a lease on the commit above, in one atomic push, so it would have
+  failed if anyone had pushed to it since; the activity log showed no pushes but the owner's. Local branches were
+  deleted with `git branch -d`, which refuses anything not merged.
+- **How to undo:** recreate a branch at its commit, e.g. `git push origin 68f8448:refs/heads/analytics-033`, or locally
+  `git branch analytics-033 68f8448`. The commits are all reachable from `working`, so nothing has to be recovered.
+- **Follow-up:** Kirk and Sigurd-28 should pull `working` and start new work from it; their old branches are gone.
+
 ### 2026-11-23 — [Changed] Migration 042 applied to the live project
 
 - **What changed:** `042_analytics_review_fixes.sql` is on the live project (BizpilotFINAL), applied verbatim as committed
