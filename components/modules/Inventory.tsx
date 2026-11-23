@@ -4,7 +4,9 @@ import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ArrowDownToLine, Boxes, Plus, Search, SlidersHorizontal, Trash2, Truck } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import { MOVEMENT_LABEL, isTracked, qty, stockOf, stockState, summarizeStock } from "@/lib/inventory";
+import { MOVEMENT_LABEL, isTracked, qty, restockState, restockSummary, RUNNING_OUT_DAYS, stockOf, summarizeStock } from "@/lib/inventory";
+import { demoStockRunout, fetchStockRunout, type StockItem, type StockRunout } from "@/lib/analytics";
+import { useInsight } from "@/lib/insights";
 import { dateLabel, dayKey, money, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { NavFilter } from "@/lib/dashboard";
@@ -17,12 +19,21 @@ import { onServer, opt, searchPage } from "@/lib/search-api";
 type Tab = "stock" | "history" | "purchases" | "suppliers";
 
 export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
-  const { products, can } = useWorkspace();
+  const { products, sales, can, business, isDemo } = useWorkspace();
   const buying = can("view_purchases");
   const costs = can("view_costs"); // without it: no stock value, no cost column, no potential profit
   const [tab0, setTab] = useState<Tab>((initial?.tab as Tab) ?? "stock");
   const tab: Tab = !buying && (tab0 === "purchases" || tab0 === "suppliers") ? "stock" : tab0;
   const sum = useMemo(() => summarizeStock(products.rows), [products.rows]);
+  // Run-out days, so this screen counts what needs restocking by the same rule as the Overview (restockState).
+  const runout = useInsight<StockRunout>({
+    enabled: !!business?.id,
+    isDemo,
+    demo: () => demoStockRunout(products.rows, sales.rows),
+    load: () => fetchStockRunout(business!.id, 200),
+    deps: [business?.id, products.version],
+  });
+  const restock = useMemo(() => restockSummary(products.rows, runout.data?.items), [products.rows, runout.data]);
 
   return (
     <div className="space-y-6">
@@ -34,6 +45,7 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
           {costs && <div className="row"><span className="row-title">Value at selling price</span><span className="row-amount text-xl font-bold">{money(sum.retailValue)}</span><span className="row-detail">Potential profit {money(sum.potentialProfit)}</span><span /></div>}
           <div className="row"><span className="row-title">Running low</span><span className="row-amount text-xl font-bold">{sum.low}</span><span className="row-detail">At or below the reorder level</span>{sum.low > 0 ? <State tone="warn" icon={AlertTriangle}>Restock soon</State> : <span />}</div>
           <div className="row"><span className="row-title">Out of stock</span><span className="row-amount text-xl font-bold">{sum.out}</span><span className="row-detail">Nothing left to sell</span>{sum.out > 0 ? <State tone="neg" icon={AlertTriangle}>Restock now</State> : <span />}</div>
+          <div className="row"><span className="row-title">Runs out within a week</span><span className="row-amount text-xl font-bold">{restock.soon}</span><span className="row-detail">Above the reorder level, but selling fast enough to run out in {RUNNING_OUT_DAYS} days or less</span>{restock.soon > 0 ? <State tone="warn" icon={AlertTriangle}>Restock soon</State> : <span />}</div>
         </div>
         {costs && sum.missingCost > 0 && <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" /><span>{sum.missingCost} tracked product{sum.missingCost === 1 ? " has" : "s have"} no cost price, so the stock value is understated. Add cost prices in Products &amp; Services, or record stock in with a unit cost.</span></p>}
         {sum.negative > 0 && <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-rose-600" /><span>{sum.negative} product{sum.negative === 1 ? " is" : "s are"} below zero because more was sold than recorded as received. Record the missing stock in, or fix it with a stock count.</span></p>}
@@ -45,14 +57,14 @@ export default function Inventory({ initial, goTo }: { initial?: NavFilter; goTo
         ))}
       </div>
 
-      {tab === "stock" ? <StockTab initial={initial} goTo={goTo} /> : tab === "history" ? <HistoryTab /> : tab === "purchases" ? <Purchases /> : <SuppliersTab />}
+      {tab === "stock" ? <StockTab initial={initial} goTo={goTo} runs={restock.byId} /> : tab === "history" ? <HistoryTab /> : tab === "purchases" ? <Purchases /> : <SuppliersTab />}
     </div>
   );
 }
 
-const STATE_LINE = { out: <State tone="neg" icon={AlertTriangle}>Out of stock</State>, low: <State tone="warn" icon={AlertTriangle}>Running low</State>, ok: <State tone="muted">In stock</State> };
+const STATE_LINE = { out: <State tone="neg" icon={AlertTriangle}>Out of stock</State>, low: <State tone="warn" icon={AlertTriangle}>Running low</State>, soon: <State tone="warn" icon={AlertTriangle}>Running out</State>, ok: <State tone="muted">In stock</State> };
 
-function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void }) {
+function StockTab({ initial, goTo, runs }: { initial?: NavFilter; goTo: (section: string, filter?: NavFilter) => void; runs: Map<string, StockItem> }) {
   const { products, productCost, canDelete, notify, business, isDemo, can } = useWorkspace();
   const costs = can("view_costs");
   const stockOk = can("manage_stock");
@@ -63,14 +75,18 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
 
   const tracked = products.rows.filter((p) => isTracked(p) && p.is_active);
   const untracked = products.rows.filter((p) => p.item_type === "product" && !p.track_stock && p.is_active).length;
-  const remote = !isDemo && !!business && onServer("search_products");
+  // "Runs out soon" (and "Needs attention", which includes it) needs the run-out days, which the server's product
+  // search does not know, so those two filters work on the products already loaded. The others stay on the server.
+  const state = (p: Product) => restockState(p, runs.get(p.id)) ?? "ok";
+  const local = filter === "soon" || filter === "attention";
+  const remote = !isDemo && !!business && onServer("search_products") && !local;
   const demoRows = useMemo(() => {
     if (remote) return [];
     const term = q.trim().toLowerCase();
-    return tracked.filter((p) => (filter === "all" || (filter === "attention" ? stockState(p) !== "ok" : stockState(p) === filter)) &&
+    return tracked.filter((p) => (filter === "all" || (filter === "attention" ? state(p) !== "ok" : state(p) === filter)) &&
       (!term || [p.name, p.sku].some((v) => v?.toLowerCase().includes(term)) || amountMatches(term, costs ? [p.selling_price, p.cost_price] : [p.selling_price])));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [products.rows, q, filter, remote, costs]);
+  }, [products.rows, q, filter, remote, costs, runs]);
   const params = { p_business_id: business?.id, p_limit: PAGE_SIZE, p_q: q.trim() || null, p_tracked: true, p_stock: opt(filter) };
   const list = useServerList<Product>({ query: JSON.stringify(params), version: products.version, remote, demoRows,
     fetchPage: (after) => searchPage<Product>("search_products", params, after) });
@@ -82,7 +98,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_260px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search product, SKU or price" />
         <select className="field" aria-label="Stock filter" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="all">All tracked products</option><option value="attention">Needs attention (low or out)</option><option value="low">Running low</option><option value="out">Out of stock</option><option value="ok">In stock</option>
+          <option value="all">All tracked products</option><option value="attention">Needs attention (low, out or running out)</option><option value="low">Running low</option><option value="soon">Runs out within a week</option><option value="out">Out of stock</option><option value="ok">In stock</option>
         </select>
       </div>
       <ListBody list={list} filtered={!!q.trim() || filter !== "all"}
@@ -96,7 +112,7 @@ function StockTab({ initial, goTo }: { initial?: NavFilter; goTo: (section: stri
                 <span className="row-title">{p.name}</span>
                 <span className="row-amount">{qty(stockOf(p))} <span className="font-normal text-slate-500">{p.unit}</span></span>
                 <span className="row-detail">{[p.sku ? `SKU ${p.sku}` : null, costs ? `worth ${money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}` : null, costs ? (p.cost_price != null ? `${money(p.cost_price)} each` : "no cost price") : null, Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null].filter(Boolean).join(", ")}</span>
-                {STATE_LINE[stockState(p)]}
+                {STATE_LINE[state(p)]}
               </div>
               <div className="flex gap-2 px-4 pb-3.5 sm:px-0 sm:pb-0 sm:pr-4">
                 {stockOk && <button className="btn btn-light btn-sm flex-1 sm:flex-none" onClick={() => setActing({ p, mode: "in" })}><ArrowDownToLine size={16} /> Stock in</button>}

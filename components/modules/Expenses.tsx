@@ -50,7 +50,7 @@ export default function Expenses({ initial }: { initial?: NavFilter }) {
 
   return (
     <section>
-      <ListHeader summary={list.status === "loading" ? "Loading expenses" : filtered ? "Filtered expenses" : `${count} expense${count === 1 ? "" : "s"} recorded${can("view_expenses") ? "" : " (yours only)"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add expense</button>} />
+      <ListHeader summary={list.status === "loading" ? "Loading expenses" : filtered ? "Filtered expenses" : `${count.toLocaleString("en-PH")} expense${count === 1 ? "" : "s"} recorded${can("view_expenses") ? "" : " (yours only)"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add expense</button>} />
 
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_200px_200px_auto]">
         <SearchBox className="sm:col-span-2 xl:col-span-1" value={q} onChange={setQ} placeholder="Search description, vendor or amount" />

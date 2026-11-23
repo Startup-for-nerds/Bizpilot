@@ -658,3 +658,15 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
 - [ ] Open an established business (with sales): the card never appears, not even for a moment.
 - [ ] Phone (360 px) and computer, light and dark: nothing runs off the screen.
 
+## 46. Restock counts, names, numbers and rates (no database change)
+
+- [ ] **Overview and Inventory agree.** The Overview's "N to restock" equals Inventory's Running low + Out of stock +
+      Runs out within a week, and "Needs attention" in Inventory lists the same items as the Overview's Stock card.
+- [ ] **Inventory filter "Runs out within a week"** lists only items above their reorder level that run out soon; they
+      read "Running out".
+- [ ] **Long product names** on the Overview wrap to two lines; hovering shows the full name.
+- [ ] **Big counts have commas:** "2,288 sales recorded", "Showing 1 to 10 of 2,288".
+- [ ] **Rates read naturally:** "about 3.3 a day", "about 4 a week", "about 1 a month" — never "0.036 a day".
+- [ ] **Insights chart:** the "today" marker sits on today's bar.
+- [ ] **Profit warning** about missing cost prices mentions one-off typed items.
+

@@ -31,3 +31,7 @@
 3. [P2] /impeccable clarify: rates and counts in plain numbers
 4. [P3] /impeccable optimize: Reports load time
 5. /impeccable polish
+
+## Status (23 Nov 2026)
+Fixed on `fix/live-audit-findings`: the restock counts (D-23), readable names, thousands separators, rates, the
+"today" marker, phone labels and the cost-price wording. Open: Reports load time (measure first).

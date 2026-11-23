@@ -233,7 +233,7 @@ export function ListHeader({ summary, action }: { summary: ReactNode; action?: R
 export function FilterSummary({ shown, total, amount, onClear }: { shown: number; total?: number | null; amount?: string | null; onClear: () => void }) {
   return (
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-1 text-sm text-slate-600">
-      <span>{total != null ? `Showing ${shown} of ${total}` : `${shown} ${shown === 1 ? "match" : "matches"}`}{amount && <>, totalling <strong className="font-semibold text-ink tabular">{amount}</strong></>}</span>
+      <span>{total != null ? `Showing ${shown.toLocaleString("en-PH")} of ${total.toLocaleString("en-PH")}` : `${shown.toLocaleString("en-PH")} ${shown === 1 ? "match" : "matches"}`}{amount && <>, totalling <strong className="font-semibold text-ink tabular">{amount}</strong></>}</span>
       <button className="link min-h-[44px]" onClick={onClear}>Clear filters</button>
     </div>
   );
@@ -247,10 +247,10 @@ export function Pager({ page, pageCount, total, pageSize, canPrev, canNext, onPr
   const first = (page - 1) * pageSize + 1;
   return (
     <nav aria-label="Pages" className="mt-4 flex flex-col items-center justify-between gap-3 sm:flex-row">
-      <p className="text-sm text-slate-500 tabular">{total != null ? `Showing ${first} to ${Math.min(page * pageSize, total)} of ${total}` : `Page ${page}`}</p>
+      <p className="text-sm text-slate-500 tabular">{total != null ? `Showing ${first.toLocaleString("en-PH")} to ${Math.min(page * pageSize, total).toLocaleString("en-PH")} of ${total.toLocaleString("en-PH")}` : `Page ${page.toLocaleString("en-PH")}`}</p>
       <div className="flex w-full items-center gap-2 sm:w-auto">
         <button className="btn btn-light flex-1 sm:flex-none" disabled={!canPrev} onClick={onPrev}><ChevronLeft size={18} /> Previous</button>
-        <span className="min-w-[96px] text-center text-sm font-semibold tabular" aria-live="polite">Page {page} of {pageCount}</span>
+        <span className="min-w-[96px] text-center text-sm font-semibold tabular" aria-live="polite">Page {page.toLocaleString("en-PH")} of {pageCount.toLocaleString("en-PH")}</span>
         <button className="btn btn-light flex-1 sm:flex-none" disabled={!canNext} onClick={onNext}>Next <ChevronRight size={18} /></button>
       </div>
     </nav>
@@ -306,9 +306,9 @@ export function StatList({ items, className = "" }: { items: Stat[]; className?:
     <div className={`list ${className}`}>
       {items.map((it) => {
         const body = <><span className="row-title">{it.label}</span><span className="row-amount text-xl font-bold">{it.value}</span><span className="row-detail">{it.note}</span>{it.state ?? <span />}</>;
-        // A long amount (₱10,000,000.00 and up) on a phone would squeeze the label to one letter a line; "row-long"
+        // A long amount (₱100,000.00 and up, 11+ characters) on a phone would squeeze the label to one letter a line; "row-long"
         // lets it take its own line there (app/globals.css). Wider screens are unchanged.
-        const cls = it.value.length > 11 ? "row row-long" : "row";
+        const cls = it.value.length > 10 ? "row row-long" : "row";
         return it.onClick ? <button key={it.label} type="button" title={it.title} className={cls} onClick={it.onClick}>{body}</button> : <div key={it.label} className={cls}>{body}</div>;
       })}
     </div>
