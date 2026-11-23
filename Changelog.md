@@ -59,6 +59,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 
 | # | Date | Decision | Why | Still stands? |
 | --- | --- | --- | --- | --- |
+| 2026-11-23 | Migration 044 was written saying its safety was "checked rather than assumed", but the check probed `public` tables only. Revoking `can_read_evaluation_file` turned an anonymous read of the evaluations storage bucket from 0 rows into `permission denied` | A policy on `storage.objects` is granted to `anon` on purpose and calls that helper; the probe never looked outside `public` | When the claim is "nothing changes for this role", enumerate everything that role can reach, every schema, rather than the part that came to mind. Prove it by diffing two seeded databases, one with the change and one without | Caught before it reached the live project; 044 now keeps that grant and the probe covers `public` and `storage` (30 tables, identical both ways) |
 | D-01 | 2026-11-13 | Analytics is the product; launch focus is retail and restaurants/cafes | Owner decision; see `PROJECT_ROADMAP.md` | Yes |
 | D-02 | 2026-11-16 | Paging base is `kirky-dog`'s migration 030; `abib`'s migration 024 (list search) is not merged | 024's product search reads cost prices that migration 027 hides; 030 is already on the live project | Yes |
 | D-03 | 2026-11-16 | `abib`'s new look (design system v2) goes into `working` | Approved by the owner | Yes |
