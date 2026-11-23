@@ -48,7 +48,7 @@
 -- optional - a cashier who may only see their own sales must not be able to read the shop's whole order book one
 -- product at a time.
 --
--- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. This migration IS decision D-23. D-16's three-
+-- Rules touched: Security.md 4, 7, 18 · Optimization.md 1, 10. This migration IS decision D-24. D-16's three-
 -- example bar is reused; D-17 is deliberately NOT followed, for the reason given above.
 
 create or replace function public.product_movers(
