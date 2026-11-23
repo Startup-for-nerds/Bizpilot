@@ -1,6 +1,6 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
 import { qa, qaData } from "./qa-data";
-import { backstageMovers, backstageStock } from "./qa-backstage";
+import { BACKSTAGE_APPOINTMENTS, backstageMovers, backstageStock } from "./qa-backstage";
 import type { Movers, StockRunout } from "./analytics";
 import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
 
@@ -120,7 +120,9 @@ export const DEMO_EMPLOYEE_DETAILS: EmployeeDetail[] = [
   { id: "ed1", staff_id: "st1", email: "ana@example.com", address: "Matina, Davao City", emergency_name: "Luis Santos", emergency_phone: "0917 555 0199", hire_date: dateOnly(400), end_reason: null, notes: null, commission_rate: 40 },
 ];
 const inHours = (h: number) => new Date(Date.now() + h * 3600000).toISOString();
-export const DEMO_APPOINTMENTS: Appointment[] = [
+// The Backstage persona keeps its own diary: studio hires as bookings, and the weekly timetable as
+// sessions. A dance studio with "Initial consultation" in its diary is not demonstrating anything.
+export const DEMO_APPOINTMENTS: Appointment[] = qaData === "backstage" ? BACKSTAGE_APPOINTMENTS : [
   { id: "ap1", customer_id: "u1", staff_id: "st1", product_id: null, service_name: "Initial consultation", price: 1500, starts_at: inHours(2), duration_minutes: 60, status: "booked", notes: null, sale_id: null, created_at: daysAgo(1) },
   { id: "ap2", customer_id: "u2", staff_id: "st2", product_id: null, service_name: "Site visit", price: 2500, starts_at: inHours(26), duration_minutes: 90, status: "booked", notes: "Bring the measuring tools", sale_id: null, created_at: daysAgo(1) },
 ];
