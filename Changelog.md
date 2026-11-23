@@ -128,6 +128,30 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Changed] Migration 042 applied to the live project
+
+- **What changed:** `042_analytics_review_fixes.sql` is on the live project (BizpilotFINAL), applied verbatim as committed
+  through the Supabase connector. It replaces `sales_forecast` and `stock_runout`; no table, row, permission or grant
+  changed. 039, 040 and 041 were already live (Kirk, 21 Nov), so the live project now runs 001–042 except 038.
+- **Why:** owner's instruction, 23 Nov 2026 ("you can migrate yourself").
+- **Feature / task:** Stage 2 analytics.
+- **Files:** none in code; `docs/PROGRESS_REPORT.md`, `PROJECT_ROADMAP.md` and this entry.
+- **Verified:**
+  - Before: the live `sales_forecast` and `stock_runout` had the same fingerprint (comments and spacing removed) as
+    041 and 039 built on the scratch database, so 042 went on top of exactly what it was tested against.
+  - After: both functions have the same fingerprint as 042 on the scratch database; both are still SECURITY INVOKER;
+    signed-out visitors cannot run them, signed-in users can. 042 appears in the migration history.
+  - A test call as the owner of six live businesses, inside a block that was rolled back: both functions ran without
+    error and returned the new shape (`trend` null where there is no earlier month, `history` present, one shop's stock
+    list now starting with its out-of-stock item). Only the shape was read, not the amounts.
+  - Supabase security advisor: no new findings. The warnings it lists are older (SECURITY DEFINER helpers callable by
+    signed-in users, which is how the app calls them; leaked-password protection off) and none is about these two
+    functions.
+  - **Not checked:** the screens signed in on the live project (checklist sections 43 and 44).
+- **How to undo:** on the live project, re-run `041_history_beside_forecast.sql` (forecast) and
+  `039_early_insights.sql` (stock), which replace the same two functions with their earlier versions.
+- **Follow-up:** owner click-through, checklist sections 43 and 44.
+
 ### 2026-11-23 — [Fixed] "Get started" card: steps follow the person's permissions; numbers renumbered
 
 - **What changed:** two steps now follow the same permissions as the screens they open, and the card's decision and
