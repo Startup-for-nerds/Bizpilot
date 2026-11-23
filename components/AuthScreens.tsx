@@ -4,7 +4,7 @@ import { useState, type ReactNode } from "react";
 import { BriefcaseBusiness } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
 import { SkeletonStats } from "./ui";
-import { RESET_SENT_TEXT } from "@/lib/password-reset";
+import { PASSWORD_MIN, RESET_SENT_TEXT, passwordProblem } from "@/lib/password-reset";
 
 const INDUSTRIES = ["Retail", "Restaurant & Cafe", "Distribution & Wholesale", "Professional Services", "Other"];
 
@@ -74,7 +74,8 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
       return;
     }
     if (mode === "login" && (!email.trim() || !password)) { setMessage("Enter your email and password."); return; }
-    if (mode === "signup" && (!email.trim() || password.length < 6)) { setMessage("Enter your email and a password of at least 6 characters."); return; }
+    if (mode === "signup" && !email.trim()) { setMessage("Enter your email and a password."); return; }
+    if (mode === "signup") { const bad = passwordProblem(password); if (bad) { setMessage(bad); return; } }
     setBusy(true);
     const result = mode === "login" ? await signIn(email, password) : await signUp(email, password);
     setBusy(false);
@@ -99,7 +100,7 @@ export function AuthScreen({ notice }: { notice?: ReactNode } = {}) {
               <input className="field mt-2 font-normal" type="email" autoComplete="email" placeholder="e.g. owner@example.com" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
             {mode !== "forgot" && (
               <label className="block text-sm font-semibold">Password
-                <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? "At least 6 characters" : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
+                <input className="field mt-2 font-normal" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `At least ${PASSWORD_MIN} characters` : undefined} value={password} onChange={(e) => setPassword(e.target.value)} /></label>
             )}
             {mode === "login" && <p className="text-right text-sm"><button type="button" className="link" onClick={() => go("forgot")}>Forgot password?</button></p>}
             <button className="btn btn-primary w-full" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : mode === "signup" ? "Create account" : "Send reset link"}</button>
