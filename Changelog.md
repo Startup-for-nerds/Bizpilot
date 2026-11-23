@@ -158,7 +158,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 - **Permissions:** the same two the forecast needs. This reads every sale in the business, so a cashier limited
   to their own sales must not be able to read the whole order book one product at a time. Tested on its own.
 - **Feature / task:** Stage 2, analytics 3 of 6.
-- **Files:** `supabase/migrations/045_product_movers.sql`, `supabase/tests/19_test_045_product_movers.sql`,
+- **Files:** `supabase/migrations/045_product_movers.sql`, `supabase/tests/20_test_045_product_movers.sql`,
   `lib/analytics.ts` (`classifyMover` is shared with the demo twin so the rules are unit-testable),
   `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
 - **Demo mode note worth keeping.** Demo sales carry no product line items at all — `workspace.tsx` fabricates a
