@@ -21,7 +21,7 @@ Legend: ✅ done and tested · 🟡 partly done · ⬜ not started · ⏸ paused
 | Email delivery | ⏸ Built, never set up. |
 
 - **Latest code:** branch `working` (16 Nov 2026): `kirky-dog` (migrations 024–030) plus the new look from `abib`. `abib`'s migration 024 (list search) was not merged because it clashes with 027; see `docs/ANALYTICS_AND_DATA_IMPORT_NOTES.md` §8.1.
-- **Live database:** Supabase project in Singapore, migrations 001–042 except 038 (reserved), checked 23 Nov 2026. 033–041 are Kirk's analytics (039–041 applied 21 Nov); 042, the review fixes, applied 23 Nov.
+- **Live database:** Supabase project in Singapore, migrations 001–043 except 038 (reserved), checked 23 Nov 2026. 033–041 are Kirk's analytics (039–041 applied 21 Nov); 042, the review fixes, applied 23 Nov.
 - **Supabase security advisor:** no errors. Remaining warnings are by design, except leaked-password protection, which needs the Pro plan.
 
 ---
@@ -66,6 +66,7 @@ Nothing new starts until these are done, so new work does not sit on untested wo
    - ✅ Step 1 (migration 030, built 13 Nov): Sales, Expenses and Customers load 50 at a time, with search, filters and totals in the database.
    - ✅ Step 2, part 1 (migration 031, 16 Nov 2026): Products, Stock on hand, Suppliers, Purchases, Employees, Projects and Appointments page and search in the database. Tested on the scratch database (all roles, totals to the centavo) and applied to the live project; the owner's signed-in check (checklist section 28) passed on 19 Nov.
    - ✅ Step 2, part 2 (migration 032, 16 Nov 2026): project totals, client profit, the project page, staff performance, My work, the Overview's project and staff tiles, the customer history page and the CSV export use database functions; sales, expenses, purchases and sale credits are no longer downloaded at sign-in. Tested on the scratch database and applied to the live project; the owner's signed-in check (checklist section 29) passed on 19 Nov.
+   - 🟡 Step 3 (migration 043, 23 Nov 2026, branch `perf/reports-load`, applied to the live project 23 Nov, not yet merged into `working`): the Profit report and the Overview read each period's sale lines once instead of 3–4 times; with 60,000 sales the Profit report for this month went from about 400 to 130 ms on the scratch database, same numbers. Same figures on live, checked before and after; speed not yet timed on a production deploy. Owner check: checklist section 47.
 6. 🟡 **Fixes from the 19 Nov site walk-through** (plan `docs/superpowers/plans/2026-11-19-site-review-fixes.md`):
    - 🟡 Top sellers after the discount; uncategorized expenses no longer show "General" (migration 036, merged into `working`). Tested on the scratch database and applied to the live project on 19 Nov 2026; checked there: Top sellers ₱351, the Uncategorized filter finds the expense, Export says Uncategorized. Owner check: checklist section 31.
    - 🟡 Loss margin in words, incomplete invite link message, sign-in wording (merged into `working` 19 Nov 2026, no database change). Checked in a browser on a local dev server; owner check: checklist section 32.

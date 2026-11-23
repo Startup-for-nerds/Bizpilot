@@ -670,3 +670,19 @@ Open the app in demo mode on your own machine and use the grey switch at the bot
 - [ ] **Insights chart:** the "today" marker sits on today's bar.
 - [ ] **Profit warning** about missing cost prices mentions one-off typed items.
 
+## 47. Faster Profit report and Overview — migration 043 (already on the live project, 23 Nov)
+
+The assistant applied it on 23 Nov 2026 and checked that every live business with sales gives identical figures
+before and after (Profit report and Overview, 7 periods each). Nothing to run.
+
+- [ ] **The figures look as before:** Reports → Profit & loss and the Overview show the same Sales, Cost of goods
+      sold, Expenses and Net profit as you remember. The chart, "Profit by item" and the
+      expense categories show the same amounts (items with exactly the same profit may swap places; they are now in
+      name order).
+- [ ] **Speed:** Reports → Profit & loss opens noticeably faster on a business with a lot of history. Measure it on the
+      deployed (production) app, not on `npm run dev`: the dev server spends about 3–4 seconds preparing the screen
+      the first time it is opened.
+- [ ] **Permissions, unchanged:** a staff login without "See cost prices and profit" still gets no Profit & loss tab
+      and no profit figures on the Overview; a staff login with costs but without "See all sales" still sees figures
+      for their own sales only.
+
