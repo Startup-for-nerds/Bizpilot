@@ -4,7 +4,8 @@ import { deepStrictEqual as same, strictEqual as eq } from "node:assert";
 import { getStartedSteps, setupDone, type GetStartedInput } from "./get-started";
 
 const fresh: GetStartedInput = {
-  role: "owner", canRecordSales: true, canManageStock: true, inventoryOn: false, menuOn: false,
+  role: "owner", canRecordSales: true, canManageStock: true, canSeeExpenses: true, canSeeCosts: true,
+  inventoryOn: false, menuOn: false,
   hasProduct: false, hasSale: false, hasExpense: false, hasStock: false, hasDish: false, hasTeam: false,
 };
 const keys = (i: GetStartedInput) => getStartedSteps(i).map((s) => s.key);
@@ -45,4 +46,13 @@ test("the card goes away for good after a product and a sale", () => {
 
 test("while the sale check is still loading, the sale step is not ticked", () => {
   eq(getStartedSteps({ ...fresh, hasSale: null }).find((s) => s.key === "sale")?.done, false);
+});
+
+test("the dish step needs See costs, because the Menu screen does (review, 23 Nov 2026)", () => {
+  same(keys({ ...fresh, role: "manager", menuOn: true, canSeeCosts: false }), ["product", "sale", "expense"]);
+  same(keys({ ...fresh, role: "manager", menuOn: true }), ["product", "sale", "expense", "dish"]);
+});
+
+test("the expense step needs See expenses, or it could never tick (review, 23 Nov 2026)", () => {
+  same(keys({ ...fresh, role: "manager", canSeeExpenses: false }), ["product", "sale"]);
 });

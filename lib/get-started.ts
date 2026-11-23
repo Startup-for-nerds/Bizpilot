@@ -11,6 +11,10 @@ export type GetStartedInput = {
   /** The person's switches (Build D2). */
   canRecordSales: boolean;
   canManageStock: boolean;
+  /** "See expenses": without it the database hides every expense, so the step could never tick (review, 23 Nov 2026). */
+  canSeeExpenses: boolean;
+  /** "See costs": the Menu screen needs it, so without it "Build a dish" would lead nowhere (review, 23 Nov 2026). */
+  canSeeCosts: boolean;
   inventoryOn: boolean;
   menuOn: boolean;
   /** What this person can see. `null` = not known yet (still loading). */
@@ -40,9 +44,9 @@ export function getStartedSteps(i: GetStartedInput): GetStartedStep[] {
     { key: "product", title: "Add your first product or service", text: "What you sell, with its price.", section: "Products & Services", action: "Add a product", done: i.hasProduct },
   ];
   if (i.canRecordSales) steps.push({ key: "sale", title: "Record your first sale", text: "Who bought what, and whether they paid.", section: "Sales", action: "Record a sale", done: i.hasSale === true });
-  steps.push({ key: "expense", title: "Add an expense", text: "Rent, supplies or anything you pay for.", section: "Expenses", action: "Add an expense", done: i.hasExpense === true });
+  if (i.canSeeExpenses) steps.push({ key: "expense", title: "Add an expense", text: "Rent, supplies or anything you pay for.", section: "Expenses", action: "Add an expense", done: i.hasExpense === true });
   if (i.inventoryOn && i.canManageStock) steps.push({ key: "stock", title: "Add stock", text: "How many of each product you have on hand.", section: "Inventory", action: "Add stock", done: i.hasStock });
-  if (i.menuOn) steps.push({ key: "dish", title: "Build a dish", text: "The ingredients in a dish, so BizPilot knows its cost.", section: "Menu", action: "Build a dish", done: i.hasDish });
+  if (i.menuOn && i.canSeeCosts) steps.push({ key: "dish", title: "Build a dish", text: "The ingredients in a dish, so BizPilot knows its cost.", section: "Menu", action: "Build a dish", done: i.hasDish });
   if (i.role === "owner" || i.role === "admin") steps.push({ key: "team", title: "Invite your team", text: "Give your staff their own login.", section: "Settings", action: "Invite someone", done: i.hasTeam });
   return steps;
 }

@@ -54,6 +54,7 @@ export function GetStartedCard({ goTo }: { goTo: (section: string) => void }) {
   const hasExpense = isDemo ? expenses.rows.length > 0 : seen.expense;
   const steps = useMemo(() => getStartedSteps({
     role, canRecordSales: can("record_sales"), canManageStock: can("manage_stock"),
+    canSeeExpenses: can("view_expenses"), canSeeCosts: can("view_costs"),
     inventoryOn: hasModule(business, "inventory"), menuOn: hasModule(business, "menu"),
     hasProduct, hasSale, hasExpense,
     hasStock: products.rows.some((p) => isTracked(p) && stockOf(p) > 0),
