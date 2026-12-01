@@ -157,12 +157,13 @@ export default function AppShell() {
         {/* Phones and tablets: the menu opens as a drawer from the ☰ button (no tab strip, no bottom bar). */}
         <MenuDrawer open={drawer} onClose={closeDrawer} items={NAV} current={section} onPick={(name) => { setSection(name); setDrawer(false); }} returnFocusTo={menuButton} />
 
-        <div className="px-4 pb-16 pt-6 md:px-8 md:pt-8 2xl:px-10">
+        <div className={`px-4 pt-6 md:px-8 2xl:px-10 ${section === "Overview" ? "pb-6 md:pt-6" : "pb-16 md:pt-8"}`}>
           {isDemo && <div role="note" className="mb-6 flex items-start gap-3 rounded-xl border border-amber-600 bg-amber-50 px-4 py-3 text-sm text-ink"><AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" /><span><strong className="font-semibold">Preview mode.</strong> This is sample data and nothing is saved. Connect Supabase to sign in and keep your records.</span></div>}
-          <div className="mb-6">
+          {/* The owner's Overview draws its own title row beside the period picker (D-26), so it fits one laptop screen. */}
+          {!(section === "Overview" && can("view_all_sales")) && <div className="mb-6">
             <h1 className="text-3xl font-bold text-ink">{section === "Overview" ? greeting : section}</h1>
-            {section === "Overview" && <p className="mt-1 text-base text-slate-500">{can("view_all_sales") ? "Here is what is recorded in your business so far." : "Here is your own work so far this month."}</p>}
-          </div>
+            {section === "Overview" && <p className="mt-1 text-base text-slate-500">Here is your own work so far this month.</p>}
+          </div>}
 
           {waitsForPerms ? <LoadingState /> : section === "Overview" ? (can("view_all_sales") ? <Dashboard goTo={setSection} /> : <MyWork goTo={setSection} />) :
             section === "Sales" ? <Sales key={nav.n} initial={nav.filter} /> :

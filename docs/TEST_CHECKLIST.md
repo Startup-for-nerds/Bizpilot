@@ -719,3 +719,20 @@ the stock card.
 
 **On a phone**
 - [ ] **Names, badges and percentages stack without running off the side**, and it stays readable in dark mode.
+
+## 49. The Overview on one screen — cards (branch `feat/overview-layout`, no database change)
+
+**Where:** sign in as the owner, open **Overview** on a laptop.
+
+- [ ] **No scrolling on your laptop.** With the browser window full size, the whole Overview fits: the Sales card with its chart, the six small figures beside it, and one row of cards under them. (A business with many modules switched on may get a second row of cards; that one scrolls a little.)
+- [ ] **The top is one row:** "Overview", the dates being shown, and the Period picker. Change the period: every figure and the chart change with it.
+- [ ] **Amounts are full**, like ₱178,390.00, never ₱178K (short forms stay on the chart's side axis only).
+- [ ] **Everything opens something.** Click each one and check where it lands:
+      Sales amount → Sales for the period · Cash received → Sales · Customers owe you → Who owes you ·
+      Expenses → Expenses for the period · Gross or Net profit → Profit & loss · Projected next 7 days → Insights ·
+      a card's title (with the › arrow) → that page · a stock row → Inventory, items to restock ·
+      a top seller → that product · a category → Expenses filtered to it · a recent sale or expense → its list, searched for it ·
+      a point on the chart → the day's sales and expenses.
+- [ ] **Dark mode** (Settings → Appearance): the cards, the chart and the gold category bar all read clearly.
+- [ ] **Phone:** the Overview is one column, Sales first, and nothing scrolls sideways.
+- [ ] **Other screens are unchanged** — Sales, Expenses, Reports still use lists, not cards.

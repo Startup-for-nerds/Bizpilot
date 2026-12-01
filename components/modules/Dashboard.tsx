@@ -2,7 +2,7 @@
 
 import { DatePicker } from "../DatePicker";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, Info, ShoppingBag, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Activity, AlertTriangle, ArrowDownLeft, ArrowDownRight, Check, TrendingDown, TrendingUp } from "lucide-react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useWorkspace } from "@/lib/workspace";
 import { DEMO_SALE_LINES, DEMO_STOCK } from "@/lib/demo-data";
@@ -14,13 +14,16 @@ import { dishCost, foodCostBand } from "@/lib/menu";
 import { isTracked, qty, restockState, restockSummary, stockOf, summarizeStock } from "@/lib/inventory";
 import { PRESET_LABEL, costCoverageNote, pctChange, previousRange, rangeFor, type DashboardSummary, type Preset, type NavFilter } from "@/lib/dashboard";
 import { dateLabel, dayKey, money, moneyShort, qtyUnit, round2 } from "@/lib/format";
-import { EmptyState, ErrorState, Modal, NotEnoughYet, SkeletonRows, SkeletonStats, State, StatList } from "../ui";
+import { EmptyState, ErrorState, Modal, SkeletonRows, State } from "../ui";
+import { BarRow, Card, CategoryShare, Headline, MiniRow, Quiet, Rows, Tile } from "../overview/OverviewParts";
 import { PayState } from "./Sales";
 import { GetStartedCard } from "../GetStartedCard";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
 import { dayLabel, localDate, staffPerformance, timeLabel } from "@/lib/services";
 import { projectStats, PROJECT_STATUS } from "@/lib/projects";
 
+/** "Nov 30": recent rows are narrow, and the year is always this one or last. */
+const shortDay = (k: string) => fmtDay(k, "day");
 const fmtDay = (k: string, gran: "day" | "month") => {
   const [y, m, d] = k.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString("en-PH", gran === "month" ? { month: "short", year: "2-digit" } : { month: "short", day: "numeric" });
@@ -144,110 +147,243 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
   const tip = tooltipStyle(chart);
   const tick = { fill: chart.tick, fontSize: 13 };
 
+  // Small cards under the Sales row. Module cards first (they carry something to act on), then the three every business has.
+  const smallCards = [inventoryOn && "stock", menuOn && costs && "menu", servicesOn && "appointments", projectsOn && "projects", "sellers", "categories", "recent"].filter(Boolean) as string[];
+  // Up to five sit in one row; more wrap into two even rows rather than leaving one card alone on the last.
+  const cardCols = smallCards.length <= 5 ? smallCards.length : Math.ceil(smallCards.length / 2);
+  // Recent activity is always last; it stretches over any empty slots in its row instead of leaving a hole.
+  const lastSpan = cardCols - ((smallCards.length - 1) % cardCols);
+
   return (
     <>
       <GetStartedCard goTo={(section) => goTo(section)} />
-      <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-wrap items-end gap-3">
-          <label className="block text-sm font-semibold">Period
-            <select className="field mt-1.5 w-52 font-normal" value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
+      {/* One slim row: the page title, the period being shown, and the picker. The greeting moved out (owner, 2 Dec 2026). */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <h1 className="text-3xl font-bold text-ink">Overview</h1>
+        {rangeValid && prev && <p className="order-last basis-full text-sm text-slate-500 lg:order-none lg:basis-auto">{dateLabel(range.from)} to {dateLabel(range.to)}, compared with {dateLabel(prev.from)} to {dateLabel(prev.to)}</p>}
+        <div className="flex flex-wrap items-center gap-3 lg:ml-auto">
+          <label className="flex items-center gap-2 text-sm font-semibold">Period
+            <select className="field w-44 font-normal" value={preset} onChange={(e) => setPreset(e.target.value as Preset)}>
               {(Object.keys(PRESET_LABEL) as Preset[]).map((p) => <option key={p} value={p}>{PRESET_LABEL[p]}</option>)}
             </select>
           </label>
           {preset === "custom" && (
             <>
-              <label className="block text-sm font-semibold">From<DatePicker value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} label="From date" className="mt-1.5" /></label>
-              <label className="block text-sm font-semibold">To<DatePicker value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} label="To date" className="mt-1.5" /></label>
+              <label className="flex items-center gap-2 text-sm font-semibold">From<DatePicker value={customFrom} onChange={(v) => setCustomFrom(v)} max={customTo || undefined} label="From date" /></label>
+              <label className="flex items-center gap-2 text-sm font-semibold">To<DatePicker value={customTo} onChange={(v) => setCustomTo(v)} min={customFrom || undefined} label="To date" /></label>
             </>
           )}
         </div>
-        {rangeValid && prev && <p className="text-sm text-slate-500">{dateLabel(range.from)} to {dateLabel(range.to)}, compared with {dateLabel(prev.from)} to {dateLabel(prev.to)}</p>}
       </div>
 
       {!rangeValid ? (
         <div className="card"><EmptyState icon={Activity} title="Choose a date range" text="Pick both a start and an end date for your custom range." /></div>
       ) : loading && !data ? (
-        <div className="grid gap-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)]" role="status" aria-label="Loading your overview">
-          <SkeletonStats rows={5} label="Loading your overview" />
-          <div className="space-y-8">
-            <div><span className="skel mb-3 h-6 w-32" /><SkeletonRows rows={3} /></div>
-            <div><span className="skel mb-3 h-6 w-40" /><SkeletonRows rows={3} /></div>
+        <div role="status" aria-label="Loading your overview" className="space-y-3">
+          <div className="grid gap-3 xl:h-[284px] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)]">
+            <span className="skel h-[284px] rounded-2xl" />
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2">{Array.from({ length: 6 }, (_, i) => <span key={i} className="skel h-[80px] rounded-2xl" />)}</div>
           </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">{Array.from({ length: 4 }, (_, i) => <span key={i} className="skel h-[184px] rounded-2xl" />)}</div>
         </div>
       ) : error ? (
         <div className="card"><ErrorState message={error} onRetry={load} /></div>
-      ) : cur && pv ? (
-        <div className={`grid gap-x-8 gap-y-8 xl:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)] ${loading ? "opacity-60 transition-opacity" : ""}`}>
-          <div className="min-w-0 space-y-8">
-            {/* The one headline amount, then every other balance in one list. */}
-            <section aria-labelledby="ov-sales">
-              <button type="button" onClick={() => goTo("Sales", { from: range.from, to: range.to })} className="group block text-left" title="Open sales for this period">
-                <h2 id="ov-sales" className="text-base text-slate-500">Sales in this period</h2>
-                <div className="mt-1 text-4xl font-bold tabular group-hover:underline group-hover:decoration-2 group-hover:underline-offset-4">{money(cur.sales.total)}</div>
-              </button>
-              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 [&>span:empty]:hidden">
-                <Change value={pctChange(cur.sales.total, pv.sales.total)} />
-                <span className="text-sm text-slate-500">{cur.sales.count} sale{cur.sales.count === 1 ? "" : "s"}</span>
-              </div>
-              <div className="list mt-5">
-                <BalanceRow title="Cash received" amount={money(cur.cash_received)} detail="Payments collected in this period" onOpen={() => goTo("Sales", { from: range.from, to: range.to })}
-                  state={<Change value={pctChange(cur.cash_received, pv.cash_received)} />} />
-                <BalanceRow title="Customers owe you" amount={money(cur.outstanding.total)} detail={cur.outstanding.count ? `${cur.outstanding.count} sale${cur.outstanding.count === 1 ? "" : "s"} with a balance, as of today` : "Nothing owed as of today"} onOpen={() => goTo("Reports", { tab: "receivables" })}
-                  state={cur.outstanding.total > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>} />
-                <BalanceRow title="Expenses" amount={money(cur.expenses.total)} detail={`${cur.expenses.count} expense${cur.expenses.count === 1 ? "" : "s"} in this period`} onOpen={() => goTo("Expenses", { from: range.from, to: range.to })}
-                  state={<Change value={pctChange(cur.expenses.total, pv.expenses.total)} lowerIsBetter />} />
-                {costs && !cur.costs_hidden && <>
-                <BalanceRow title="Gross profit" amount={money(cur.gross_profit.profit)} detail={`Sales minus cost of goods (${money(cur.gross_profit.cogs)})`} onOpen={() => goTo("Reports", { tab: "profit", ...range })}
-                  state={<Change value={pctChange(cur.gross_profit.profit, pv.gross_profit.profit)} />} />
-                <BalanceRow title="Net profit (estimate)" amount={money(cur.net_profit)} detail="Gross profit minus expenses" onOpen={() => goTo("Reports", { tab: "profit", ...range })}
-                  state={<Change value={pctChange(cur.net_profit, pv.net_profit)} />} />
-                </>}
-              </div>
-              {costs && !cur.costs_hidden && cur.gross_profit.coverage_pct != null && (cur.gross_profit.coverage_pct < 99.95 || cur.gross_profit.missing_cost_items > 0) && (
-                <p className="mt-3 flex items-start gap-2 text-sm text-slate-600"><AlertTriangle size={16} className="mt-0.5 shrink-0 text-amber-600" />
-                  <span>{costCoverageNote(cur.gross_profit.coverage_pct, cur.gross_profit.missing_cost_items)}</span>
-                </p>
-              )}
-            </section>
+      ) : cur && pv ? (() => {
+        const showProfit = costs && !cur.costs_hidden;
+        const partialCosts = showProfit && cur.gross_profit.coverage_pct != null && (cur.gross_profit.coverage_pct < 99.95 || cur.gross_profit.missing_cost_items > 0);
+        const f = forecast.data;
+        const tiles: React.ReactNode[] = [
+          <Tile key="cash" label="Cash received" amount={money(cur.cash_received)} onOpen={() => goTo("Sales", { from: range.from, to: range.to })} hint="Payments collected in this period">
+            <Change value={pctChange(cur.cash_received, pv.cash_received)} fallback="Payments collected" />
+          </Tile>,
+          <Tile key="owed" label="Customers owe you" amount={money(cur.outstanding.total)} onOpen={() => goTo("Reports", { tab: "receivables" })} hint="Balances as of today, whatever the period">
+            {cur.outstanding.total > 0.004
+              ? <State tone="pos" icon={ArrowDownLeft}>{`${cur.outstanding.count} unpaid sale${cur.outstanding.count === 1 ? "" : "s"}`}</State>
+              : <State tone="muted" icon={Check}>All paid</State>}
+          </Tile>,
+          <Tile key="exp" label="Expenses" amount={money(cur.expenses.total)} onOpen={() => goTo("Expenses", { from: range.from, to: range.to })} hint={`${cur.expenses.count} expense${cur.expenses.count === 1 ? "" : "s"} in this period`}>
+            <Change value={pctChange(cur.expenses.total, pv.expenses.total)} lowerIsBetter fallback={`${cur.expenses.count} expense${cur.expenses.count === 1 ? "" : "s"}`} />
+          </Tile>,
+        ];
+        if (showProfit) tiles.push(
+          <Tile key="gross" label="Gross profit" amount={money(cur.gross_profit.profit)} onOpen={() => goTo("Reports", { tab: "profit", ...range })}
+                hint={partialCosts ? costCoverageNote(cur.gross_profit.coverage_pct, cur.gross_profit.missing_cost_items) : `Sales minus cost of goods (${money(cur.gross_profit.cogs)})`}>
+            {partialCosts ? <State tone="warn" icon={AlertTriangle}>Some costs missing</State> : <Change value={pctChange(cur.gross_profit.profit, pv.gross_profit.profit)} fallback="Sales minus cost of goods" />}
+          </Tile>,
+          <Tile key="net" label="Net profit (estimate)" amount={money(cur.net_profit)} onOpen={() => goTo("Reports", { tab: "profit", ...range })} hint="Gross profit minus expenses">
+            <Change value={pctChange(cur.net_profit, pv.net_profit)} fallback="Gross profit minus expenses" />
+          </Tile>,
+        );
+        // The forecast tile (D-05: forecasts show here and on Insights). Quiet when it cannot say anything; Insights explains why.
+        if (canForecast && !forecast.error) {
+          const rough = f?.mode === "simple";
+          tiles.push(
+            <Tile key="coming" label={rough ? "Roughly, next 7 days" : "Projected, next 7 days"} onOpen={() => goTo("Insights")}
+                  amount={forecast.loading ? "…" : f && f.mode !== "none" && hasProjection(f) ? money(f.total ?? 0) : "Not yet"}
+                  hint={f && f.usually_within_percent != null ? `Checked against the last 4 weeks: ${accuracyLabel(f.usually_within_percent).toLowerCase()}` : "From your own sales, not a guess at your industry"}>
+              <span className="text-slate-500">
+                {forecast.loading ? "Working it out" : !f ? "" : f.mode === "none" ? forecastWait(f).title
+                  : !hasProjection(f) ? "Not enough sales on these weekdays"
+                  : rough ? `A rough figure from ${f.history_days} days`
+                  : f.days_counted === f.days_asked ? "Every day has a figure" : `${f.days_counted} of ${f.days_asked} days have a figure`}
+              </span>
+            </Tile>,
+          );
+        }
+        const lastWide = tiles.length % 2 === 1; // an odd tile out spans the row instead of leaving a hole
 
-            {!hasAnyData && (
-              <div className="card"><EmptyState icon={TrendingUp} title="Nothing recorded in this period" text="Record a sale or an expense, or choose a different period." action={<button className="btn btn-primary" onClick={() => goTo("Sales")}>Go to Sales</button>} /></div>
-            )}
+        const recent = [
+          ...cur.recent_sales.map((s) => ({ key: `s${s.id}`, date: s.sale_date, title: s.description, amount: money(Number(s.amount)), detail: `Sale, ${shortDay(s.sale_date)}`,
+            state: <PayState status={s.payment_status} saleDate={s.sale_date} />, open: () => goTo("Sales", { q: s.description, from: s.sale_date, to: s.sale_date }) })),
+          ...cur.recent_expenses.map((e) => ({ key: `e${e.id}`, date: e.expense_date, title: e.description, amount: money(Number(e.amount)), detail: `Expense, ${shortDay(e.expense_date)}`,
+            state: null, open: () => goTo("Expenses", { q: e.description, from: e.expense_date, to: e.expense_date }) })),
+        ].sort((a, b) => b.date.localeCompare(a.date)).slice(0, 3);
+        const topMax = Math.max(0, ...cur.top_items.map((t) => t.revenue));
 
-            <Section title={`Sales and expenses ${cur.granularity === "month" ? "by month" : "by day"}`} note={`Tap a point to see that ${cur.granularity === "month" ? "month" : "day"} in detail.`}>
-              <div className="card p-4 sm:p-5">
-                <div className="mb-3 flex gap-5 text-sm text-slate-600">
-                  <span className="flex items-center gap-2"><i aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: chart.moneyIn }} />Sales</span>
-                  <span className="flex items-center gap-2"><i aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: chart.moneyOut }} />Expenses</span>
+        return (
+          <div className={`space-y-3 ${loading ? "opacity-60 transition-opacity" : ""}`}>
+            {/* Band 1: the one big card (sales and its chart), with every other money figure beside it. */}
+            <div className="grid gap-3 xl:h-[284px] xl:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] xl:grid-rows-[minmax(0,1fr)]">
+              <section aria-labelledby="ov-sales" className="ov-card flex min-w-0 flex-col p-4">
+                <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                  <button type="button" onClick={() => goTo("Sales", { from: range.from, to: range.to })} className="ov-text-hit min-w-0 text-left" title="Open sales for this period">
+                    <h2 id="ov-sales" className="text-sm font-semibold text-slate-500">Sales in this period</h2>
+                    <span className="block text-4xl font-bold tabular">{money(cur.sales.total)}</span>
+                  </button>
+                  <div className="flex items-center gap-3 sm:flex-col sm:items-end sm:gap-0.5 sm:pt-1 sm:text-right">
+                    <Change value={pctChange(cur.sales.total, pv.sales.total)} />
+                    <span className="text-sm text-slate-500">{cur.sales.count} sale{cur.sales.count === 1 ? "" : "s"}</span>
+                  </div>
                 </div>
-                <div className="h-[260px] w-full">
-                  {cur.series.length <= 1 ? (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <BarChart data={cur.series} style={{ cursor: "pointer" }} onClick={(st) => openDay(st?.activeLabel)} margin={{ left: -6, right: 4, top: 8, bottom: 0 }} barCategoryGap="30%">
-                        <CartesianGrid stroke={chart.grid} vertical={false} />
-                        <XAxis dataKey="day" axisLine={false} tickLine={false} tick={tick} dy={8} tickFormatter={(k) => fmtDay(String(k), cur.granularity)} />
-                        <YAxis axisLine={false} tickLine={false} tick={tick} width={64} tickFormatter={(v) => moneyShort(Number(v))} />
-                        <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), cur.granularity)} />
-                        <Bar dataKey="sales" fill={chart.moneyIn} radius={[6, 6, 0, 0]} name="Sales" maxBarSize={72} />
-                        <Bar dataKey="expenses" fill={chart.moneyOut} radius={[6, 6, 0, 0]} name="Expenses" maxBarSize={72} />
-                      </BarChart>
-                    </ResponsiveContainer>
-                  ) : (
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={cur.series} style={{ cursor: "pointer" }} onClick={(st) => openDay(st?.activeLabel)} margin={{ left: -6, right: 4, top: 8, bottom: 0 }}>
-                        <CartesianGrid stroke={chart.grid} vertical={false} />
-                        <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={28} tick={tick} dy={8} tickFormatter={(k) => fmtDay(String(k), cur.granularity)} />
-                        <YAxis axisLine={false} tickLine={false} tick={tick} width={64} tickFormatter={(v) => moneyShort(Number(v))} />
-                        <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), cur.granularity)} />
-                        <Area type="monotone" dataKey="sales" stroke={chart.moneyIn} strokeWidth={2.5} fill={chart.moneyIn} fillOpacity={0.08} name="Sales" />
-                        <Area type="monotone" dataKey="expenses" stroke={chart.moneyOut} strokeWidth={2} fill="transparent" name="Expenses" />
-                      </AreaChart>
-                    </ResponsiveContainer>
+                {!hasAnyData ? (
+                  <div className="mt-3 flex flex-1 flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 px-4 py-6 text-center">
+                    <TrendingUp size={22} strokeWidth={1.75} className="mb-1.5 text-slate-400" aria-hidden />
+                    <p className="text-sm font-semibold">Nothing recorded in this period</p>
+                    <p className="mt-0.5 text-xs text-slate-500">Record a sale or an expense, or choose a different period.</p>
+                    <button className="btn btn-primary btn-sm mt-3" onClick={() => goTo("Sales")}>Go to Sales</button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="mt-2 flex items-center gap-4 text-xs text-slate-500">
+                      <span className="flex items-center gap-1.5"><i aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: chart.moneyIn }} />Sales</span>
+                      <span className="flex items-center gap-1.5"><i aria-hidden className="h-0.5 w-4 rounded-full" style={{ background: chart.moneyOut }} />Expenses</span>
+                      <span className="ml-auto hidden sm:inline">Tap a {cur.granularity === "month" ? "month" : "day"} to see it in detail</span>
+                    </div>
+                    <div className="mt-1 h-[200px] min-h-0 w-full overflow-hidden xl:h-auto xl:flex-1">
+                      <ResponsiveContainer width="100%" height="100%">
+                        {cur.series.length <= 1 ? (
+                          <BarChart data={cur.series} style={{ cursor: "pointer" }} onClick={(st) => openDay(st?.activeLabel)} margin={{ left: -6, right: 4, top: 6, bottom: 0 }} barCategoryGap="30%">
+                            <CartesianGrid stroke={chart.grid} vertical={false} />
+                            <XAxis dataKey="day" axisLine={false} tickLine={false} tick={tick} dy={6} tickFormatter={(k) => fmtDay(String(k), cur.granularity)} />
+                            <YAxis axisLine={false} tickLine={false} tick={tick} width={58} tickFormatter={(v) => moneyShort(Number(v))} />
+                            <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), cur.granularity)} />
+                            <Bar dataKey="sales" fill={chart.moneyIn} radius={[6, 6, 0, 0]} name="Sales" maxBarSize={72} />
+                            <Bar dataKey="expenses" fill={chart.moneyOut} radius={[6, 6, 0, 0]} name="Expenses" maxBarSize={72} />
+                          </BarChart>
+                        ) : (
+                          <AreaChart data={cur.series} style={{ cursor: "pointer" }} onClick={(st) => openDay(st?.activeLabel)} margin={{ left: -6, right: 4, top: 6, bottom: 0 }}>
+                            <CartesianGrid stroke={chart.grid} vertical={false} />
+                            <XAxis dataKey="day" axisLine={false} tickLine={false} minTickGap={28} tick={tick} dy={6} tickFormatter={(k) => fmtDay(String(k), cur.granularity)} />
+                            <YAxis axisLine={false} tickLine={false} tick={tick} width={58} tickFormatter={(v) => moneyShort(Number(v))} />
+                            <Tooltip {...tip} formatter={(v) => money(Number(v))} labelFormatter={(k) => fmtDay(String(k), cur.granularity)} />
+                            <Area type="monotone" dataKey="sales" stroke={chart.moneyIn} strokeWidth={2.5} fill={chart.moneyIn} fillOpacity={0.08} name="Sales" />
+                            <Area type="monotone" dataKey="expenses" stroke={chart.moneyOut} strokeWidth={2} fill="transparent" name="Expenses" />
+                          </AreaChart>
+                        )}
+                      </ResponsiveContainer>
+                    </div>
+                  </>
+                )}
+              </section>
+              <div className={`grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-2 ${tiles.length > 4 ? "xl:grid-rows-3" : "xl:grid-rows-2"}`}>
+                {tiles.map((t, i) => (lastWide && i === tiles.length - 1 ? <div key={i} className="col-span-2 grid sm:col-span-1 xl:col-span-2">{t}</div> : t))}
+              </div>
+            </div>
+
+            {/* Band 2: the small cards. Each shows its figure and its two most pressing rows; "View all" opens the page. */}
+            <div className="grid gap-3 sm:grid-cols-2 xl:auto-rows-[184px] xl:grid-cols-[repeat(var(--ov-cols),minmax(0,1fr))]" style={{ "--ov-cols": cardCols, "--ov-last": lastSpan } as React.CSSProperties}>
+              {inventoryOn && (
+                <Card id="ov-stock" title="Stock" onOpen={() => goTo("Inventory", { status: "attention" })} openLabel="Stock: open items to restock">
+                  <Headline value={costs ? money(stockSum.costValue) : `${qty(stockSum.units)} units`} onOpen={() => goTo("Inventory")}
+                    state={restock.length > 0 ? <State tone="warn" icon={AlertTriangle}>{restock.length} to restock</State> : <State tone="pos" icon={Check}>All stocked</State>} />
+                  {restock.length === 0 ? <Quiet>Nothing is low or running out.</Quiet> : (
+                    <Rows>{restock.slice(0, 2).map(({ p, run, state }) => {
+                      const out = state === "out";
+                      const known = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
+                      const detail = out ? <span className="font-semibold text-rose-600">Out of stock</span>
+                        : known && run?.days_left != null ? (run.days_left === 0 ? "Runs out today" : `Runs out in ${run.days_left} ${run.days_left === 1 ? "day" : "days"}`)
+                        : Number(p.reorder_level ?? 0) > 0 ? `Reorder at ${qty(Number(p.reorder_level))}` : "Running low";
+                      return <MiniRow key={p.id} title={p.name} value={qtyUnit(stockOf(p), p.unit)} detail={detail} onOpen={() => goTo("Inventory", { status: "attention" })} />;
+                    })}</Rows>
                   )}
-                </div>
-              </div>
-            </Section>
-            {picked && cur && (() => {
+                </Card>
+              )}
+
+              {menuOn && costs && (
+                <Card id="ov-menu" title="Food cost" onOpen={() => goTo("Menu")} openLabel="Food cost: open the menu">
+                  <Headline value={avgFood != null ? `${avgFood}%` : "Not set"} onOpen={() => goTo("Menu")}
+                    state={avgFood == null ? undefined : avgFood > 40 ? <State tone="warn" icon={AlertTriangle}>High</State> : <State tone="pos" icon={Check}>Healthy</State>} />
+                  {reviewDishes.length === 0 ? <Quiet>{`Every dish is at a healthy food cost (${dishes.length} dish${dishes.length === 1 ? "" : "es"}). About 30% or less is healthy.`}</Quiet> : (
+                    <Rows>{reviewDishes.slice(0, 2).map(({ p, c }) => (
+                      <MiniRow key={p.id} title={p.name} value={`${c.foodCostPct}%`} detail="Food cost" onOpen={() => goTo("Menu")}
+                        state={foodCostBand(c.foodCostPct) === "high" ? <State tone="neg" icon={AlertTriangle}>Too high</State> : <State tone="warn" icon={AlertTriangle}>Watch</State>} />
+                    ))}</Rows>
+                  )}
+                </Card>
+              )}
+
+              {servicesOn && (
+                <Card id="ov-appts" title="Appointments" onOpen={() => goTo("Services")} openLabel="Appointments: open Services">
+                  <Headline value={`${svc.today} today`} onOpen={() => goTo("Services")}
+                    state={<button type="button" className="ov-text-hit truncate text-xs text-slate-500" onClick={() => goTo("Services", { tab: "performance" })} title="Top staff this month">
+                      {perf.loading ? "…" : svc.top?.staff?.name ? `Top: ${svc.top.staff.name}` : ""}</button>} />
+                  {svc.next.length === 0 ? <Quiet>Nothing booked. Book a customer from Services.</Quiet> : (
+                    <Rows>{svc.next.slice(0, 2).map((a) => (
+                      <MiniRow key={a.id} title={a.service_name} value={<span className="font-normal text-slate-600">{timeLabel(a.starts_at)}</span>} detail={dayLabel(a.starts_at)} onOpen={() => goTo("Services")} />
+                    ))}</Rows>
+                  )}
+                </Card>
+              )}
+
+              {projectsOn && (
+                <Card id="ov-projects" title="Projects" onOpen={() => goTo("Projects")} openLabel="Projects: open all projects">
+                  {prjQ.loading ? <SkeletonRows rows={2} bare /> : prjQ.error ? <ErrorState message={prjQ.error} onRetry={prjQ.reload} /> : <>
+                    <Headline value={money(prj.owed)} onOpen={() => goTo("Projects")}
+                      state={prj.owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Owed to you</State> : <State tone="muted" icon={Check}>All paid</State>} />
+                    {prj.top.length === 0 ? <Quiet>No open projects. Create one in Projects.</Quiet> : (
+                      <Rows>{prj.top.slice(0, 2).map(({ p, s }) => (
+                        <MiniRow key={p.id} title={p.name} value={money(s.profit)} detail={`${PROJECT_STATUS[p.status]}, profit so far`} onOpen={() => goTo("Projects")}
+                          state={s.profit < 0 ? <State tone="neg" icon={ArrowDownRight}>Losing money</State> : undefined} />
+                      ))}</Rows>
+                    )}
+                  </>}
+                </Card>
+              )}
+
+              <Card id="ov-sellers" title="Top sellers" onOpen={() => goTo("Reports", { tab: "sales", ...range })} openLabel="Top sellers: open the sales report">
+                {cur.top_items.length === 0 ? <Quiet>No itemised sales in this period.</Quiet> : (
+                  <Rows className="!mt-0">{cur.top_items.slice(0, 3).map((t) => (
+                    <BarRow key={t.name} title={t.name} value={money(t.revenue)} share={topMax > 0 ? (t.revenue / topMax) * 100 : 0} color={chart.moneyIn}
+                      onOpen={() => goTo("Products & Services", { q: t.name })} />
+                  ))}</Rows>
+                )}
+              </Card>
+
+              <Card id="ov-cats" title="Expenses by category" onOpen={() => goTo("Expenses", { from: range.from, to: range.to })} openLabel="Expenses by category: open expenses for this period">
+                {cur.top_expense_categories.length === 0 ? <Quiet>No expenses in this period.</Quiet> : (
+                  <CategoryShare items={cur.top_expense_categories} total={cur.expenses.total} color={chart.moneyOut} gap={chart.surface}
+                    onOpen={(name) => goTo("Expenses", { ...range, cat: catId(name) })} />
+                )}
+              </Card>
+
+              <Card id="ov-recent" title="Recent activity" className="xl:[grid-column:span_var(--ov-last)]" onOpen={() => goTo("Sales")} openLabel="Recent activity: open sales">
+                {recent.length === 0 ? <Quiet>Sales and expenses you record will appear here.</Quiet> : (
+                  <Rows className="!mt-0">{recent.map((r) => <MiniRow key={r.key} title={r.title} value={r.amount} detail={r.detail} state={r.state} onOpen={r.open} />)}</Rows>
+                )}
+              </Card>
+            </div>
+
+            {picked && (() => {
               const pt = cur.series.find((x) => x.day === picked);
               const r = pickedRange(picked);
               const label = fmtDay(picked, cur.granularity);
@@ -264,215 +400,16 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                 </Modal>
               );
             })()}
-
-            {canForecast && (() => {
-              const f = forecast.data;
-              // Migration 039: a shop under 4 weeks old gets a figure too, but a weaker one. The Overview is a glance
-              // surface, so the warning is in the labels themselves - nobody reads a footnote here.
-              const rough = f?.mode === "simple";
-              return (
-              <Section title="What is coming" note="From your own sales, not a guess at your industry"
-                       action={<button className="link" onClick={() => goTo("Insights")}>View all</button>}>
-                {forecast.loading ? <div className="card p-4 sm:p-5"><SkeletonStats rows={2} label="Loading the forecast" /></div>
-                  : forecast.error ? null /* the Insights tab explains it properly; the Overview stays quiet */
-                  : !f ? null
-                  : f.mode === "none" ? (
-                    <div className="card p-4 sm:p-5">
-                      <NotEnoughYet {...forecastWait(f)} compact />
-                      {/* Day three of a new shop: this one line is the only thing here it can actually use. */}
-                      {f.so_far && f.so_far.days_traded > 0 && (
-                        <p className="mt-3 text-sm text-slate-500">
-                          So far: <span className="font-semibold text-ink tabular">{money(f.so_far.total)}</span> over{" "}
-                          {f.so_far.days_counted} {f.so_far.days_counted === 1 ? "day" : "days"}.
-                        </p>
-                      )}
-                    </div>
-                  ) : !hasProjection(f) ? (
-                    // No coming day has a real figure: PHP 0.00 here would read as "you will sell nothing" (UI review).
-                    <>
-                      <div className="card p-4 sm:p-5">
-                        <NotEnoughYet compact title="Not enough to project yet"
-                          detail="None of the next 7 days has sold often enough on its weekday to give a figure." />
-                      </div>
-                      <StatList className="mt-3" items={[{ label: "This month so far", value: money(f.month_actual_so_far ?? 0), note: "Actual sales, today included" }]} />
-                    </>
-                  ) : (
-                    <>
-                      <StatList items={[
-                        { label: rough ? "Roughly, next 7 days" : "Projected, next 7 days", value: money(f.total ?? 0),
-                          note: rough ? `A rough figure from ${f.history_days} days of sales`
-                            : f.days_counted === f.days_asked ? "Every day has a figure"
-                            : `${f.days_counted} of ${f.days_asked} days have a figure` },
-                        { label: rough ? "This month, rough" : "This month", value: money(f.month_total ?? 0),
-                          note: `${money(f.month_actual_so_far ?? 0)} so far, ${money(f.month_projected_rest ?? 0)} still to come` },
-                      ]} />
-                      {rough && (f.weekday_in_days ?? 0) > 0 && (
-                        <p className="mt-3 flex items-start gap-2 text-xs text-slate-600">
-                          <Info size={16} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
-                          <span>Every day is treated the same for now. Day-by-day patterns start in about{" "}
-                          {f.weekday_in_days} {f.weekday_in_days === 1 ? "day" : "days"}.</span>
-                        </p>
-                      )}
-                      {f.usually_within_percent != null && (
-                        <p className="mt-3 flex items-start gap-2 text-xs text-slate-600">
-                          <Info size={16} strokeWidth={1.75} className="mt-px shrink-0" aria-hidden />
-                          <span>Checked against the last 4 weeks: {accuracyLabel(f.usually_within_percent).toLowerCase()}.</span>
-                        </p>
-                      )}
-                    </>
-                  )}
-              </Section>
-              );
-            })()}
-
-            <Section title="Recent sales" action={<button className="link" onClick={() => goTo("Sales")}>View all</button>}>
-              {cur.recent_sales.length === 0 ? <div className="card"><EmptyState icon={ShoppingBag} title="No sales yet" text="Sales you record will appear here." /></div> : (
-                <div className="list">{cur.recent_sales.map((s) => (
-                  <div key={s.id} className="row"><span className="row-title line-clamp-2" title={s.description}>{s.description}</span><span className="row-amount">{money(Number(s.amount))}</span>
-                    <span className="row-detail">{dateLabel(s.sale_date)}</span><PayState status={s.payment_status} saleDate={s.sale_date} /></div>
-                ))}</div>
-              )}
-            </Section>
-
-            <Section title="Recent expenses" action={<button className="link" onClick={() => goTo("Expenses")}>View all</button>}>
-              {cur.recent_expenses.length === 0 ? <div className="card"><EmptyState icon={Wallet} title="No expenses yet" text="Expenses you record will appear here." /></div> : (
-                <div className="list">{cur.recent_expenses.map((e) => (
-                  <div key={e.id} className="row"><span className="row-title line-clamp-2" title={e.description}>{e.description}</span><span className="row-amount">{money(Number(e.amount))}</span>
-                    <span className="row-detail">{dateLabel(e.expense_date)}, {e.category}</span><span /></div>
-                ))}</div>
-              )}
-            </Section>
           </div>
-
-          <div className="min-w-0 space-y-8">
-            {projectsOn && (
-              <Section title="Projects" action={<button className="link" onClick={() => goTo("Projects")}>View all</button>}>
-                {prjQ.loading ? <SkeletonRows rows={3} /> : prjQ.error ? <ErrorState message={prjQ.error} onRetry={prjQ.reload} /> :
-                <div className="list">
-                  <BalanceRow title="Owed on projects" amount={money(prj.owed)} detail={`${prj.openCount} open project${prj.openCount === 1 ? "" : "s"}, billed but not yet paid`} onOpen={() => goTo("Projects")}
-                    state={prj.owed > 0.004 ? <State tone="pos" icon={ArrowDownLeft}>Coming in</State> : <State tone="muted" icon={Check}>All paid</State>} />
-                  {prj.top.map(({ p, s }) => (
-                    <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{money(s.profit)}</span>
-                      <span className="row-detail">{PROJECT_STATUS[p.status]}, profit so far</span>{s.profit < 0 ? <State tone="neg" icon={ArrowDownRight}>Losing money</State> : <span />}</div>
-                  ))}
-                  {prj.top.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">No open projects. Create one in Projects.</p>}
-                </div>}
-              </Section>
-            )}
-
-            {servicesOn && (
-              <Section title="Appointments" action={<button className="link" onClick={() => goTo("Services")}>View all</button>}>
-                <div className="list">
-                  <BalanceRow title="Today" amount={String(svc.today)} detail="Booked or in progress" onOpen={() => goTo("Services")} />
-                  <BalanceRow title="Top staff this month" amount={perf.loading ? "…" : perf.error ? "Could not load" : svc.top?.staff?.name ?? "None yet"} detail={svc.top ? `${money(svc.top.revenue)} from ${svc.top.jobs} job${svc.top.jobs === 1 ? "" : "s"}` : "Assign staff to sales or appointments to see this"} onOpen={() => goTo("Services", { tab: "performance" })} />
-                  {svc.next.map((a) => (
-                    <div key={a.id} className="row"><span className="row-title line-clamp-2" title={a.service_name}>{a.service_name}</span><span className="row-amount font-normal text-slate-600">{timeLabel(a.starts_at)}</span>
-                      <span className="row-detail">{dayLabel(a.starts_at)}</span><span /></div>
-                  ))}
-                  {svc.next.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">Nothing booked. Book a customer from Services.</p>}
-                </div>
-              </Section>
-            )}
-
-            {menuOn && costs && (
-              <Section title="Menu" action={<button className="link" onClick={() => goTo("Menu")}>View menu</button>}>
-                <div className="list">
-                  <BalanceRow title="Average food cost" amount={avgFood != null ? `${avgFood}%` : "Not set"} detail={`${dishes.length} dish${dishes.length === 1 ? "" : "es"}. About 30% or less is healthy.`} onOpen={() => goTo("Menu")}
-                    state={avgFood == null ? undefined : avgFood > 40 ? <State tone="warn" icon={AlertTriangle}>High</State> : <State tone="pos" icon={Check}>Healthy</State>} />
-                  {reviewDishes.map(({ p, c }) => (
-                    <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{c.foodCostPct}%</span>
-                      <span className="row-detail">Food cost</span>{foodCostBand(c.foodCostPct) === "high" ? <State tone="neg" icon={AlertTriangle}>Too high</State> : <State tone="warn" icon={AlertTriangle}>Watch</State>}</div>
-                  ))}
-                  {reviewDishes.length === 0 && <p className="px-4 py-3.5 text-base text-slate-500">Every dish has a healthy food cost.</p>}
-                </div>
-              </Section>
-            )}
-
-            {inventoryOn && (
-              <Section title="Stock" action={<button className="link" onClick={() => goTo("Inventory", { status: "attention" })}>View all</button>}>
-                <div className="list">
-                  <BalanceRow title={costs ? "Stock value" : "Units in stock"} amount={costs ? money(stockSum.costValue) : qty(stockSum.units)} detail={costs ? `${qty(stockSum.units)} units at cost, ${money(stockSum.retailValue)} at selling price` : "Products you track"} onOpen={() => goTo("Inventory")}
-                    state={restock.length > 0 ? <State tone="warn" icon={AlertTriangle}>{restock.length} to restock</State> : <State tone="pos" icon={Check}>All stocked</State>} />
-                  {restock.slice(0, 5).map(({ p, run, state }) => {
-                    const out = state === "out";
-                    const reorder = Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null;
-                    const known = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
-                    const when = known && run?.days_left != null
-                      ? (run.days_left === 0 ? "runs out today" : `runs out in ${run.days_left} ${run.days_left === 1 ? "day" : "days"}`)
-                      : out && run?.daily_use ? `was selling ${rateLabel(run.daily_use)}` : null;
-                    const detail = [when, reorder].filter(Boolean).join(", ");
-                    return (
-                      <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{qtyUnit(stockOf(p), p.unit)}</span>
-                        <span className="row-detail">{detail ? detail.charAt(0).toUpperCase() + detail.slice(1) : "Tracked item"}</span>
-                        {out ? <State tone="neg" icon={AlertTriangle}>Out of stock</State>
-                          : state === "soon" ? <State tone="warn" icon={AlertTriangle}>Running out</State>
-                          : <State tone="warn" icon={AlertTriangle}>Running low</State>}</div>
-                    );
-                  })}
-                  {restock.length > 5 && (
-                    <button type="button" className="row" onClick={() => goTo("Inventory", { status: "attention" })}>
-                      <span className="row-title text-slate-500">and {restock.length - 5} more to restock</span><span /><span /><span />
-                    </button>
-                  )}
-                </div>
-              </Section>
-            )}
-
-            <Section title="Top sellers" note="Highest revenue items in this period">
-              {cur.top_items.length === 0 ? <p className="text-base text-slate-500">No itemised sales in this period.</p> : (
-                <div className="list">{cur.top_items.map((t) => (
-                  <button key={t.name} type="button" className="row" onClick={() => goTo("Products & Services", { q: t.name })}>
-                    <span className="row-title line-clamp-2" title={t.name}>{t.name}</span><span className="row-amount">{money(t.revenue)}</span>
-                    <span className="row-detail">{Number(t.quantity)} sold</span><span />
-                  </button>
-                ))}</div>
-              )}
-            </Section>
-
-            <Section title="Biggest expense categories" note="Share of expenses in this period">
-              {cur.top_expense_categories.length === 0 ? <p className="text-base text-slate-500">No expenses in this period.</p> : (
-                <div className="list">{cur.top_expense_categories.map((c) => {
-                  const share = cur.expenses.total > 0 ? Math.round((c.total / cur.expenses.total) * 100) : 0;
-                  return (
-                    <button key={c.name} type="button" className="row" onClick={() => goTo("Expenses", { ...range, cat: catId(c.name) })}>
-                      <span className="row-title line-clamp-2" title={c.name}>{c.name}</span><span className="row-amount">{money(c.total)}</span>
-                      <span className="col-span-2 mt-1.5 flex items-center gap-3">
-                        <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100"><span className="block h-full rounded-full bg-blue-500" style={{ width: `${share}%` }} /></span>
-                        <span className="w-10 text-right text-sm text-slate-500 tabular">{share}%</span>
-                      </span>
-                    </button>
-                  );
-                })}</div>
-              )}
-            </Section>
-          </div>
-        </div>
-      ) : null}
+        );
+      })() : null}
     </>
   );
 }
 
-function Section({ title, note, action, children }: { title: string; note?: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return (
-    <section className="min-w-0">
-      <div className="mb-3 flex items-baseline justify-between gap-3">
-        <div className="min-w-0"><h2 className="text-lg font-semibold">{title}</h2>{note && <p className="mt-0.5 text-sm text-slate-500">{note}</p>}</div>
-        {action && <div className="shrink-0">{action}</div>}
-      </div>
-      {children}
-    </section>
-  );
-}
-
-/** One balance: a plain-words title, the amount, a detail line and a state. The whole row opens the list behind the number. */
-function BalanceRow({ title, amount, detail, state, onOpen }: { title: string; amount: string; detail: string; state?: React.ReactNode; onOpen?: () => void }) {
-  const body = <><span className="row-title">{title}</span><span className="row-amount text-xl font-bold">{amount}</span><span className="row-detail">{detail}</span>{state ?? <span />}</>;
-  return onOpen ? <button type="button" className="row" onClick={onOpen}>{body}</button> : <div className="row">{body}</div>;
-}
-
-/** Change versus the previous period, in words. */
-function Change({ value, lowerIsBetter }: { value: number | null | undefined; lowerIsBetter?: boolean }) {
-  if (value == null) return <span />; // nothing to compare with
+/** Change versus the previous period, in words. With nothing to compare against, it says what the figure is instead. */
+function Change({ value, lowerIsBetter, fallback }: { value: number | null | undefined; lowerIsBetter?: boolean; fallback?: string }) {
+  if (value == null) return fallback ? <span className="text-slate-500">{fallback}</span> : <span />;
   if (value === 0) return <State tone="muted">Same as before</State>;
   const good = lowerIsBetter ? value < 0 : value > 0;
   return <State tone={good ? "pos" : "neg"} icon={value > 0 ? TrendingUp : TrendingDown}>{`${value > 0 ? "Up" : "Down"} ${Math.abs(value)}%`}</State>;

@@ -21,3 +21,6 @@ supabase/.temp
 
 # Graphify output: each person builds their own (graphify update .)
 graphify-out/
+
+# Browser test captures (Playwright MCP)
+.playwright-mcp/
