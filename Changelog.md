@@ -84,6 +84,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
 | D-23 | 2026-11-23 | One restock rule for every screen: an item needs restocking when it is out, at or below its reorder level, or (above the reorder level) runs out within 7 days by its sales rate. Each item is in exactly one of those three; the Overview and Inventory both use `restockState` in `lib/inventory.ts` | The Overview said "10 to restock" while Inventory said "6 running low, 1 out" (live audit, 23 Nov). Owner chose option A; turned down: Overview counting reorder level only (option B) | Yes |
 | D-24 | 2026-11-23 | Fast and slow movers reads `sale_items`, not `stock_movements` (deliberately unlike D-17); an item needs 3 selling days in BOTH 4-week windows before any trend is claimed; a move must be at least 25%; and if more than half of a window's quantity came from one line, no trend is given at all | Popularity and depletion are different questions. An owner asking "is the sisig selling?" does not want an answer about pork belly, so a dish is counted as itself; stock still counts it through its ingredients. The refusals are D-16's three-example bar applied per item, and a direct guard against the failure that has already bitten this project twice - one freak sale once projected PHP 10,000,138.33 for a Thursday | Yes |
+| D-25 | 2026-11-23 | Passwords are at least 8 characters, with no character-class rule, and an owner whose existing password is shorter is signed in and nudged, never refused | Length is the rule people can actually follow; a forced symbol makes a phone-typed password worse, and the leaked-password check that would catch the common ones is Supabase Pro, which this project does not have (owner, 23 Nov 2026). Turned down: 12 characters (too much friction for an SME owner at a counter) and requiring letters + digits. D-23 and D-24 are taken on unmerged branches | Yes |
 
 ## Mistakes and lessons
 
@@ -130,6 +131,16 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Security] Password minimum raised to 8, without locking out existing owners
+
+- **What changed:** the shortest password BizPilot accepts went from 6 characters to 8, on sign-up and on the reset screen alike, both now judging a password by one shared rule (`passwordProblem` / `newPasswordProblem` in `lib/password-reset.ts`). Before that, sign-in learned to handle Supabase's `weakPassword`: an owner whose password predates the new minimum is still signed in and gets a notice asking them to change it, instead of a refusal they cannot act on. No character-class rule was added.
+- **Why:** 6 was the Supabase default, never a decision (`Security.md` rule 25 says use the provider, not that its defaults are right). Found while going through the gaps the owner asked to close, 23 Nov 2026. Leaked-password protection, which is what actually catches `password1`, is a Supabase Pro feature and is not available (owner, 23 Nov 2026), so length is the only lever here.
+- **Feature / task:** gap-closing pass, task 52
+- **Files:** `lib/password-reset.ts`, `lib/password-reset.test.ts`, `components/AuthScreens.tsx`, `lib/workspace.tsx`
+- **Verified:** `npx tsc --noEmit` clean. `npm test` 75 of 76 pass; the one failure is the known `moneyShort` ICU test that only fails under Node and is already fixed on `fix/money-short` — it fails on `working` untouched and none of the files above are involved. New tests cover the 8-character rule, that sign-up and reset give the same verdict for the same password, and that the weak-password notice reads as a nudge rather than a failure. **Not checked:** the live sign-in path with a real short-password account, because the Supabase Auth minimum is still 6 so `weakPassword` never fires yet.
+- **How to undo:** commit `a7866ab` on `fix/password-rules`.
+- **Follow-up:** the owner needs to raise **Supabase Auth → Policies → Minimum password length to 8** in the dashboard; it is the setting that is actually enforced, and the app rule only stops the screen sending something the server would refuse. Until it is raised, new accounts are held to 8 by the app and to 6 by the server, which is safe but inconsistent. Not pushed: `fix/password-rules` is local, awaiting the owner's approval.
 
 ### 2026-11-23 — [Fixed] Migration 044 landed as a no-op; 046 actually closes the four helpers
 

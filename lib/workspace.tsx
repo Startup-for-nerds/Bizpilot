@@ -10,6 +10,7 @@ import { ALL_PERMS, roleTemplate, type PermKey, type Perms } from "./permissions
 import { computeCommissions, type CommissionRow } from "./commissions";
 import type { User } from "@supabase/supabase-js";
 import { explain } from "./errors";
+import { WEAK_PASSWORD_NOTICE } from "./password-reset";
 import { filterCustomers, filterExpenses, filterSales, localPage, PAGE_SIZE, type CustomerTotals, type CustomerWithStats, type ExpenseFilter, type ExpenseTotals, type Page, type PageResult, type SalesFilter, type SalesTotals } from "./paging";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
@@ -1165,8 +1166,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   const signIn = async (email: string, password: string) => {
     if (!supabase) return "Supabase is not configured.";
-    const { error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
-    return err ? err.message : null;
+    const { data, error: err } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (err) return err.message;
+    // Signed in, but the password predates the current minimum: a nudge, never a refusal (WEAK_PASSWORD_NOTICE).
+    if (data.weakPassword) setNotice(WEAK_PASSWORD_NOTICE);
+    return null;
   };
 
   const signUp = async (email: string, password: string) => {
