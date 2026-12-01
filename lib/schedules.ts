@@ -1,6 +1,6 @@
 import { demoSummary, type DashboardSummary } from "./dashboard";
 import { dayKey } from "./format";
-import type { Category, Expense, Sale } from "./types";
+import type { Category, Expense, Sale, SaleItem } from "./types";
 
 export type Frequency = "daily" | "weekly" | "monthly";
 export type Section = "sales" | "expenses" | "profit" | "cash" | "receivables";
@@ -67,11 +67,11 @@ export const MANUAL_PERIODS: { key: string; label: string; frequency: Frequency 
 ];
 
 /** Preview mode only: the same snapshot from sample rows. */
-export function demoReportSummary(sales: Sale[], expenses: Expense[], categories: Category[], from: string, to: string): ReportSummary {
-  const cur = demoSummary(sales, expenses, categories, from, to);
+export function demoReportSummary(sales: Sale[], expenses: Expense[], categories: Category[], from: string, to: string, lines: Record<string, SaleItem[]> = {}): ReportSummary {
+  const cur = demoSummary(sales, expenses, categories, from, to, lines);
   const days = Math.round((new Date(to).getTime() - new Date(from).getTime()) / 86400000) + 1;
   const pf = dayKey(addDays(new Date(from + "T00:00:00"), -days)), pt = dayKey(addDays(new Date(from + "T00:00:00"), -1));
-  const prv = demoSummary(sales, expenses, categories, pf, pt);
+  const prv = demoSummary(sales, expenses, categories, pf, pt, lines);
   return {
     from, to, sales: cur.sales, cash_received: cur.cash_received, outstanding: cur.outstanding, expenses: cur.expenses,
     gross_profit: cur.gross_profit, net_profit: cur.net_profit, top_items: cur.top_items, top_expense_categories: cur.top_expense_categories,

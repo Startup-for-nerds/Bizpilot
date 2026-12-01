@@ -1,5 +1,5 @@
 import { round2, toNumber } from "./format";
-import type { Category, Customer, Expense, Sale } from "./types";
+import type { Category, Customer, Expense, Sale, SaleItem } from "./types";
 import { expenseCategory } from "./expenses";
 
 /** Shapes returned by sales_report() and expense_report() (migration 008). */
@@ -41,11 +41,14 @@ const group = <T,>(rows: T[], key: (r: T) => string, val: (r: T) => number) => {
 };
 
 /** Preview mode only. Demo sales carry no line items, so there is no per-item breakdown and no product filter. */
-export function demoSalesReport(sales: Sale[], customers: Customer[], from: string, to: string, f: SalesReportFilter): SalesReportData {
+/** Preview mode only: the same report from the sample rows. `lines` are the sales' items, keyed by sale id. */
+export function demoSalesReport(sales: Sale[], customers: Customer[], from: string, to: string, f: SalesReportFilter, lines: Record<string, SaleItem[]> = {}): SalesReportData {
   const { granularity, bucket, keys } = buckets(from, to);
   const name = (id: string | null) => customers.find((c) => c.id === id)?.name ?? "Walk-in / no customer";
   const rows = sales.filter((s) => s.sale_date >= from && s.sale_date <= to && (!f.customerId || s.customer_id === f.customerId)
-    && (!f.status || (f.status === "owing" ? s.payment_status !== "paid" : s.payment_status === f.status)))
+    && (!f.status || (f.status === "owing" ? s.payment_status !== "paid" : s.payment_status === f.status))
+    // Migration 008: a product filter keeps the sales that contain that item, and the whole report narrows with it.
+    && (!f.productId || (lines[s.id] ?? []).some((i) => i.product_id === f.productId)))
     .sort((a, b) => b.sale_date.localeCompare(a.sale_date));
   const total = rows.reduce((t, s) => t + toNumber(s.amount), 0);
   const by = new Map<string, { v: number; n: number }>();
@@ -56,7 +59,19 @@ export function demoSalesReport(sales: Sale[], customers: Customer[], from: stri
       total: round2(total), received: round2(rows.reduce((t, s) => t + toNumber(s.amount_paid), 0)), balance: round2(rows.reduce((t, s) => t + toNumber(s.amount) - toNumber(s.amount_paid), 0)), average: rows.length ? round2(total / rows.length) : 0 },
     series: keys.map((k) => ({ day: k, sales: round2(by.get(k)?.v ?? 0), count: by.get(k)?.n ?? 0 })),
     by_customer: group(rows, (s) => name(s.customer_id), (s) => toNumber(s.amount)).slice(0, 10),
-    by_item: [],
+    by_item: (() => {
+      // Revenue is the line's share of what was actually charged, so the sale's discount is carried, as in 008.
+      const t = new Map<string, { item_type: string; quantity: number; revenue: number }>();
+      for (const s of rows)
+        for (const i of (lines[s.id] ?? []).filter((i) => !f.productId || i.product_id === f.productId)) {
+          const sub = toNumber(s.subtotal);
+          const net = sub ? (toNumber(i.line_total) * toNumber(s.amount)) / sub : 0;
+          const c = t.get(i.item_name) ?? { item_type: i.item_type, quantity: 0, revenue: 0 };
+          t.set(i.item_name, { item_type: c.item_type, quantity: c.quantity + toNumber(i.quantity), revenue: c.revenue + net });
+        }
+      return [...t.entries()].map(([name, v]) => ({ name, item_type: v.item_type, quantity: v.quantity, revenue: round2(v.revenue) }))
+        .sort((a, b) => b.revenue - a.revenue).slice(0, 10);
+    })(),
     rows: rows.slice(0, f.limit ?? 500).map((s) => ({ id: s.id, sale_date: s.sale_date, customer: name(s.customer_id), description: s.description, subtotal: toNumber(s.subtotal), discount_amount: toNumber(s.discount_amount), amount: toNumber(s.amount), amount_paid: toNumber(s.amount_paid), balance: round2(toNumber(s.amount) - toNumber(s.amount_paid)), payment_status: s.payment_status })),
   };
 }

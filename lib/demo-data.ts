@@ -1,6 +1,6 @@
 // Demo-mode sample data. Used ONLY when Supabase is not configured. Never shown to signed-in users.
 import { qa } from "./qa-data";
-import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, StaffMember, StockMovement, Supplier } from "./types";
+import type { AppointmentStaff, Project, EmployeeDetail, Appointment, Business, Category, Customer, Expense, Product, RecipeLine, Sale, SaleItem, StaffMember, StockMovement, Supplier } from "./types";
 
 const daysAgo = (n: number) => new Date(Date.now() - n * 86400000).toISOString();
 
@@ -34,6 +34,44 @@ const demoSale = (id: string, description: string, amount: number, paid: number,
 const HISTORY_DAYS = 70;
 const BY_WEEKDAY: Record<number, number> = { 1: 4200, 2: 3800, 3: 4600, 4: 5100, 5: 8800, 6: 9600, 0: 0 };
 
+/**
+ * What was actually in each demo sale.
+ *
+ * Every demo sale used to be shown as one invented line ("Counter sales, 1 x PHP 4,200"), so nothing in demo mode
+ * could be worked out per product: the stock run-out had to share usage out evenly by value across the shelf, which
+ * is why a t-shirt once read "62 a day". The lines below are the real thing on sample data, so the twins can read
+ * them the way the database functions read `sale_items`.
+ *
+ * A day's takings are the sum of its lines, never the other way round, so the two cannot disagree. The mix moves
+ * across the ten weeks on purpose: iced coffee climbs and the latte slides, far enough apart (the bar is 25%) that
+ * "fast and slow movers" has something true to find, while bottled water stays flat and the Thursday consultation
+ * is the same every week. The weekday shape above is unchanged - it now sets the day's volume rather than its
+ * takings directly, so Friday is still about twice a Monday and Sunday is still closed.
+ */
+export const DEMO_SALE_LINES: Record<string, SaleItem[]> = {};
+
+/** The handful of catalogue items the sample sales draw on. `demo-data.test.ts` holds these to DEMO_PRODUCTS. */
+const MENU = {
+  coffee: { id: "p1", name: "Iced Coffee 16oz", price: 120, cost: 42 as number | null },
+  latte: { id: "p7", name: "Caffe Latte", price: 140, cost: 33.3 as number | null },
+  water: { id: "p2", name: "Bottled Water 500ml", price: 25, cost: 14 as number | null },
+  advice: { id: "p3", name: "Business Consultation (1 hr)", price: 1500, cost: null as number | null },
+};
+type MenuItem = (typeof MENU)[keyof typeof MENU];
+
+const demoLine = (saleId: string, i: number, m: MenuItem, quantity: number, item_type: SaleItem["item_type"] = "product"): SaleItem => ({
+  id: `${saleId}-i${i}`, sale_id: saleId, product_id: m.id, item_name: m.name, item_type,
+  quantity, unit_price: m.price, unit_cost: m.cost, discount_amount: 0,
+  line_total: Math.round(m.price * quantity * 100) / 100,
+});
+const linesTotal = (items: SaleItem[]) => Math.round(items.reduce((n, i) => n + i.line_total, 0) * 100) / 100;
+
+/** Records a sale's lines and gives back what they come to, so an amount can never drift from its items. */
+const withLines = (saleId: string, items: SaleItem[]) => {
+  DEMO_SALE_LINES[saleId] = items;
+  return linesTotal(items);
+};
+
 const demoHistory = (): Sale[] => {
   const rows: Sale[] = [];
   for (let n = 4; n <= HISTORY_DAYS; n++) {
@@ -41,19 +79,46 @@ const demoHistory = (): Sale[] => {
     const base = BY_WEEKDAY[d.getDay()];
     if (!base) continue;                                   // Sunday: closed, so no row at all
     const wobble = ((n * 37) % 11) - 5;                    // -5..+5 per cent, fixed per day
-    const amount = Math.round((base * (1 + wobble / 100)) / 50) * 50;
-    rows.push(demoSale(`sh${n}`, "Counter sales", amount, amount, n, n % 3 === 0 ? "GCash" : "Cash"));
+    const target = base * (1 + wobble / 100);
+    // 1 on the most recent day, 0 eight weeks back: the two 4-week windows movers compares sit either side of 0.5,
+    // so a share written against `t` separates cleanly between them instead of averaging itself away.
+    const t = Math.max(0, Math.min(1, (56 - n) / 56));
+    const share = { coffee: 0.26 + 0.36 * t, latte: 0.44 - 0.32 * t, water: 0.06 };
+    const whole = share.coffee + share.latte + share.water;
+    const qty = (part: number, price: number) => Math.max(1, Math.round((target * (part / whole)) / price));
+    const id = `sh${n}`;
+    const items = [
+      demoLine(id, 1, MENU.coffee, qty(share.coffee, MENU.coffee.price)),
+      demoLine(id, 2, MENU.latte, qty(share.latte, MENU.latte.price)),
+      demoLine(id, 3, MENU.water, qty(share.water, MENU.water.price)),
+    ];
+    if (d.getDay() === 4) items.push(demoLine(id, 4, MENU.advice, 1, "service"));  // the standing Thursday booking
+    const amount = withLines(id, items);
+    // A day's roll-up, so the description says so; the breakdown is in the lines, as it is for a real sale.
+    rows.push(demoSale(id, "Counter sales", amount, amount, n, n % 3 === 0 ? "GCash" : "Cash"));
   }
-  // The freak order the median has to ignore. 38 days back lands on a weekday in every week of the year.
+  // The freak order the median has to ignore. 38 days back lands on a weekday in every week of the year. It is one
+  // custom line, as a real one-off would be: it belongs to no product, so movers correctly never counts it.
+  DEMO_SALE_LINES["sh-big"] = [{
+    id: "sh-big-i1", sale_id: "sh-big", product_id: null, item_name: "Catering, office party (50 pax)",
+    item_type: "custom", quantity: 1, unit_price: 95000, unit_cost: null, discount_amount: 0, line_total: 95000,
+  }];
   rows.push(demoSale("sh-big", "Catering order, office party", 95000, 95000, 38, "Bank transfer", "u2"));
   return rows;
 };
 
+// The four recent sales, each with lines that come to the amount it has always had (the owner's test checklist
+// looks for "3850", so these four amounts are fixed and the lines are chosen to match them).
+const S1 = withLines("s1", [demoLine("s1", 1, MENU.coffee, 50), demoLine("s1", 2, MENU.latte, 40), demoLine("s1", 3, MENU.water, 48)]);
+const S2 = withLines("s2", [demoLine("s2", 1, MENU.coffee, 30), demoLine("s2", 2, MENU.latte, 15), demoLine("s2", 3, MENU.water, 30)]);
+const S3 = withLines("s3", [demoLine("s3", 1, MENU.advice, 6, "service"), demoLine("s3", 2, MENU.water, 8)]);
+const S4 = withLines("s4", [demoLine("s4", 1, MENU.coffee, 20), demoLine("s4", 2, MENU.latte, 10), demoLine("s4", 3, MENU.water, 2)]);
+
 export const DEMO_SALES: Sale[] = qa("sales", [
-  { ...demoSale("s1", "Website order #1048", 12800, 12800, 0, "GCash", "u1"), project_id: "pj1" },
-  { ...demoSale("s2", "Walk-in purchase", 6450, 6450, 1, "Cash"), staff_id: "st2" },
-  { ...demoSale("s3", "Service package", 9200, 4000, 2, "Bank transfer", "u2"), staff_id: "st1" },
-  { ...demoSale("s4", "Product order #1045", 3850, 0, 3, "Cash", "u1"), project_id: "pj1" },
+  { ...demoSale("s1", "Website order #1048", S1, S1, 0, "GCash", "u1"), project_id: "pj1" },
+  { ...demoSale("s2", "Walk-in purchase", S2, S2, 1, "Cash"), staff_id: "st2" },
+  { ...demoSale("s3", "Service package", S3, 4000, 2, "Bank transfer", "u2"), staff_id: "st1" },
+  { ...demoSale("s4", "Product order #1045", S4, 0, 3, "Cash", "u1"), project_id: "pj1" },
   ...demoHistory(),
 ]);
 

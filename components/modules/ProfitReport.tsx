@@ -203,7 +203,7 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
           <section className="card overflow-hidden print:break-inside-avoid">
             <div className="border-b border-slate-100 p-5"><h2 className="font-bold">Profit per product or service</h2>
               <p className="mt-1 text-xs text-slate-400">Revenue after the sale discount, minus the cost price saved when sold. Most profitable first.</p></div>
-            {items.length === 0 ? <EmptyState icon={Coins} title="No itemised sales" text={business?.id === "demo" ? "Item-level data is not available in preview mode." : "Record sales with items in this period to see profit per product or service."} /> : (
+            {items.length === 0 ? <EmptyState icon={Coins} title="No itemised sales" text="Record sales with items in this period to see profit per product or service." /> : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-slate-50 text-sm font-semibold text-slate-500"><tr>

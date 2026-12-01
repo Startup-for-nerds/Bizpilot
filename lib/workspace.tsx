@@ -14,7 +14,7 @@ import { WEAK_PASSWORD_NOTICE } from "./password-reset";
 import { filterCustomers, filterExpenses, filterSales, localPage, PAGE_SIZE, type CustomerTotals, type CustomerWithStats, type ExpenseFilter, type ExpenseTotals, type Page, type PageResult, type SalesFilter, type SalesTotals } from "./paging";
 import { isSupabaseConfigured, supabase } from "./supabase";
 import { useBusinessTable, type TableState } from "./useBusinessTable";
-import { DEMO_APPOINTMENT_STAFF,
+import { DEMO_SALE_LINES, DEMO_APPOINTMENT_STAFF,
   DEMO_BUSINESS, DEMO_CATEGORIES, DEMO_CUSTOMERS, DEMO_EXPENSES, DEMO_MOVEMENTS, DEMO_PRODUCTS, DEMO_RECIPE_LINES, DEMO_SALES, DEMO_SUPPLIERS, DEMO_STAFF, DEMO_APPOINTMENTS, DEMO_EMPLOYEE_DETAILS, DEMO_PROJECTS,
 } from "./demo-data";
 import { extFor, prepareForUpload } from "./receipts";
@@ -208,10 +208,14 @@ type Workspace = {
 
 const round = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** Seeded demo sales have no stored lines: show them as a single line plus one payment. */
+/**
+ * What a demo sale contained. The sample sales carry real lines (`DEMO_SALE_LINES`); the dev-only QA variants in
+ * `lib/qa-data.ts` replace the sales wholesale and have none, so those still show as a single custom line.
+ */
 function demoFallback(sale: Sale): SaleDetail {
+  const items = DEMO_SALE_LINES[sale.id];
   return {
-    items: [{ id: `${sale.id}-i`, sale_id: sale.id, product_id: null, item_name: sale.description, item_type: "custom", quantity: 1, unit_price: sale.subtotal, unit_cost: null, discount_amount: 0, line_total: sale.subtotal }],
+    items: items ?? [{ id: `${sale.id}-i`, sale_id: sale.id, product_id: null, item_name: sale.description, item_type: "custom", quantity: 1, unit_price: sale.subtotal, unit_cost: null, discount_amount: 0, line_total: sale.subtotal }],
     payments: sale.amount_paid > 0 ? [{ id: `${sale.id}-p`, sale_id: sale.id, amount: sale.amount_paid, method: sale.payment_method ?? "Cash", paid_at: sale.sale_date }] : [],
   };
 }
@@ -227,7 +231,7 @@ export function useWorkspace() {
 export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const isDemo = !isSupabaseConfigured;
   // Demo mode becomes "ready" after the first render, so the server and browser render the same thing first
-  // (the dev-only QA data switch in lib/qa-data.tsx reads the address, which only the browser knows).
+  // (the dev-only QA data switch in lib/qa-data.ts reads the address, which only the browser knows).
   const [status, setStatus] = useState<Status>("loading");
   useEffect(() => { if (isDemo) setStatus("ready"); }, [isDemo]);
   const [user, setUser] = useState<User | null>(null);
@@ -496,7 +500,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   // ---- Dashboard summary
   const dashboard: Workspace["dashboard"] = async (from, to) => {
-    if (isDemo) return { error: null, data: demoSummary(sales.rows, expenses.rows, categories.rows, from, to) };
+    if (isDemo) return { error: null, data: demoSummary(sales.rows, expenses.rows, categories.rows, from, to, DEMO_SALE_LINES) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("dashboard_summary", { p_business_id: business.id, p_from: from, p_to: to });
     if (err) return { error: err.code === "PGRST202" ? "The dashboard function is missing. Run supabase/migrations/005_dashboard_summary.sql in Supabase (see README)." : explain(err) };
@@ -505,7 +509,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
 
   // ---- Profit report
   const profitReport: Workspace["profitReport"] = async (from, to, detail = true) => {
-    if (isDemo) return { error: null, data: demoProfit(sales.rows, expenses.rows, categories.rows, from, to, detail) };
+    if (isDemo) return { error: null, data: demoProfit(sales.rows, expenses.rows, categories.rows, from, to, detail, DEMO_SALE_LINES) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("profit_report", { p_business_id: business.id, p_from: from, p_to: to, p_detail: detail });
     if (err) return { error: err.code === "PGRST202" ? "The profit report function is missing. Run supabase/migrations/006_profit_report.sql in Supabase (see README)." : explain(err) };
@@ -517,7 +521,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     if (isDemo) {
       const r = await reportRuns.create({
         schedule_id: null, schedule_name: null, frequency, period_from: from, period_to: to, trigger: "manual", status: "generated",
-        summary: demoReportSummary(sales.rows, expenses.rows, categories.rows, from, to), sections, recipients: [], attempts: 0, last_error: null, sent_at: null,
+        summary: demoReportSummary(sales.rows, expenses.rows, categories.rows, from, to, DEMO_SALE_LINES), sections, recipients: [], attempts: 0, last_error: null, sent_at: null,
       });
       return { error: r.error, id: r.row?.id };
     }
@@ -544,7 +548,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     return { error: null, data: data as unknown as CashFlowData };
   };
   const salesReport: Workspace["salesReport"] = async (from, to, f = {}) => {
-    if (isDemo) return { error: null, data: demoSalesReport(sales.rows, customers.rows, from, to, f) };
+    if (isDemo) return { error: null, data: demoSalesReport(sales.rows, customers.rows, from, to, f, DEMO_SALE_LINES) };
     if (!supabase || !business) return { error: "No active business workspace." };
     const { data, error: err } = await supabase.rpc("sales_report", { p_business_id: business.id, p_from: from, p_to: to, p_customer_id: f.customerId || null, p_product_id: f.productId || null, p_status: f.status || null, p_row_limit: f.limit ?? 500 });
     if (err) return { error: err.code === "PGRST202" ? "The sales report function is missing. Run supabase/migrations/008_sales_expense_reports.sql in Supabase (see README)." : explain(err) };

@@ -1,5 +1,5 @@
 import { dayKey, round2, toNumber } from "./format";
-import type { Category, Expense, Sale } from "./types";
+import type { Category, Expense, Sale, SaleItem } from "./types";
 
 /** Shape returned by the database function dashboard_summary() (see migration 005). */
 export type DashboardSummary = {
@@ -59,10 +59,12 @@ export function pctChange(current: number, previous: number): number | null {
 }
 
 /**
- * Preview-mode only: builds the same summary from the in-memory demo rows.
- * (Connected mode never does this; the database computes it.) Item costs are unknown in demo data.
+ * Preview-mode only: builds the same summary from the in-memory demo rows. (Connected mode never does this; the
+ * database computes it.) `lines` are the sale's items: with them, cost of goods, best sellers and the cost-coverage
+ * figure are worked out exactly as `dashboard_summary` does in migration 005. Rows with no lines - the dev-only QA
+ * variants - still get everything that does not need items.
  */
-export function demoSummary(sales: Sale[], expenses: Expense[], categories: Category[], from: string, to: string): DashboardSummary {
+export function demoSummary(sales: Sale[], expenses: Expense[], categories: Category[], from: string, to: string, lines: Record<string, SaleItem[]> = {}): DashboardSummary {
   const days = Math.round((fromKey(to).getTime() - fromKey(from).getTime()) / 86400000) + 1;
   const granularity = days > 92 ? "month" : "day";
   const bucket = (k: string) => (granularity === "day" ? k : `${k.slice(0, 7)}-01`);
@@ -83,16 +85,37 @@ export function demoSummary(sales: Sale[], expenses: Expense[], categories: Cate
   const recentE = [...expenses].sort((a, b) => b.expense_date.localeCompare(a.expense_date)).slice(0, 5);
   const owing = sales.filter((x) => toNumber(x.amount) > toNumber(x.amount_paid));
 
+  // Cost of goods, best sellers and cost coverage, the way migration 005 works them out of sale_items. A line's
+  // share of the sale ("net") carries the sale's discount, so coverage is measured on what was actually charged.
+  const salesTotal = s.reduce((t, x) => t + toNumber(x.amount), 0);
+  let cogs = 0;
+  const covered = { net: 0, withCost: 0, missing: 0 };
+  const itemTotals = new Map<string, { revenue: number; quantity: number }>();
+  for (const x of s) {
+    const subtotal = toNumber(x.subtotal);
+    for (const i of lines[x.id] ?? []) {
+      const qty = toNumber(i.quantity);
+      cogs += qty * toNumber(i.unit_cost);
+      const t = itemTotals.get(i.item_name) ?? { revenue: 0, quantity: 0 };
+      itemTotals.set(i.item_name, { revenue: t.revenue + toNumber(i.line_total), quantity: t.quantity + qty });
+      if (i.item_type !== "product") continue;
+      const net = subtotal ? (toNumber(i.line_total) * toNumber(x.amount)) / subtotal : 0;
+      covered.net += net;
+      if (i.unit_cost == null) covered.missing += 1; else covered.withCost += net;
+    }
+  }
+
   return {
     granularity, from, to,
     sales: { total: round2(s.reduce((t, x) => t + toNumber(x.amount), 0)), count: s.length, discounts: round2(s.reduce((t, x) => t + toNumber(x.discount_amount), 0)) },
     cash_received: round2(s.reduce((t, x) => t + toNumber(x.amount_paid), 0)), // demo approximation: payments are not tracked by date here
     outstanding: { total: round2(owing.reduce((t, x) => t + toNumber(x.amount) - toNumber(x.amount_paid), 0)), count: owing.length },
     expenses: { total: round2(e.reduce((t, x) => t + toNumber(x.amount), 0)), count: e.length },
-    gross_profit: { cogs: 0, profit: round2(s.reduce((a, x) => a + toNumber(x.amount), 0)), coverage_pct: null, missing_cost_items: 0 }, // demo rows carry no item costs
-    net_profit: round2(s.reduce((a, x) => a + toNumber(x.amount), 0) - e.reduce((a, x) => a + toNumber(x.amount), 0)),
+    gross_profit: { cogs: round2(cogs), profit: round2(salesTotal - cogs), coverage_pct: covered.net === 0 ? null : Math.round((100 * covered.withCost) / covered.net * 10) / 10, missing_cost_items: covered.missing },
+    net_profit: round2(salesTotal - cogs - e.reduce((a, x) => a + toNumber(x.amount), 0)),
     series: keys.map((k) => ({ day: k, sales: round2(salesBy.get(k) ?? 0), expenses: round2(expBy.get(k) ?? 0) })),
-    top_items: [],
+    top_items: [...itemTotals.entries()].sort((a, b) => b[1].revenue - a[1].revenue).slice(0, 5)
+      .map(([name, t]) => ({ name, revenue: round2(t.revenue), quantity: t.quantity })),
     top_expense_categories: [...catTotals.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5).map(([name, total]) => ({ name, total: round2(total) })),
     recent_sales: recentS.map((x) => ({ id: x.id, description: x.description, amount: toNumber(x.amount), sale_date: x.sale_date, payment_status: x.payment_status })),
     recent_expenses: recentE.map((x) => ({ id: x.id, description: x.description, amount: toNumber(x.amount), expense_date: x.expense_date, category: categories.find((c) => c.id === x.category_id)?.name ?? "Uncategorized" })),
