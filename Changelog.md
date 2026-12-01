@@ -132,6 +132,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-02 — [Security] Migration 046 applied to the live project; merged screens checked
+
+- **What changed:** `046_close_public_helper_grants.sql` applied to the live project through the Supabase connector. Grants only, no data touched.
+- **Why:** owner's request, 2 Dec 2026 ("migrate it and check screens").
+- **Feature / task:** gap-closing pass, task 53.
+- **Verified:** before: live had 044 and 045 but not 046, and the four helpers carried the PUBLIC grant (`anon` could run them) while `can_read_evaluation_file` held its own `anon` grant, exactly as the file assumes. After: `is_business_member`, `has_business_role`, `can_view_evaluation` and `is_assigned_to_appointment` read `{postgres, authenticated, service_role}`, `anon` cannot run them and `authenticated` still can; `can_read_evaluation_file` unchanged. The Supabase security advisor now lists only the three functions meant for signed-out visitors (`can_read_evaluation_file`, `get_business_invite`, `get_shared_evaluation`). Screens, demo mode on the dev server: Overview and Insights render with no console errors; units read "8 cups", "24 bottles", "12 L"; movers reads "60 cups … against 30 cups"; the Backstage PH variant (`?data=backstage`) shows its own name, movers and Stock card; no horizontal overflow at 375px. **Not checked:** dark mode, signed-in live screens, and a real `/join` or `/share` link after 046 (the scratch test said they do not touch these helpers).
+- **How to undo:** `grant execute on function public.is_business_member(uuid) to public;` and the same for the other three.
+- **Follow-up:** Supabase Auth → Policies → Minimum password length is still the server default (see the password entry); raising it to 8 is a dashboard setting for the owner.
+
 ### 2026-12-02 — [Changed] Seven 23 Nov branches merged into `working`; attack leftovers removed from `main`
 
 - **What changed:** merged into `working`, in this order: `feat/product-movers`, `fix/money-short`, `fix/anon-grants`, `fix/password-rules`, `fix/demo-line-items`, `fix/test-fidelity`, and the BACKSTAGE PH persona from `demo/backstage-ph`. Conflicts: the Changelog (both sides kept; D-23, D-24, D-25 in order); `lib/analytics.ts` imports (both kept); test-fidelity's `qtyUnit` ("3 cups") applied on top of `working`'s `rateLabel`, D-23 restock rule and two-line names in `StockRow`, the Overview Stock card and Insights. The movers sentence now uses `qtyUnit` too, which removes the "60 cup" wart noted in the movers entry. `demo/backstage-ph` was not merged as it stands: it carries an old copy of movers numbered 043, which clashes with the live 043. Only its three persona commits were ported (on `merge/backstage-ph`), with its demo switch option moved into `components/QaDataSwitch.tsx` (where the switch now lives) and its Stock card fed the real demo line items. Separately, `main` lost the Font Awesome files left over from the November attack upload (`209af1d`); nothing referenced them.
