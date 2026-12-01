@@ -59,6 +59,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 
 | # | Date | Decision | Why | Still stands? |
 | --- | --- | --- | --- | --- |
+| 2026-11-23 | Migration 044 was written saying its safety was "checked rather than assumed", but the check probed `public` tables only. Revoking `can_read_evaluation_file` turned an anonymous read of the evaluations storage bucket from 0 rows into `permission denied` | A policy on `storage.objects` is granted to `anon` on purpose and calls that helper; the probe never looked outside `public` | When the claim is "nothing changes for this role", enumerate everything that role can reach, every schema, rather than the part that came to mind. Prove it by diffing two seeded databases, one with the change and one without | Caught before it reached the live project; 044 now keeps that grant and the probe covers `public` and `storage` (30 tables, identical both ways) |
 | D-01 | 2026-11-13 | Analytics is the product; launch focus is retail and restaurants/cafes | Owner decision; see `PROJECT_ROADMAP.md` | Yes |
 | D-02 | 2026-11-16 | Paging base is `kirky-dog`'s migration 030; `abib`'s migration 024 (list search) is not merged | 024's product search reads cost prices that migration 027 hides; 030 is already on the live project | Yes |
 | D-03 | 2026-11-16 | `abib`'s new look (design system v2) goes into `working` | Approved by the owner | Yes |
@@ -129,6 +130,24 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-11-23 — [Fixed] Migration 044 landed as a no-op; 046 actually closes the four helpers
+
+- **What changed:** 044 was applied to the live project and changed nothing, because `anon` never held a grant of its own on the four helpers. They carry the PUBLIC grant Postgres gives every new function, and `anon` inherits it — `{=X/postgres, postgres=X, authenticated=X, service_role=X}`, where the empty left-hand side is PUBLIC. A helper this project closed properly, `has_perm`, has no PUBLIC entry at all. `046_close_public_helper_grants.sql` revokes from PUBLIC and re-grants to `authenticated` and `service_role` explicitly. 044 itself was also corrected before it was applied: it had revoked `can_read_evaluation_file`, which must stay, and now keeps it. `npm test` deletes `.test-build` before running, because the note added on 19 Nov did not stop the same stale-build confusion happening again today.
+- **Why:** found by checking the live grants after applying 044 rather than trusting that applying it had done something, 23 Nov 2026.
+- **Feature / task:** gap-closing pass, task 53
+- **Files:** `supabase/migrations/046_close_public_helper_grants.sql` (new), `supabase/migrations/044_close_anon_helper_grants.sql`, `Changelog.md`, `package.json`
+- **Verified:** two seeded databases built from all 46 migrations in the live order, one with 046 and one without, each probed as `anon` and as `authenticated` across every table those roles can select in `public` and `storage`. `authenticated`: identical on all 31 tables. `anon`: identical on 23, and on 8 (`businesses`, `business_members`, `evaluations`, `evaluation_access_log`, `member_permissions`, `notification_preferences`, `recipe_lines`, `unit_conversions`) a read that returns 0 rows today becomes `permission denied for function`. No data is reachable either way. The signed-out pages were read to check none of them touches those tables: `/join` and `/share` use `get_business_invite` and `get_shared_evaluation`, the share file comes from the `open-shared-evaluation` Edge Function on the service role, and the workspace loads nothing until there is a user. **Not applied to live** — it is a behaviour change for signed-out callers and the owner should decide.
+- **How to undo:** `grant execute on function public.is_business_member(uuid) to public;` and the same for the other three.
+- **Follow-up:** the owner's call on whether to apply 046.
+
+### 2026-11-23 — [Changed] Migrations 044 and 045 applied to the live project
+
+- **What changed:** `044_close_anon_helper_grants.sql` and `045_product_movers.sql` applied to the live project through the Supabase connector, at the owner's request. No data changed; 045 adds one function and 044 only moves grants.
+- **Why:** owner's request, 23 Nov 2026 ("apply what you need to apply").
+- **Feature / task:** fast and slow movers; anon grants.
+- **Verified:** before applying, all 45 migrations were built from empty in the live order on a scratch Postgres 16, the attack suite passed 260 of 260, the movers suite matched every MUST_BE assertion (1 rising, 1 falling, 2 steady, 1 new, 1 stopped, 1 too_few_sales, 1 one_off, 8 items), and Binsoy's own 043 suite reported its 72 results identical with 044 and 045 present. After applying, `product_movers` was called on the live "test business" as its owner: 5 items read `new`, and "dubai chewie" — 90 units in the recent window against 1 in the prior — correctly reads `too_few_sales` with no percentage, where a naive version would have claimed +8,900%. The grant check afterwards is what exposed 044 as a no-op (entry above).
+- **How to undo:** `drop function public.product_movers(uuid, int, date);` for 045; 044 changed nothing to undo.
 
 ### 2026-11-23 — [Added] Fast and slow movers (migration 045)
 
