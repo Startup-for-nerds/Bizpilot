@@ -377,6 +377,12 @@ test("a tiny quantity is never shown as zero", () => {
 test("chart axes use compact amounts, so a long one is never cut off", () => {
   assert.equal(moneyShort(120000000), "₱120M");
   assert.equal(moneyShort(2500), "₱2.5K");
+  // A whole amount keeps no decimal. Without minimumFractionDigits: 0 the currency style's own minimum (2 for
+  // PHP) is clamped to the maximum of 1 and Node's ICU forces a decimal, which is what made this test fail.
+  // Chromium never did, so no user saw "₱0.0" - this pins the two to the same answer.
+  assert.equal(moneyShort(0), "₱0");
+  assert.equal(moneyShort(999), "₱999");
+  assert.equal(moneyShort(1500000), "₱1.5M");
 });
 
 test("closed days are listed the way a person writes them", () => {
