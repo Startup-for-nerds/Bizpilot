@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { accuracyLabel, basedOnLabel, basisLabel, demoForecast, demoStockRunout, forecastWait, hasProjection, listOr, manilaToday, simpleCaveat, stockTiming, trimQty, weekdayName, type Forecast, type StockItem } from "./analytics";
+import { accuracyLabel, basedOnLabel, basisLabel, classifyMover, demoForecast, demoMovers, demoStockRunout, forecastWait, hasProjection, listOr, manilaToday, simpleCaveat, stockTiming, trimQty, weekdayName, type Forecast, type StockItem } from "./analytics";
 import { moneyShort } from "./format";
 import type { Product, Sale } from "./types";
 
@@ -410,4 +410,71 @@ test("no trend is claimed without an earlier 4 weeks, and the heading says what 
   const full = demoForecast(steady(1000, 70), 7, NOW);
   assert.equal(full.trend, 1);
   assert.equal(basedOnLabel(full, (s) => s), `Based on 8 weeks to ${full.to}`);
+});
+
+/* ---------------- fast and slow movers (migration 045) ---------------- */
+
+const mover = (o: Partial<Parameters<typeof classifyMover>[0]>) => classifyMover({
+  recentQty: 60, priorQty: 30, recentDays: 3, priorDays: 3, recentBiggest: 20, priorBiggest: 10, ...o,
+});
+
+test("a real move is called a move, in both directions", () => {
+  assert.equal(mover({}), "rising");                                        // 30 -> 60
+  assert.equal(mover({ recentQty: 32, priorQty: 80, recentDays: 4, priorDays: 4,
+                       recentBiggest: 8, priorBiggest: 20 }), "falling");   // 80 -> 32
+});
+
+test("a small change is steady, because the wording must not outrun the arithmetic", () => {
+  // 20 -> 23 is noise. The bar is 25%.
+  assert.equal(mover({ recentQty: 23, priorQty: 20, recentBiggest: 8, priorBiggest: 7 }), "steady");
+  assert.equal(mover({ recentQty: 24, priorQty: 20, recentBiggest: 8, priorBiggest: 7 }), "steady");
+  assert.equal(mover({ recentQty: 25, priorQty: 20, recentBiggest: 9, priorBiggest: 7 }), "rising");
+});
+
+test("one catering order cannot make an item look like it is selling faster", () => {
+  // THE case this feature exists to get right. 5 a week before, 5 a week since, plus one order of 100.
+  // Raw arithmetic says 15 -> 115, a 666% rise. Nothing about the shop changed.
+  assert.equal(mover({ recentQty: 115, priorQty: 15, recentDays: 4, priorDays: 3,
+                       recentBiggest: 100, priorBiggest: 5 }), "one_off");
+});
+
+test("...but a shop that really does sell in bulk is judged normally", () => {
+  // Every order is large; no single one is half the window. This is ordinary trade, not one order.
+  assert.equal(mover({ recentQty: 300, priorQty: 300, recentDays: 3, priorDays: 3,
+                       recentBiggest: 100, priorBiggest: 100 }), "steady");
+  assert.equal(mover({ recentQty: 600, priorQty: 300, recentDays: 6, priorDays: 3,
+                       recentBiggest: 100, priorBiggest: 100 }), "rising");
+});
+
+test("a dominant order in the EARLIER window is caught too", () => {
+  // Otherwise last month's one big order makes an ordinary month look like a collapse.
+  assert.equal(mover({ recentQty: 15, priorQty: 115, recentDays: 3, priorDays: 4,
+                       recentBiggest: 5, priorBiggest: 100 }), "one_off");
+});
+
+test("three selling days in each window, or no trend at all", () => {
+  assert.equal(mover({ priorDays: 2 }), "too_few_sales");
+  assert.equal(mover({ recentDays: 2 }), "too_few_sales");
+  assert.equal(mover({ recentDays: 3, priorDays: 3 }), "rising");
+});
+
+test("nothing to compare against is said plainly, not guessed at", () => {
+  assert.equal(mover({ priorQty: 0, priorDays: 0, priorBiggest: 0 }), "new");
+  assert.equal(mover({ recentQty: 0, recentDays: 0, recentBiggest: 0 }), "stopped");
+});
+
+test("a percentage appears only where a trend was actually claimed", () => {
+  const m = demoMovers([
+    { id: "a", name: "A", unit: "pc", selling_price: 10, is_active: true },
+    { id: "b", name: "B", unit: "pc", selling_price: 10, is_active: true },
+    { id: "c", name: "C", unit: "pc", selling_price: 10, is_active: true },
+    { id: "d", name: "D", unit: "pc", selling_price: 10, is_active: true },
+    { id: "e", name: "E", unit: "pc", selling_price: 10, is_active: true },
+  ] as unknown as Parameters<typeof demoMovers>[0], NOW);
+  for (const i of m.items) {
+    const claimed = i.status === "rising" || i.status === "falling" || i.status === "steady";
+    assert.equal(i.change_percent != null, claimed,
+      `${i.status} should ${claimed ? "" : "not "}carry a percentage`);
+  }
+  assert.ok(m.items.some((i) => i.status === "one_off"), "the demo must show the one-order case");
 });

@@ -82,6 +82,7 @@ A short index of every choice worth remembering. The full reasoning is in the ma
 | D-21 | 2026-11-22 | A stock run-out time over 365 days reads "1 year+" / "more than a year of stock", with no date; under a day reads "Today". "Running out" (amber) only at 7 days or fewer, otherwise "In stock" | A run-out date centuries away (Jul 2939) and "0 days" for an item still on the shelf both mislead (owner, 22 Nov 2026) | Yes |
 | D-22 | 2026-11-22 | The "Get started" card shows only to owners, admins and managers; staff never see it | Option A. Option B (staff see it until the business has a product) was turned down because staff without "See all sales" would keep seeing "Record your first sale" | Yes |
 | D-23 | 2026-11-23 | One restock rule for every screen: an item needs restocking when it is out, at or below its reorder level, or (above the reorder level) runs out within 7 days by its sales rate. Each item is in exactly one of those three; the Overview and Inventory both use `restockState` in `lib/inventory.ts` | The Overview said "10 to restock" while Inventory said "6 running low, 1 out" (live audit, 23 Nov). Owner chose option A; turned down: Overview counting reorder level only (option B) | Yes |
+| D-24 | 2026-11-23 | Fast and slow movers reads `sale_items`, not `stock_movements` (deliberately unlike D-17); an item needs 3 selling days in BOTH 4-week windows before any trend is claimed; a move must be at least 25%; and if more than half of a window's quantity came from one line, no trend is given at all | Popularity and depletion are different questions. An owner asking "is the sisig selling?" does not want an answer about pork belly, so a dish is counted as itself; stock still counts it through its ingredients. The refusals are D-16's three-example bar applied per item, and a direct guard against the failure that has already bitten this project twice - one freak sale once projected PHP 10,000,138.33 for a Thursday | Yes |
 
 ## Mistakes and lessons
 
@@ -129,6 +130,57 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-11-23 — [Added] Fast and slow movers (migration 045)
+
+> Numbered 045, not 043: Binsoy took 043 for `043_reports_read_lines_once` and applied it to the live project on 23 Nov while this work was still local, and 044 is `044_close_anon_helper_grants` on `fix/anon-grants`. Nothing in the migration changed with the renumber.
+
+- **What this is:** analytics 3 of the six planned for launch. For every product, whether it is selling faster or
+  slower than it was four weeks ago — and, just as often, a plain statement that it cannot be said yet.
+- **Where the numbers come from:** `sale_items`, **not** `stock_movements`. This is a deliberate departure from
+  D-17, which sends days-of-stock-left to the movements table, because the two are asking different questions.
+  Stock depletion is about what left the shelf, so a dish must be counted through its ingredients. Popularity is
+  about what a customer chose, so a dish must be counted as itself — an owner asking "is the sisig selling?" does
+  not want an answer about pork belly.
+- **The verdicts:** `rising`, `falling`, `steady`, `new`, `stopped`, `one_off`, `too_few_sales`. The last three
+  are refusals, and they are shown rather than hidden: an owner who cannot find an item on this screen will
+  assume the screen is broken.
+- **When it refuses, which is the part that matters.** Three selling days in **both** windows before any trend
+  (D-16's bar, per item). A move of at least 25%, because 20 units to 23 is noise. And no trend at all when more
+  than half a window's quantity came from a single line.
+- **That last rule took two attempts, and the test is what caught it.** The first draft re-ran the comparison
+  with each window's biggest line removed and asked whether the two runs agreed. That passed the catering-order
+  trap and **failed the opposite case**: a shop selling three sacks of rice every week, in both windows, came out
+  as "one large order" when nothing of the sort had happened — because trimming the earlier window distorted a
+  window that had no outlier in it. The rule that holds is simpler and has no such edge: **no single line may be
+  more than half a window.** Both cases now have their own test, in SQL and in TypeScript.
+- **Ordering is part of the feature.** What moved comes first, loudest change at the top; then what has stopped,
+  which is money sitting on a shelf; then new and steady; then the two "we cannot say" groups.
+- **Permissions:** the same two the forecast needs. This reads every sale in the business, so a cashier limited
+  to their own sales must not be able to read the whole order book one product at a time. Tested on its own.
+- **Feature / task:** Stage 2, analytics 3 of 6.
+- **Files:** `supabase/migrations/045_product_movers.sql`, `supabase/tests/20_test_045_product_movers.sql`,
+  `lib/analytics.ts` (`classifyMover` is shared with the demo twin so the rules are unit-testable),
+  `lib/analytics.test.ts`, `components/modules/Insights.tsx`.
+- **Demo mode note worth keeping.** Demo sales carry no product line items at all — `workspace.tsx` fabricates a
+  single custom line with no product — so unlike the forecast twin this cannot be computed from demo sales.
+  Each product gets a fixed profile which is then put through the **same** `classifyMover` the database uses, so
+  the rules on screen are real even though the quantities are invented. The profile order is deliberate: "stopped
+  selling" sits last, because the stock card on the same screen draws its items from the front of the same list,
+  and demo mode was showing one card saying an item had not sold in 4 weeks directly above another saying it runs
+  out in 2 days. A demo that argues with itself reads as a broken product.
+- **Verified:** 38 migrations from an empty database, 045 re-applied safely, **12 SQL test groups** covering every
+  verdict and both halves of the bulk-order trap, all eight earlier suites still pass, **attack suite 261 of 261**
+  — it went up by one because the suite discovers analytics functions automatically and confirmed an outsider is
+  refused. **8 new TypeScript tests**, typecheck clean, production build, and a browser check at 1280px and 360px
+  in light and dark with no console errors and no horizontal overflow.
+- **Two things the browser caught** that no test would have: the neutral badges were rendering a `Minus` icon that
+  read as a stray dash ("– New"), and the demo contradiction described above.
+- **Known wart, not introduced here:** units are shown exactly as the owner typed them, so a countable unit reads
+  "60 cup" rather than "60 cups". The rest of the app does the same ("Stock: 8 cup"), so this was left alone
+  rather than fixed in one screen only. Worth a single app-wide decision.
+- **Verified since:** applied to the live project on 23 Nov 2026 and called on live data; see the "Migrations 044 and 045 applied" entry on `fix/anon-grants`. Owner check: checklist section 48.
+- **How to undo:** `drop function public.product_movers(uuid, int, date);`. Nothing else reads it, and the screen
+  hides the section when the call fails.
 ### 2026-11-23 — [Changed] Migration 043 applied to the live project
 
 - **What changed:** `043_reports_read_lines_once.sql` (entry below) applied to the live project through the Supabase
