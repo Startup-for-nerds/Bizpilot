@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
 import { accuracyLabel, basedOnLabel, basisLabel, classifyMover, demoForecast, demoMovers, demoStockRunout, forecastWait, hasProjection, listOr, manilaToday, simpleCaveat, stockTiming, trimQty, weekdayName, type Forecast, type StockItem } from "./analytics";
-import { moneyShort } from "./format";
+import { moneyShort, qtyUnit } from "./format";
 import type { Product, Sale } from "./types";
 
 /**
@@ -483,4 +483,38 @@ test("a percentage appears only where a trend was actually claimed", () => {
       `${i.status} should ${claimed ? "" : "not "}carry a percentage`);
   }
   assert.ok(m.items.some((i) => i.status === "one_off"), "the demo must show the one-order case");
+});
+
+/* ---------------- units read the way a person writes them ---------------- */
+
+test("a countable unit is pluralised, a measure never is", () => {
+  assert.equal(qtyUnit(3, "cup"), "3 cups");
+  assert.equal(qtyUnit(1, "cup"), "1 cup");
+  assert.equal(qtyUnit(162, "slot"), "162 slots");
+  assert.equal(qtyUnit(2, "box"), "2 boxes");
+  assert.equal(qtyUnit(2, "pc"), "2 pcs");
+  // A measure is already plural-agnostic. "5 kgs" is wrong in a way "5 cup" is not.
+  assert.equal(qtyUnit(5, "kg"), "5 kg");
+  assert.equal(qtyUnit(12, "L"), "12 L");
+  assert.equal(qtyUnit(90, "min"), "90 min");
+});
+
+test("a unit the app does not know is left exactly as the owner typed it", () => {
+  // Davao shops type their own words. Bolting an "s" onto one is worse than leaving it alone.
+  assert.equal(qtyUnit(5, "piraso"), "5 piraso");
+  assert.equal(qtyUnit(3, "sako"), "3 sako");
+  assert.equal(qtyUnit(2, "kaha"), "2 kaha");
+});
+
+test("the owner's capitalisation survives", () => {
+  assert.equal(qtyUnit(2, "Cup"), "2 Cups");
+  assert.equal(qtyUnit(2, "PC"), "2 PCS");
+});
+
+test("no unit, or a fractional quantity, still reads properly", () => {
+  assert.equal(qtyUnit(4, null), "4");
+  assert.equal(qtyUnit(4, ""), "4");
+  assert.equal(qtyUnit(0.5, "kg"), "0.5 kg");
+  assert.equal(qtyUnit(1.5, "cup"), "1.5 cups");
+  assert.equal(qtyUnit(0, "cup"), "0 cups");
 });

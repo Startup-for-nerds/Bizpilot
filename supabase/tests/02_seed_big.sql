@@ -77,6 +77,30 @@ select :'big', 'Sale ' || g, round((50 + g % 5000)::numeric, 2), round((50 + g %
        current_date - (g % 730), (select id from _c where n = 1 + g % 5000), case when g % 10 = 0 then (select id from _p where n = 1 + g % 3000) end, :'owner'
 from generate_series(1, 60000) g;
 
+-- Line items. Until 23 Nov 2026 this seed made 60,000 sales and 104 sale_items between them, so anything that
+-- reads line items - top sellers, the profit report, commissions, and migration 043's fast and slow movers - was
+-- being "tested at volume" against an almost empty table. 043 in particular shipped before anyone had run it over
+-- more than a handful of rows.
+--
+-- One line on most sales, two on every third, drawn from the 6,000-product catalogue so a product appears in many
+-- sales across the two years. The lines are priced to sum to the sale's own subtotal (within a centavo of
+-- rounding), because that is what a real sale's lines do and the reports divide by `amount / subtotal`.
+create temp table _pr as
+  select id, name, selling_price, cost_price, row_number() over (order by id) as n
+    from public.products where business_id = :'big';
+
+insert into public.sale_items (business_id, sale_id, product_id, item_name, item_type, quantity, unit_price, unit_cost)
+select :'big', s.id, p.id, p.name, 'product', q.qty,
+       round(s.subtotal * q.share / q.qty, 2), p.cost_price
+  from (select id, subtotal, row_number() over (order by id) as n
+          from public.sales where business_id = :'big') s
+  cross join lateral (
+        select 1 as k, 1 + (s.n % 4) as qty, case when s.n % 3 = 0 then 0.6 else 1.0 end as share
+        union all
+        select 2, 1 + (s.n % 2), 0.4 where s.n % 3 = 0
+  ) q
+  join _pr p on p.n = 1 + ((s.n * 7) + (q.k * 2003)) % (select count(*) from _pr);
+
 insert into public.expenses (business_id, description, amount, expense_date, payment_method, project_id, created_by)
 select :'big', 'Expense ' || g, round((20 + g % 2000)::numeric, 2), current_date - (g % 730), 'Cash',
        case when g % 20 = 0 then (select id from _p where n = 1 + g % 3000) end, :'owner'
@@ -95,7 +119,8 @@ insert into public.suppliers (business_id, name, created_by) values (:'other', '
 insert into public.staff_members (business_id, name, created_by) values (:'other', 'Employee OTHER SHOP', '00000000-0000-0000-0000-00000000000c');
 
 analyze;
-select (select count(*) from public.products where business_id = :'big') as products,
+select (select count(*) from public.sale_items where business_id = :'big') as sale_items,
+       (select count(*) from public.products where business_id = :'big') as products,
        (select count(*) from public.purchases where business_id = :'big') as purchases,
        (select count(*) from public.appointments where business_id = :'big') as appointments,
        (select count(*) from public.sales where business_id = :'big') as sales;

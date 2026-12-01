@@ -4,6 +4,7 @@ import { supabase } from "./supabase";
 import { explain } from "./errors";
 import type { Product, RecipeLine, Sale, SaleItem } from "./types";
 import { RUNNING_OUT_DAYS } from "./inventory";
+import { qtyUnit } from "./format";
 
 /** Re-exported so screens keep importing the threshold from one place; the rule itself lives in lib/inventory.ts. */
 export { RUNNING_OUT_DAYS };
@@ -589,15 +590,9 @@ export function forecastWait(f: Forecast): { title: string; detail: string } {
  */
 export const accuracyLabel = (pct: number) => `Off by about ${pct}% on average`;
 
-/**
- * A quantity for the screen: whole where it can be, at most 3 decimals, the most BizPilot stores (Agents.md §10).
- * "4.286 a day", never "4.2857"; and 0.001 kg stays 0.001, never "0".
- */
-export function trimQty(n: number): string {
-  const v = Number(n);
-  if (!Number.isFinite(v)) return "0";
-  return v.toLocaleString("en-PH", { maximumFractionDigits: 3 });
-}
+/** A quantity for the screen. Lives in format.ts with the other formatters; re-exported here
+ *  because every screen already imports it from analytics. */
+export { trimQty } from "./format";
 
 /**
  * A selling rate the way a person says it (audit 23 Nov 2026): "about 12 a day", "about 3.3 a day", and under one a
@@ -666,18 +661,18 @@ export const MOVER_WORDS: Record<MoverStatus, { label: string; tone: "pos" | "ne
 
 /** The sentence under an item. Says what the figures are, and for the two refusals, why there is no figure. */
 export function moverDetail(m: Mover, movers: Movers, qty: (n: number) => string): string {
-  const unit = m.unit ? ` ${m.unit}` : "";
-  const sold = `${qty(m.recent_qty)}${unit} in ${movers.window_days} days`;
+  const amount = (n: number) => qtyUnit(n, m.unit, qty(n));   // "60 cups", not "60 cup"
+  const sold = `${amount(m.recent_qty)} in ${movers.window_days} days`;
   switch (m.status) {
     case "rising":
     case "falling":
-      return `${sold}, against ${qty(m.prior_qty)}${unit} the 4 weeks before`;
+      return `${sold}, against ${amount(m.prior_qty)} the 4 weeks before`;
     case "steady":
       return `${sold}, about the same as the 4 weeks before`;
     case "new":
       return `${sold}. Nothing in the 4 weeks before, so there is no trend to show yet`;
     case "stopped":
-      return `Nothing in ${movers.window_days} days, after ${qty(m.prior_qty)}${unit} the 4 weeks before`;
+      return `Nothing in ${movers.window_days} days, after ${amount(m.prior_qty)} the 4 weeks before`;
     case "one_off":
       return `${sold}, but over half of that was one order, so this says more about that order than about the item`;
     case "too_few_sales":
