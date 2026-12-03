@@ -39,7 +39,7 @@ jobs:
       - run: npm run build
 
       - name: Secret scan (gitleaks)
-        run: docker run --rm -v "$PWD:/repo" -w /repo --user "$(id -u):$(id -g)" ghcr.io/gitleaks/gitleaks:v8.30.1 git . --redact --no-banner
+        run: docker run --rm -v "$PWD:/repo" -w /repo --user "$(id -u):$(id -g)" ghcr.io/gitleaks/gitleaks:v8.30.1 git . --redact --no-banner --verbose
 
       # shortcut: critical only. Next 15 bundles a PostCSS with a high build-time advisory (our own CSS only);
       # lower this to --audit-level=high after the Next 16 upgrade.
