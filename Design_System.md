@@ -9,7 +9,7 @@ _Version 2.1 · 12 Nov 2026 · Built with Tailwind CSS on CSS-variable tokens (`
 ## 1. Principles
 1. **Easy to read comes first.** Body text is 17 px on phones. Nothing is smaller than 13 px. Secondary text holds at least 5:1 contrast.
 2. **Numbers are the product.** One headline amount per screen; every amount right-aligned, tabular, two decimals, in the main text colour. Only negative amounts turn red, with a minus sign.
-3. **Lists, not cards.** Related figures and records sit in one grouped list with hairline dividers. No grids of stat boxes, no icon tiles, no shadows.
+3. **Lists, not cards.** Related figures and records sit in one grouped list with hairline dividers. No grids of stat boxes, no icon tiles, no shadows. **One exception: the Overview** is a grid of cards so it fits one laptop screen (D-26, §4.3). Every other screen keeps lists.
 4. **Colour never works alone.** Every state is an icon plus words ("Owes ₱5,200.00", "Running low").
 5. **Plain words.** "Customers owe you", not "Accounts receivable". Sentence case everywhere, never uppercase labels.
 6. **Phone first.** Design at 390 px; nothing may scroll sideways at 320 px except a table inside its own scroller.
@@ -110,7 +110,16 @@ Read colours with `useThemeColors()` (`lib/useThemeColors.ts`); Recharts needs p
 6. Search and filters go through `useServerList`: 250 ms after the last keystroke, cursor paging, outdated answers dropped. Every list runs in the database (`list_*` functions, migrations 030–031, called from `lib/search-api.ts`). Preview mode pages the sample data in memory. `abib`'s `search_*` functions (its migration 024) were not merged.
 
 ### 4.3 Summary screens (Overview, Inventory, Purchases, a customer, a project, Cash flow, Who owes you)
-One headline amount (`text-4xl`) with its label above and one line of context under it, then a `StatList` of the other figures. Module sections on the Overview are titled lists with a "View all" link. On desktop the Overview uses two columns (main 1.55 : side 1).
+One headline amount (`text-4xl`) with its label above and one line of context under it, then a `StatList` of the other figures.
+
+**The Overview is the exception (D-26, 2 Dec 2026).** It fits a 1366×768 laptop without scrolling (about 650 px of page inside the browser) for a business with up to five small cards. Built from `components/overview/OverviewParts.tsx`:
+- **Title row:** "Overview", the period being shown, and the Period picker, on one row. No greeting.
+- **Band 1 (284 px from `xl`):** the one big card, Sales in this period (`text-4xl`) with the sales and expenses chart inside it, beside a 2×3 grid of `Tile`s: Cash received, Customers owe you, Expenses, Gross profit, Net profit, Projected next 7 days. A tile is a label, the full amount (`text-lg`, never shortened) and one line of change or state.
+- **Band 2 (184 px rows from `xl`):** small `Card`s, module cards first (Stock, Food cost, Appointments, Projects), then Top sellers, Expenses by category and Recent activity. Each shows its figure, its state on the line under it, and its two most pressing rows (three for the ranked and recent cards). Up to five sit in one row; more wrap into two even rows, and Recent activity stretches over any empty slot.
+- **Everything opens something:** a card's title (with a chevron) opens its page, a tile opens the list or report behind its figure, a row opens its record's list, a chart point opens the day sheet. Nothing on the Overview is display-only.
+- **Charts:** money in is Emerald Mint, money out is Elegant Gold. Expense categories are one segmented gold bar with a legend (a ring was tried and dropped: at 200 px its legend had room for one letter). Top sellers carry a mint share bar.
+- **Smaller screens:** tablets stack the bands (tiles three across, cards two across); phones are one column with Sales first, and scroll. Nothing scrolls sideways.
+- Cards are `.ov-card` (the `.card` surface); a card or tile that is a button adds `.ov-hit` (hover fill, press to 0.985). Rows inside cards are `.ov-row`. No shadows, as everywhere.
 
 ### 4.4 Reports
 Analytical reports keep real tables, because comparing columns is their purpose. Tables sit in a `.card` with their own horizontal scroller; header cells are sentence case, semibold, `text-slate-500`.
@@ -130,6 +139,7 @@ Labels above inputs, help text under them in `text-slate-500`, errors in an aler
 | `.link` | Text actions, in `emerald-700` |
 | `.card` | A flat container with a hairline outline |
 | `.list`, `.row`, `.row-title`, `.row-amount`, `.row-detail`, `.row-state` | Grouped list rows (title and amount on line one, detail and state on line two) |
+| `.ov-card`, `.ov-hit`, `.ov-row`, `.ov-text-hit` | Overview only (D-26): a card surface, the hover and press response of a card that is a button, a compact row inside a card, a figure that opens its page |
 | `.seg` | Segmented control |
 | `.nav-item` | Sidebar and phone tab strip items |
 | `input[type=checkbox][role=switch]` | On/off switch, emerald when on |

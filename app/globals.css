@@ -100,6 +100,18 @@
     .row.row-long { grid-template-columns: minmax(0, 1fr); }
     .row.row-long .row-amount { text-align: left; font-size: 20px; line-height: 26px; white-space: normal; overflow-wrap: anywhere; }
   }
+
+  /* Overview cards (D-26, the Overview only): the .card surface, plus a press and hover response when the card is a button.
+     .ov-row is a compact row inside a card; .ov-text-hit is a figure that opens its page. */
+  .ov-card { background: rgb(var(--surface)); border: 1px solid rgb(var(--slate-200)); border-radius: 16px; }
+  .ov-hit, .ov-row { transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 160ms ease, border-color 160ms ease; cursor: pointer; }
+  .ov-hit:active { transform: scale(0.985); }
+  .ov-row:active { background: rgb(var(--slate-100)); }
+  @media (hover: hover) and (pointer: fine) {
+    .ov-hit:hover { background: rgb(var(--slate-50)); border-color: rgb(var(--slate-300)); }
+    .ov-row:hover { background: rgb(var(--slate-50)); }
+    .ov-text-hit:hover { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 4px; }
+  }
 }
 
 @media (min-width: 640px) {
@@ -109,8 +121,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .btn, .field { transition: none; }
-  .btn:active:not(:disabled) { transform: none; }
+  .btn, .field, .ov-hit, .ov-row { transition: none; }
+  .btn:active:not(:disabled), .ov-hit:active { transform: none; }
   .animate-spin { animation-duration: 1.5s; }
 }
 

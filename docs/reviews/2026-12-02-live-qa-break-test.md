@@ -19,7 +19,7 @@
 
 ## Should fix — the app tells the owner something wrong
 
-**Status 3 Dec 2026:** findings 8–10 and 12–21 are fixed on branch `fix/qa-findings-8-21` (migration 048, applied to live 3 Dec, plus screen changes on the branch). Finding 11 is in the new Overview (`feat/overview-layout`) and waits for that branch.
+**Status 3 Dec 2026:** findings 8–10 and 12–21 are fixed on branch `fix/qa-findings-8-21` (migration 048, applied to live 3 Dec, plus screen changes on the branch). Finding 11 was fixed when the new Overview was merged into `working` (3 Dec).
 
 | # | Finding | Evidence | Fix |
 |---|---|---|---|
