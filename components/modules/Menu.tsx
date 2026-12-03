@@ -6,7 +6,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { dishCost, foodCostBand } from "@/lib/menu";
 import { qty } from "@/lib/inventory";
 import { normUnit, unitFactor, unitOptions } from "@/lib/units";
-import { money, round2 } from "@/lib/format";
+import { money, qtyUnit, round2 } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { Product } from "@/lib/types";
 import { Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, IconButton, ListHeader, LoadingState, Modal, SearchBox, StatList, State } from "../ui";
@@ -174,7 +174,7 @@ function RecipeForm({ dish, onClose, onSaved }: { dish: Product | null; onClose:
                     </div>
                   )}
                   {ing && u && !needsConversion && Number(l.qty) > 0 && factor != null && normUnit(u) !== normUnit(ing.unit) && (
-                    <p className="text-xs text-slate-500">{l.qty} {u} = {qty(Math.round(Number(l.qty) * factor * 1e6) / 1e6)} {ing.unit} (this is what is taken from stock)</p>
+                    <p className="text-xs text-slate-500">{l.qty} {u} = {(() => { const t = Math.round(Number(l.qty) * factor * 1e6) / 1e6; return qtyUnit(t, ing.unit, qty(t)); })()} (this is what is taken from stock)</p>
                   )}
                 </div>
               );

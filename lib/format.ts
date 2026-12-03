@@ -1,5 +1,12 @@
+/**
+ * A true minus sign (U+2212) in front of a negative figure, as Design_System.md §2 asks: "-₱120.00" set with a
+ * hyphen reads as a dash and sits too low (QA 2 Dec 2026, finding 13). For display only: never feed the result
+ * back into Number(), and CSV exports keep plain numbers.
+ */
+export const minus = (s: string) => s.replace(/^-/, "\u2212");
+
 export const money = (n: number) =>
-  new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(n);
+  minus(new Intl.NumberFormat("en-PH", { style: "currency", currency: "PHP", maximumFractionDigits: 2 }).format(n));
 
 /**
  * Chart axes only (Design_System.md §3): compact, so a long amount is never cut off at the axis ("₱120M", "₱2.5K").
@@ -11,10 +18,10 @@ export const money = (n: number) =>
  * agree, which is what the test asserts; it changes nothing a user ever saw.
  */
 export const moneyShort = (n: number) =>
-  new Intl.NumberFormat("en-PH", {
+  minus(new Intl.NumberFormat("en-PH", {
     style: "currency", currency: "PHP", notation: "compact",
     minimumFractionDigits: 0, maximumFractionDigits: 1,
-  }).format(n);
+  }).format(n));
 
 export const dateLabel = (value: string) =>
   new Date(value).toLocaleDateString("en-PH", { month: "short", day: "numeric", year: "numeric" });
@@ -45,7 +52,7 @@ export const dayKey = (d: Date) =>
 export function trimQty(n: number): string {
   const v = Number(n);
   if (!Number.isFinite(v)) return "0";
-  return v.toLocaleString("en-PH", { maximumFractionDigits: 3 });
+  return minus(v.toLocaleString("en-PH", { maximumFractionDigits: 3 }));
 }
 
 /**

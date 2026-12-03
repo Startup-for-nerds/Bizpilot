@@ -4,7 +4,7 @@ import { supabase } from "./supabase";
 import { explain } from "./errors";
 import type { Product, RecipeLine, Sale, SaleItem } from "./types";
 import { RUNNING_OUT_DAYS } from "./inventory";
-import { qtyUnit } from "./format";
+import { qtyUnit, unitFor } from "./format";
 
 /** Re-exported so screens keep importing the threshold from one place; the rule itself lives in lib/inventory.ts. */
 export { RUNNING_OUT_DAYS };
@@ -133,7 +133,8 @@ export async function fetchForecast(businessId: string, days = 14, today?: strin
  * Four states, because "no number" meant four different things and the screen could not tell them apart:
  *   ok               a real figure: days left and a run-out date
  *   out_now          stock is zero or below. There is no run-out date, because it has already happened
- *   not_selling      sold before, but not once in the last 4 weeks. This is dead stock, NOT a new item
+ *   not_selling      sold before, but not once in the last 4 weeks, or not once in the last 14 days (migration
+ *                    048: a dropped item still has a rate, and was told it would "run out in 5 days")
  *   not_enough_data  genuinely new: under 7 days since its first sale (was 14 before migration 039)
  */
 export type StockStatus = "ok" | "out_now" | "not_selling" | "not_enough_data";
@@ -150,6 +151,8 @@ export type StockItem = {
   days_of_data: number;
   status: StockStatus;
   below_reorder_level: boolean;
+  /** Migration 048: the last day it sold or was used in a dish. Absent from older databases. */
+  last_sold?: string | null;
 };
 
 export type StockRunout = {
@@ -161,6 +164,7 @@ export type StockRunout = {
   out_of_stock: number;
   not_selling: number;
   still_gathering: number;
+  idle_days?: number;           // migration 048: 14
   items: StockItem[];
 };
 
@@ -174,9 +178,10 @@ export async function fetchStockRunout(businessId: string, limit = 50, today?: s
  *   rising / falling   sold on 3+ days in BOTH windows and moved by at least 25%
  *   steady             sold enough to judge, and did not move much
  *   new                no sales in the earlier window, so there is nothing to compare against
- *   stopped            sold before, nothing in the last 4 weeks. Money sitting on a shelf
- *   one_off            more than half of a window came from a single order, so the comparison is about that
- *                      order and not about the item. No percentage is given, on purpose
+ *   stopped            sold before, nothing in the last 4 weeks or in the last 14 days (048). Money sitting on a shelf
+ *   one_off            more than half of a window came from a single order, or (048) the trend disappears once one
+ *                      order far bigger than usual is set aside. The comparison is about that order, not the item.
+ *                      No percentage is given, on purpose
  *   too_few_sales      under 3 selling days in a window. D-16's bar, per item
  */
 export type MoverStatus =
@@ -194,6 +199,11 @@ export type Mover = {
   prior_days: number;
   /** Only present for rising, falling and steady. Absent elsewhere so it cannot be read as a claim. */
   change_percent?: number | null;
+  /** Migration 048: the last day it sold in the 8 weeks. */
+  last_sold?: string | null;
+  /** Migration 048, 'one_off' only: the order the verdict is about, and whether it fell in the recent 4 weeks. */
+  big_order_qty?: number | null;
+  big_order_recent?: boolean | null;
 };
 
 export type Movers = {
@@ -228,6 +238,7 @@ const MIN_WEEKDAY = 3;    // D-04
 const MIN_SELLING = 3;    // D-16
 const WINDOW = 56;
 const MIN_STOCK_DAYS = 7; // D-18: was 14. Days of stock left is rate x quantity, not a forecast
+const IDLE_DAYS = 14;     // migration 048: no sale for this long means not selling / stopped
 
 // Every date in the twins is a calendar day held as UTC midnight, and all arithmetic on it is UTC, so the result does
 // not depend on the time zone of the computer running it. Mixing UTC parsing with local getDay()/setDate() made the
@@ -458,15 +469,19 @@ export function demoStockRunout(
 
   const usedInWindow = new Map<string, number>();
   const firstUse = new Map<string, string>();
+  const lastUse = new Map<string, string>();
   const everBefore = new Set<string>();
+  const later = (m: Map<string, string>, id: string, d: string) => { const x = m.get(id); if (!x || d > x) m.set(id, d); };
   for (const s of windowSales)
     for (const [id, qty] of usedBy(s)) {
       usedInWindow.set(id, (usedInWindow.get(id) ?? 0) + qty);
       const seen = firstUse.get(id);
       if (!seen || s.sale_date < seen) firstUse.set(id, s.sale_date);
+      later(lastUse, id, s.sale_date);
     }
   for (const s of sales.filter((s) => s.sale_date < iso(from)))
-    for (const [id] of usedBy(s)) everBefore.add(id);
+    for (const [id] of usedBy(s)) { everBefore.add(id); later(lastUse, id, s.sale_date); }
+  const idleFrom = iso(addDays(end, -IDLE_DAYS));       // last sale on or before this day: not selling (048)
 
   // The no-lines fallback, unchanged: one shared rate for every tracked item, believable rather than true.
   const sharedRate = tracked.length && windowSales.length
@@ -484,8 +499,10 @@ export function demoStockRunout(
       ? (soldBefore ? 28 : first ? Math.round((end.getTime() - day(first).getTime()) / 86400000) + 1 : 0)
       : sharedDays;
 
+    const lastSold = hasLines ? lastUse.get(p.id) ?? null : null;
     const status: StockStatus = qty <= 0 ? "out_now"
       : used <= 0 && soldBefore ? "not_selling"
+      : lastSold && lastSold <= idleFrom ? "not_selling"
       : daysOfData < MIN_STOCK_DAYS || used <= 0 ? "not_enough_data"
       : "ok";
     const use = status === "ok" ? Math.round((used / daysOfData) * 10000) / 10000 : null;
@@ -496,7 +513,7 @@ export function demoStockRunout(
       daily_use: use,
       days_left: daysLeft,
       runout_date: status === "ok" && daysLeft !== null ? iso(addDays(today, daysLeft)) : null,
-      days_of_data: daysOfData, status,
+      days_of_data: daysOfData, status, last_sold: lastSold,
       below_reorder_level: p.reorder_level != null && qty <= Number(p.reorder_level),
     };
   }).sort((a, b) => {
@@ -509,7 +526,7 @@ export function demoStockRunout(
 
   const count = (s: StockStatus) => items.filter((i) => i.status === s).length;
   return {
-    as_of: iso(today), counted_to: iso(end), window_days: 28, needs_days: MIN_STOCK_DAYS,
+    as_of: iso(today), counted_to: iso(end), window_days: 28, needs_days: MIN_STOCK_DAYS, idle_days: IDLE_DAYS,
     counted: count("ok"), out_of_stock: count("out_now"),
     not_selling: count("not_selling"), still_gathering: count("not_enough_data"),
     items,
@@ -598,14 +615,19 @@ export { trimQty } from "./format";
  * A selling rate the way a person says it (audit 23 Nov 2026): "about 12 a day", "about 3.3 a day", and under one a
  * day "about 4 a week" or, slower still, "about 1 a month", never "about 0.036 a day" or "3.286 a day".
  */
-export function rateLabel(perDay: number): string {
+export function rateLabel(perDay: number, unit?: string | null): string {
   const v = Number(perDay);
   if (!Number.isFinite(v) || v <= 0) return "none lately";
-  const one = (n: number) => (Math.round(n * 10) / 10).toLocaleString("en-PH", { maximumFractionDigits: 1 });
-  if (v >= 10) return `about ${Math.round(v).toLocaleString("en-PH")} a day`;
-  if (v >= 1) return `about ${one(v)} a day`;
-  if (v * 7 >= 1) return `about ${Math.round(v * 7)} a week`;
-  return `about ${Math.max(1, Math.round(v * 30))} a month`;
+  // QA 2 Dec 2026, finding 15: "about 6 kg a week", not "about 6 a week" beside "Stock: 7.184 kg".
+  const say = (n: number, shown: string, per: string) => {
+    const u = unitFor(n, unit);
+    return `about ${shown}${u ? ` ${u}` : ""} a ${per}`;
+  };
+  if (v >= 10) { const n = Math.round(v); return say(n, n.toLocaleString("en-PH"), "day"); }
+  if (v >= 1) { const n = Math.round(v * 10) / 10; return say(n, n.toLocaleString("en-PH", { maximumFractionDigits: 1 }), "day"); }
+  if (v * 7 >= 1) { const n = Math.round(v * 7); return say(n, String(n), "week"); }
+  const n = Math.max(1, Math.round(v * 30));
+  return say(n, String(n), "month");
 }
 
 /** "Saturday, Sunday or Monday": a list joined the way a person writes it. */
@@ -660,9 +682,18 @@ export const MOVER_WORDS: Record<MoverStatus, { label: string; tone: "pos" | "ne
 };
 
 /** The sentence under an item. Says what the figures are, and for the two refusals, why there is no figure. */
-export function moverDetail(m: Mover, movers: Movers, qty: (n: number) => string): string {
+export function moverDetail(m: Mover, movers: Movers, qty: (n: number) => string, date: (s: string) => string = (s) => s): string {
   const amount = (n: number) => qtyUnit(n, m.unit, qty(n));   // "60 cups", not "60 cup"
   const sold = `${amount(m.recent_qty)} in ${movers.window_days} days`;
+  // Migration 048: an item that sold early in the window and then stopped. Say when, not a percentage.
+  if (m.status === "stopped" && m.recent_qty > 0 && m.last_sold) {
+    const since = Math.round((day(movers.counted_to).getTime() - day(m.last_sold).getTime()) / 86400000);
+    return `Last sold ${date(m.last_sold)}, nothing in the ${since} days since`;
+  }
+  if (m.status === "one_off" && m.big_order_qty) {
+    const when = m.big_order_recent ? "" : " in the 4 weeks before";
+    return `${sold}, but one order of ${amount(m.big_order_qty)}${when} accounts for the change, so this says more about that order than about the item`;
+  }
   switch (m.status) {
     case "rising":
     case "falling":
@@ -687,6 +718,9 @@ export function moverDetail(m: Mover, movers: Movers, qty: (n: number) => string
 const MOVER_MIN_DAYS = 3;     // D-16's three examples, per item, per window
 const MOVER_MOVE = 0.25;      // below this the wording would outrun the arithmetic
 const MOVER_DOMINANT = 0.5;   // one line being more than this much of a window means the window IS that line
+const MOVER_LARGE = 0.2;      // 048: a line this share of a window, and
+const MOVER_OUTLIER = 5;      // this many times its median line, is checked for making the trend on its own
+const MOVER_IDLE_DAYS = 14;   // 048: no sale for this long is 'stopped'
 
 /**
  * The verdict, exactly as migration 045 decides it. Kept as its own function because it is the whole feature: the
@@ -700,14 +734,29 @@ export function classifyMover(w: {
   recentQty: number; priorQty: number;
   recentDays: number; priorDays: number;
   recentBiggest: number; priorBiggest: number;
+  /** Migration 048. Median line of each window; omitted means "no outlier", which is 045's behaviour. */
+  recentMedian?: number; priorMedian?: number;
+  /** Migration 048. Days from the last sale to the last counted day. */
+  daysSinceLastSale?: number;
 }): MoverStatus {
   if (w.recentQty === 0 && w.priorQty > 0) return "stopped";
+  if ((w.daysSinceLastSale ?? 0) >= MOVER_IDLE_DAYS) return "stopped";
   if (w.priorQty === 0 && w.recentQty > 0) return "new";
   if (w.recentDays < MOVER_MIN_DAYS || w.priorDays < MOVER_MIN_DAYS) return "too_few_sales";
   if (w.priorQty <= 0) return "too_few_sales";
   if (w.recentBiggest > w.recentQty * MOVER_DOMINANT) return "one_off";
   if (w.priorBiggest > w.priorQty * MOVER_DOMINANT) return "one_off";
   const change = (w.recentQty - w.priorQty) / w.priorQty;
+  // 048: a claimed trend that disappears once one far-bigger-than-usual order is set aside, from the window
+  // that drives it only. Trimming every window was rejected in 045 (it flagged a steady rice shop).
+  const outlier = (big: number, total: number, med?: number) =>
+    med != null && big > total * MOVER_LARGE && big >= med * MOVER_OUTLIER;
+  if (change >= MOVER_MOVE && outlier(w.recentBiggest, w.recentQty, w.recentMedian)
+      && (w.recentQty - w.recentBiggest - w.priorQty) / w.priorQty < MOVER_MOVE) return "one_off";
+  if (change <= -MOVER_MOVE && outlier(w.priorBiggest, w.priorQty, w.priorMedian)) {
+    const rest = w.priorQty - w.priorBiggest;
+    if (rest <= 0 || (w.recentQty - rest) / rest > -MOVER_MOVE) return "one_off";
+  }
   if (Math.abs(change) < MOVER_MOVE) return "steady";
   return change > 0 ? "rising" : "falling";
 }

@@ -19,6 +19,8 @@
 
 ## Should fix — the app tells the owner something wrong
 
+**Status 3 Dec 2026:** findings 8–10 and 12–21 are fixed on branch `fix/qa-findings-8-21` (migration 048 plus screen changes; not live yet). Finding 11 is in the new Overview (`feat/overview-layout`) and waits for that branch.
+
 | # | Finding | Evidence | Fix |
 |---|---|---|---|
 | 8 | **A dropped item is flagged as urgent to restock.** The banana cake has not sold since Nov 8; Insights says "Runs out in 5 days, Running out" and the Overview lists it under "to restock". The 4-week rate does not notice sales stopped 3 weeks ago. | Live Insights and Overview. | When an item has had no sales for, say, 14 days, show "Not selling" instead of a run-out date, and keep it out of the restock count. |

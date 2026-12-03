@@ -5,7 +5,7 @@ import { AlertTriangle, Package, Plus, Search, Trash2 } from "lucide-react";
 import { amountMatches } from "@/lib/search";
 import { IN_USE } from "@/lib/errors";
 import { useWorkspace } from "@/lib/workspace";
-import { money, round2 } from "@/lib/format";
+import { money, qtyUnit, round2 } from "@/lib/format";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product } from "@/lib/types";
 import { hasModule } from "@/lib/modules";
@@ -213,7 +213,7 @@ function ProductForm({ product, inventory, onClose, onSaved }: { product: Produc
         {inventory && f.item_type === "product" && (
           <div className="rounded-xl border border-slate-200 p-4">
             <label className="flex items-center gap-2 text-sm font-semibold"><input type="checkbox" checked={f.track_stock} onChange={(e) => set("track_stock", e.target.checked)} /> Track stock for this product</label>
-            <p className="mt-1 text-xs text-slate-400">Sales will take units out of stock automatically. Record what you have with &quot;Stock in&quot; on the Inventory page{product?.track_stock ? `. On hand now: ${qty(stockOf(product))} ${product.unit}` : ""}.</p>
+            <p className="mt-1 text-xs text-slate-400">Sales will take units out of stock automatically. Record what you have with &quot;Stock in&quot; on the Inventory page{product?.track_stock ? `. On hand now: ${qtyUnit(stockOf(product), product.unit, qty(stockOf(product)))}` : ""}.</p>
             {f.track_stock && <div className="mt-3 sm:w-1/2"><FormRow label="Warn me when stock is at or below" hint="Leave blank for no low-stock warning."><input className="field" type="number" min="0" step="any" value={f.reorder_level} onChange={(e) => set("reorder_level", e.target.value)} /></FormRow></div>}
           </div>
         )}

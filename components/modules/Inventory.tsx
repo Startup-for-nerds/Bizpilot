@@ -7,7 +7,7 @@ import { useWorkspace } from "@/lib/workspace";
 import { MOVEMENT_LABEL, isTracked, qty, restockState, restockSummary, RUNNING_OUT_DAYS, stockOf, summarizeStock } from "@/lib/inventory";
 import { demoStockRunout, fetchStockRunout, type StockItem, type StockRunout } from "@/lib/analytics";
 import { useInsight } from "@/lib/insights";
-import { dateLabel, dayKey, money, round2 } from "@/lib/format";
+import { dateLabel, dayKey, money, qtyUnit, round2, unitFor } from "@/lib/format";
 import { amountMatches } from "@/lib/search";
 import type { NavFilter } from "@/lib/dashboard";
 import type { Product, StockMovement, Supplier } from "@/lib/types";
@@ -110,7 +110,7 @@ function StockTab({ initial, goTo, runs }: { initial?: NavFilter; goTo: (section
             <div key={p.id} className="flex flex-col sm:flex-row sm:items-center">
               <div className="row flex-1">
                 <span className="row-title">{p.name}</span>
-                <span className="row-amount">{qty(stockOf(p))} <span className="font-normal text-slate-500">{p.unit}</span></span>
+                <span className="row-amount">{qty(stockOf(p))} <span className="font-normal text-slate-500">{unitFor(stockOf(p), p.unit)}</span></span>
                 <span className="row-detail">{[p.sku ? `SKU ${p.sku}` : null, costs ? `worth ${money(Math.max(0, stockOf(p)) * (p.cost_price ?? 0))}` : null, costs ? (p.cost_price != null ? `${money(p.cost_price)} each` : "no cost price") : null, Number(p.reorder_level ?? 0) > 0 ? `reorder at ${qty(Number(p.reorder_level))}` : null].filter(Boolean).join(", ")}</span>
                 {STATE_LINE[state(p)]}
               </div>
@@ -145,10 +145,10 @@ function StockInForm({ product, onClose, onDone }: { product: Product; onClose: 
     if (c !== null && (!Number.isFinite(c) || c < 0)) return setError("Cost must be zero or more, or left blank.");
     const r = await stock.record({ product_id: product.id, type: "stock_in", quantity: q, unit_cost: c === null ? null : round2(c), supplier_id: sup || null, note, date });
     if (r.error) return setError(r.error);
-    onDone(`Added ${qty(q)} ${product.unit} to ${product.name}.`);
+    onDone(`Added ${qtyUnit(q, product.unit, qty(q))} to ${product.name}.`);
   }
   return (
-    <Modal title="Stock in" subtitle={`${product.name} · ${qty(stockOf(product))} ${product.unit} on hand now`} onClose={onClose}>
+    <Modal title="Stock in" subtitle={`${product.name} · ${qtyUnit(stockOf(product), product.unit, qty(stockOf(product)))} on hand now`} onClose={onClose}>
       <Form onSubmit={save} error={error} submitLabel="Add stock" onCancel={onClose}>
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label={`Quantity received (${product.unit}) *`}><input className="field" type="number" min="0" step="any" value={n} onChange={(e) => setN(e.target.value)} autoFocus /></FormRow>
@@ -157,7 +157,7 @@ function StockInForm({ product, onClose, onDone }: { product: Product; onClose: 
           <FormRow label="Date received"><DatePicker value={date} onChange={(v) => setDate(v)} max={dayKey(new Date())} /></FormRow>
         </div>
         <FormRow label="Note"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Delivery receipt no., remarks…" /></FormRow>
-        {q > 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm">New stock on hand: <strong>{qty(stockOf(product) + q)} {product.unit}</strong></p>}
+        {q > 0 && <p className="rounded-xl bg-slate-50 p-3 text-sm">New stock on hand: <strong>{qtyUnit(stockOf(product) + q, product.unit, qty(stockOf(product) + q))}</strong></p>}
       </Form>
     </Modal>
   );
@@ -183,7 +183,7 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
     onDone("Stock updated.");
   }
   return (
-    <Modal title="Adjust stock" subtitle={`${product.name} · ${qty(cur)} ${product.unit} on hand now`} onClose={onClose}>
+    <Modal title="Adjust stock" subtitle={`${product.name} · ${qtyUnit(cur, product.unit, qty(cur))} on hand now`} onClose={onClose}>
       <Form onSubmit={save} error={error} submitLabel="Save" onCancel={onClose}>
         <div role="tablist" aria-label="Kind of adjustment" className="seg grid w-full grid-cols-2">
           {([["count", "Stock count"], ["damaged", "Damaged or lost"]] as const).map(([k, l]) => (
@@ -195,7 +195,7 @@ function AdjustForm({ product, onClose, onDone }: { product: Product; onClose: (
           <input className="field" type="number" min="0" step="any" value={n} onChange={(e) => setN(e.target.value)} autoFocus />
         </FormRow>
         <FormRow label="Reason / note"><input className="field" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Recount, spoiled, broken…" /></FormRow>
-        {n.trim() !== "" && Number.isFinite(v) && <p className="rounded-xl bg-slate-50 p-3 text-sm">Stock will become <strong>{qty(kind === "count" ? v : cur - Math.abs(v))} {product.unit}</strong></p>}
+        {n.trim() !== "" && Number.isFinite(v) && <p className="rounded-xl bg-slate-50 p-3 text-sm">Stock will become <strong>{(() => { const after = kind === "count" ? v : cur - Math.abs(v); return qtyUnit(after, product.unit, qty(after)); })()}</strong></p>}
       </Form>
     </Modal>
   );

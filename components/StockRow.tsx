@@ -16,7 +16,9 @@ import { State } from "./ui";
 export function StockRow({ item: i }: { item: StockItem }) {
   const t = stockTiming(i, dateLabel);
   const stock = `Stock: ${qtyUnit(Number(i.stock_qty), i.unit)}`;
-  const rate = i.daily_use ? rateLabel(i.daily_use) : null;
+  // A rate is only shown where it is still true: not for an item that stopped selling (QA 2 Dec 2026, finding 8).
+  const rate = i.daily_use && i.status !== "not_selling" ? rateLabel(i.daily_use, i.unit) : null;
+  const lastSold = i.status === "not_selling" && i.last_sold ? `last sold ${dateLabel(i.last_sold)}` : null;
   const words = i.status === "ok" && !t.urgent ? IN_STOCK : STOCK_WORDS[i.status];
   return (
     <div className="row">
@@ -28,7 +30,7 @@ export function StockRow({ item: i }: { item: StockItem }) {
       <span className="row-detail">
         {i.status === "out_now"
           ? (rate ? `Out of stock, you were selling ${rate}` : "Out of stock")
-          : [stock, rate, t.when].filter(Boolean).join(", ")}
+          : [stock, rate, lastSold, t.when].filter(Boolean).join(", ")}
       </span>
       <State tone={words.tone} icon={words.tone === "muted" ? Check : AlertTriangle}>{words.label}</State>
     </div>

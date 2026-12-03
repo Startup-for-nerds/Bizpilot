@@ -348,13 +348,13 @@ function MoversSection({ data, canSee }: { data: Loaded<Movers>; canSee: boolean
                         {w.label}
                       </Badge>
                     </div>
-                    <p className="mt-0.5 text-sm text-slate-500">{moverDetail(i, m, trimQty)}</p>
+                    <p className="mt-0.5 text-sm text-slate-500">{moverDetail(i, m, trimQty, dateLabel)}</p>
                   </div>
                   {/* The percentage sits apart from the sentence so a glance down the right-hand edge reads as a
                       column of changes. It is absent wherever no trend was claimed, which is the point. */}
                   {i.change_percent != null && i.status !== "steady" && (
                     <span className={`tabular text-sm font-semibold ${i.change_percent > 0 ? "text-emerald-600" : "text-amber-600"}`}>
-                      {i.change_percent > 0 ? "+" : ""}{Math.round(i.change_percent)}%
+                      {i.change_percent > 0 ? "+" : "−"}{Math.abs(Math.round(i.change_percent))}%
                     </span>
                   )}
                 </li>

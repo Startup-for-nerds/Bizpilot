@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { PAGE_SIZE } from "@/lib/useServerList";
 import { DateRangePicker } from "./DatePicker";
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Hourglass, Search, X, type LucideIcon } from "lucide-react";
@@ -65,12 +65,17 @@ export function Form({
 }: { onSubmit: () => Promise<void>; error: string; submitLabel: string; onCancel: () => void; children: ReactNode }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState("");
+  // QA 2 Dec 2026, finding 19: `busy` is React state, so two clicks inside one frame both saw it false and recorded
+  // two sales. A ref changes at once, so the second submit is dropped while the first is still saving.
+  const inFlight = useRef(false);
   async function handle(e: FormEvent) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setFailed("");
     // A save that throws (lost connection, unexpected bug) must never leave the button stuck on "Saving...".
-    try { await onSubmit(); } catch { setFailed("Something went wrong. Please try again."); } finally { setBusy(false); }
+    try { await onSubmit(); } catch { setFailed("Something went wrong. Please try again."); } finally { inFlight.current = false; setBusy(false); }
   }
   return (
     <form onSubmit={handle} className="space-y-4">
@@ -165,6 +170,33 @@ export function SearchBox({ value, onChange, placeholder, className = "" }: { va
       <Search size={18} className="shrink-0 text-slate-500" aria-hidden />
       <input type="search" aria-label={placeholder} className="min-w-0 flex-1 bg-transparent text-[17px] text-ink outline-none placeholder:text-slate-400 focus-visible:outline-none sm:text-base [&::-webkit-search-cancel-button]:hidden" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
       {value && <button type="button" aria-label="Clear search" className="-mr-1.5 grid h-9 w-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-ink" onClick={() => onChange("")}><X size={16} /></button>}
+    </div>
+  );
+}
+
+/**
+ * A dropdown with a search box above it once the list is long (QA 2 Dec 2026, finding 18: at 100+ customers a plain
+ * dropdown stops being usable). The control stays a native <select>, so phones keep their own picker and keyboard
+ * use is unchanged. The chosen option always stays in the list, so filtering never silently changes the value.
+ */
+export function FilterSelect({ value, onChange, options, before, after, label, searchLabel, threshold = 12 }: {
+  value: string; onChange: (v: string) => void; options: { id: string; name: string }[];
+  before?: ReactNode; after?: ReactNode; label?: string; searchLabel: string; threshold?: number;
+}) {
+  const [q, setQ] = useState("");
+  const term = q.trim().toLowerCase();
+  const shown = term ? options.filter((o) => o.id === value || o.name.toLowerCase().includes(term)) : options;
+  return (
+    <div className="space-y-2">
+      {options.length > threshold && (
+        <input type="search" className="field" aria-label={searchLabel} placeholder={searchLabel} value={q} onChange={(e) => setQ(e.target.value)} />
+      )}
+      <select aria-label={label} className="field" value={value} onChange={(e) => onChange(e.target.value)}>
+        {before}
+        {shown.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}
+        {term && shown.length === 0 && <option disabled value="__none">No match for "{q.trim()}"</option>}
+        {after}
+      </select>
     </div>
   );
 }

@@ -399,7 +399,7 @@ export default function Dashboard({ goTo }: { goTo: (section: string, filter?: N
                     const known = !out && run?.status === "ok" && run.days_left != null && run.days_left <= RUNNING_OUT_DAYS;
                     const when = known && run?.days_left != null
                       ? (run.days_left === 0 ? "runs out today" : `runs out in ${run.days_left} ${run.days_left === 1 ? "day" : "days"}`)
-                      : out && run?.daily_use ? `was selling ${rateLabel(run.daily_use)}` : null;
+                      : out && run?.daily_use ? `was selling ${rateLabel(run.daily_use, p.unit)}` : null;
                     const detail = [when, reorder].filter(Boolean).join(", ");
                     return (
                       <div key={p.id} className="row"><span className="row-title line-clamp-2" title={p.name}>{p.name}</span><span className="row-amount">{qtyUnit(stockOf(p), p.unit)}</span>

@@ -67,5 +67,5 @@ export function marginText(v: number | null, suffix = ""): string {
   if (v == null) return "—";
   if (v < -100) return "loss bigger than sales";
   if (v === -100) return "loss equal to sales";
-  return `${v}%${suffix}`;
+  return `${v < 0 ? "\u2212" : ""}${Math.abs(v)}%${suffix}`;
 }

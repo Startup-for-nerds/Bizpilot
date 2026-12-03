@@ -9,7 +9,7 @@ test("no margin (no sales) shows a dash", () => {
 
 test("ordinary margins show as a percentage, including losses smaller than sales", () => {
   eq(marginText(12.5), "12.5%");
-  eq(marginText(-99.9), "-99.9%");
+  eq(marginText(-99.9), "\u221299.9%");
 });
 
 test("a loss as big as sales, or bigger, is said in words instead of a huge percentage", () => {

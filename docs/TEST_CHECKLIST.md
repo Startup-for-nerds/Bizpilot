@@ -751,3 +751,24 @@ default switches.
 
 **Report schedules (manager login with "See all expenses" switched off)**
 - [ ] **Cannot set up or change a schedule**; the message names the three switches. **Pause and delete still work.**
+
+## 51. QA findings 8–21 — migration 048 and screen fixes
+
+On branch `fix/qa-findings-8-21`. **Migration 048 is not on the live project yet**: the first three checks need it applied (ask for it), the rest work as soon as the branch is running. Use Calibrated, where the `[SIM]` café history still is.
+
+**Insights (needs 048)**
+- [ ] **Banana cake** (not sold since 8 Nov): Days of stock left says **Not selling** with "last sold Nov 8, 2026", no run-out date. The Overview's restock count does not include it.
+- [ ] **Banana cake** in Fast and slow movers: **Stopped selling**, "Last sold Nov 8, 2026, nothing in the … days since".
+- [ ] **Chicken Adobo Rice**: **One large order**, "but one order of 120 plates accounts for the change", with no percentage.
+
+**Sales**
+- [ ] **Record a sale with the same item on two lines.** Its title in the list is "Caffe Latte ×2" (needs 048).
+- [ ] **Type 0.0004 or 1000001 as a quantity.** The form refuses it before saving.
+- [ ] **The item picker** does not offer Coffee beans, Chicken or Paper cups (ingredients with no selling price).
+- [ ] **With more than 12 customers**, a "Search customers" box sits above the customer picker and narrows the list as you type.
+- [ ] **Double-click Save sale quickly.** One sale is recorded.
+
+**Wording**
+- [ ] **Negative figures** (a loss in Reports, stock below zero) start with a true minus sign "−", not a hyphen.
+- [ ] **Inventory** shows "−3 slices", not "−3 slice"; Insights rates read like "about 6 kg a week".
+- [ ] **Settings → Members** "changed from template" is readable size; **Services** calendar blocks have a full outline.

@@ -12,7 +12,7 @@ import { dateLabel, dayKey, money, qtyUnit, round2, toNumber } from "@/lib/forma
 import type { PaymentStatus, Sale } from "@/lib/types";
 import type { NavFilter } from "@/lib/dashboard";
 import { PendingFiles, ReceiptBadge, ReceiptList } from "../Receipts";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, FilterSelect, FilterSummary, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
 import { opt, searchPage } from "@/lib/search-api";
 
@@ -154,7 +154,11 @@ function NewSale({ onClose }: { onClose: () => void }) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
 
-  const active = products.rows.filter((p) => p.is_active);
+  // QA 2 Dec 2026, finding 17: an ingredient with no selling price (coffee beans, paper cups) is not something you
+  // sell, so it is left out of the item picker. One already on a line stays, so an edit never loses its choice.
+  const usedAsIngredient = new Set(recipeLines.rows.map((r) => r.ingredient_id));
+  const active = products.rows.filter((p) => p.is_active
+    && (!(usedAsIngredient.has(p.id) && !(Number(p.selling_price) > 0)) || lines.some((l) => l.productId === p.id)));
   const draft: DraftLine[] = lines.map((l) => ({ product_id: l.productId && l.productId !== "__custom" ? l.productId : null, name: l.name.trim(), quantity: num(l.qty), unit_price: num(l.price), discount: 0 }));
   const totals = calcSale(draft, num(discount));
   const paid = pay === "paid" ? totals.total : pay === "unpaid" ? 0 : round2(num(paidStr));
@@ -171,6 +175,9 @@ function NewSale({ onClose }: { onClose: () => void }) {
       if (!l.productId) return setError(`Line ${i + 1}: choose a product/service or "Custom item".`);
       if (l.productId === "__custom" && !d.name) return setError(`Line ${i + 1}: enter a name for the custom item.`);
       if (!(d.quantity > 0)) return setError(`Line ${i + 1}: quantity must be greater than zero.`);
+      // Findings 16 and 20: the same limits as create_sale, said before the database has to refuse them.
+      if (d.quantity > 1_000_000) return setError(`Line ${i + 1}: a quantity can be at most 1,000,000. Check for a typing mistake.`);
+      if (Math.round(d.quantity * 1000) / 1000 !== d.quantity) return setError(`Line ${i + 1}: a quantity can have at most 3 decimal places, for example 0.125.`);
       if (l.price.trim() === "" || d.unit_price < 0) return setError(`Line ${i + 1}: enter a price of zero or more.`);
     }
     if (num(discount) < 0 || num(discount) > totals.subtotal) return setError("Sale discount cannot exceed the subtotal.");
@@ -195,9 +202,8 @@ function NewSale({ onClose }: { onClose: () => void }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <FormRow label="Sale date"><DatePicker value={date} onChange={(v) => setDate(v)} max={today()} /></FormRow>
           <FormRow label="Customer (optional)">
-            <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-              <option value="">Walk-in / no customer</option>{customers.rows.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <FilterSelect value={customerId} onChange={setCustomerId} options={customers.rows} searchLabel="Search customers"
+              before={<option value="">Walk-in / no customer</option>} />
           </FormRow>
           {projectsOn && <FormRow label="Project (optional)" hint="Counts this sale toward the project's billing and profit."><select className="field" value={projectId} onChange={(e) => setProjectId(e.target.value)}><option value="">Not on a project</option>{projects.rows.filter((p) => p.status !== "cancelled" && p.status !== "completed" || p.id === projectId).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></FormRow>}
           {servicesOn && <FormRow label="Done by (optional)" hint="Used for staff performance."><select className="field" value={staffId} onChange={(e) => setStaffId(e.target.value)}><option value="">Not assigned</option>{staff.rows.filter((m) => m.active).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</select></FormRow>}
@@ -211,11 +217,8 @@ function NewSale({ onClose }: { onClose: () => void }) {
                 <div className="grid gap-3 sm:grid-cols-[1fr_96px_140px_auto]">
                   <div>
                     <span className="mb-1 block text-xs font-semibold text-slate-500">Product / service</span>
-                    <select aria-label={`Item ${i + 1}`} className="field" value={l.productId} onChange={(e) => pickProduct(l.key, e.target.value)}>
-                      <option value="">Select product / service…</option>
-                      {active.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-                      <option value="__custom">Custom item…</option>
-                    </select>
+                    <FilterSelect label={`Item ${i + 1}`} value={l.productId} onChange={(v) => pickProduct(l.key, v)} options={active} searchLabel={`Search items for line ${i + 1}`}
+                      before={<option value="">Select product / service…</option>} after={<option value="__custom">Custom item…</option>} />
                     {l.productId === "__custom" && <input className="field mt-2" placeholder="Item name" value={l.name} onChange={(e) => setLine(l.key, { name: e.target.value })} />}
                     {(() => {
                       const p = products.rows.find((x) => x.id === l.productId);
@@ -230,10 +233,10 @@ function NewSale({ onClose }: { onClose: () => void }) {
                       const want = lines.filter((x) => x.productId === p.id).reduce((t, x) => t + num(x.qty), 0);
                       const left = stockOf(p) - want;
                       return <p className={`mt-1 text-xs ${left < 0 ? "font-semibold text-rose-600" : stockOf(p) <= Number(p.reorder_level ?? 0) ? "text-amber-600" : "text-slate-400"}`}>
-                        {qtyUnit(stockOf(p), p.unit)} in stock{left < 0 ? ` — selling ${qty(want)} will leave stock at ${qty(left)}` : ""}</p>;
+                        {qtyUnit(stockOf(p), p.unit)} in stock{left < 0 ? ` — selling ${qtyUnit(want, p.unit, qty(want))} will leave stock at ${qtyUnit(left, p.unit, qty(left))}` : ""}</p>;
                     })()}
                   </div>
-                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" step="any" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
+                  <label className="block text-xs font-semibold text-slate-500">Quantity<input aria-label="Quantity" className="field mt-1 font-normal" type="number" min="0" max="1000000" step="0.001" value={l.qty} onChange={(e) => setLine(l.key, { qty: e.target.value })} /></label>
                   <label className="block text-xs font-semibold text-slate-500">Unit price (₱)<input aria-label="Unit price" className="field mt-1 font-normal" type="number" min="0" step="0.01" value={l.price} onChange={(e) => setLine(l.key, { price: e.target.value })} placeholder="0.00"
                     readOnly={priceLocked && !!l.productId && l.productId !== "__custom"} title={priceLocked && !!l.productId && l.productId !== "__custom" ? "Only the owner or an admin can change prices" : undefined} /></label>
                   <button type="button" aria-label="Remove line" disabled={lines.length === 1} className="justify-self-end self-end rounded-lg p-3 text-slate-400 hover:bg-slate-100 disabled:opacity-30" onClick={() => setLines((ls) => ls.filter((x) => x.key !== l.key))}><X size={16} /></button>

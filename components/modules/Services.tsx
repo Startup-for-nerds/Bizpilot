@@ -342,7 +342,7 @@ function MyCommissionTab() {
 const ROW = 60; // px per hour
 const startOfWeek = (d: Date) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x; }; // Monday
 const addDays = (d: Date, n: number) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
-const BLOCK: Record<string, string> = { booked: "border-l-4 border-slate-600 bg-slate-100 text-ink hover:bg-slate-200", in_progress: "border-l-4 border-amber-500 bg-amber-50 text-ink hover:bg-amber-100", done: "border-l-4 border-emerald-700 bg-emerald-50 text-ink", cancelled: "" };
+const BLOCK: Record<string, string> = { booked: "border border-slate-500 bg-slate-100 text-ink hover:bg-slate-200", in_progress: "border border-amber-500 bg-amber-50 text-ink hover:bg-amber-100", done: "border border-emerald-700 bg-emerald-50 text-ink", cancelled: "" };
 
 function CalendarTab() {
   const { appointments, appointmentStaff, staff, customers, notify } = useWorkspace();
@@ -397,9 +397,9 @@ function CalendarTab() {
       </div>
       <p className="border-b border-slate-100 px-4 py-2.5 text-sm text-slate-600">Tap any empty time to book it, or tap an appointment to edit it.</p>
       <div className="flex flex-wrap items-center gap-4 border-b border-slate-100 px-4 py-2 text-xs text-slate-600">
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-slate-600 bg-slate-100" /> Booked</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-amber-500 bg-amber-50" /> In progress</span>
-        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border-l-4 border-emerald-700 bg-emerald-50" /> Done</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-slate-500 bg-slate-100" /> Booked</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-amber-500 bg-amber-50" /> In progress</span>
+        <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-emerald-700 bg-emerald-50" /> Done</span>
         <span className="flex items-center gap-1.5"><i className="h-3 w-3 rounded border border-dashed border-slate-400 bg-white" /> Free time (click to book)</span>
       </div>
       <div className="overflow-x-auto">
