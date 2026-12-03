@@ -134,6 +134,14 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-04 — [Added] CI on every push, and the Vercel setup
+
+- **What changed:** `.github/workflows/ci.yml` with two jobs and no secrets: `app` (tamper check before any npm script, `npm ci --ignore-scripts`, type check, tests, build, gitleaks secret scan over the whole history, `npm audit --audit-level=critical`) and `database` (every migration from scratch on Postgres 17, then the attack, 047 and 048 suites; fails on any failed check or an empty suite). New `scripts/tamper-check.mjs` (+ test) looks for what the November attacks planted; `scripts/ci-db.sh` is the database job, runnable on the scratch server. `vercel.json` pins the framework to Next.js and the region to Singapore. README: checks and release steps. Actions pinned to commit hashes, read-only permissions.
+- **Why:** owner's Go on the CI/CD plan (`docs/superpowers/plans/2026-12-04-ci-cd.md`), 4 Dec 2026. The first Vercel deploy of `main` failed with "No Output Directory named public": the project was not set as Next.js; `vercel.json` fixes that.
+- **Changed from the plan:** `npm audit` fails on **critical**, not high. Next 15 bundles a PostCSS with a high advisory that only applies to building untrusted CSS (we build our own); its fix is the Next 16 major upgrade, a separate task. Marked `shortcut:` in the workflow.
+- **Verified:** tamper check clean on the repo and finds all six planted items in its test; `scripts/ci-db.sh` on the scratch server: 257/257, 313/313, 27/27. **Not checked until the first push:** the workflow itself on GitHub (YAML, the Postgres service, the gitleaks scan of the full history, `npm ci --ignore-scripts`).
+- **Follow-up:** owner's Vercel steps (framework is now in `vercel.json`; environment variables; Supabase redirect URLs); Next 16 upgrade, then audit back to high.
+
 ### 2026-12-04 — [Changed] A staff home screen built around the job (plan Part A)
 
 - **What changed:** the home screen for people without "See all sales" (`components/modules/MyWork.tsx`) is rebuilt around the job instead of commission:
