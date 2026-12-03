@@ -41,7 +41,7 @@ const BASE_NAV: { name: string; icon: LucideIcon }[] = [
 const navFor = (inventory: boolean, menu: boolean, services: boolean, projects: boolean) => [...BASE_NAV.slice(0, 4), ...(projects ? [{ name: "Projects", icon: FolderKanban }] : []), ...(services ? [{ name: "Services", icon: CalendarClock }] : []), ...(menu ? [{ name: "Menu", icon: ChefHat }] : []), ...(inventory ? [{ name: "Inventory", icon: Boxes }] : []), ...BASE_NAV.slice(4)];
 
 export default function AppShell() {
-  const { business, user, isDemo, signOut, notice, notify, can, permsLoaded } = useWorkspace();
+  const { business, user, isDemo, signOut, notice, notify, can, permsLoaded, staff } = useWorkspace();
   // The menu also follows what this person is allowed to use (the database enforces it; this only hides dead ends).
   const NAV = navFor(hasModule(business, "inventory"), hasModule(business, "menu") && can("view_costs"), hasModule(business, "services"), hasModule(business, "projects") && can("view_projects")).filter((n) => (n.name !== "Reports" && n.name !== "Insights") || can("view_reports"));
   // Each section has its own address (/#reports). AppShell is never server-rendered (app/page.tsx shows a loader until
@@ -117,7 +117,9 @@ export default function AppShell() {
   const closeDrawer = useCallback(() => setDrawer(false), []);
 
   const hour = new Date().getHours();
-  const greeting = hour < 12 ? "Good morning." : hour < 18 ? "Good afternoon." : "Good evening.";
+  // Staff home screen: greet the person by the first name on their linked employee record ("Good morning, Liza.").
+  const firstName = staff.rows.find((s) => s.user_id && s.user_id === user?.id)?.name.split(/\s+/).find((w) => w && !w.startsWith("[")) ?? "";
+  const greeting = `${hour < 12 ? "Good morning" : hour < 18 ? "Good afternoon" : "Good evening"}${firstName ? `, ${firstName}` : ""}.`;
 
   // A notice carried from another page (e.g. "Password changed" from /reset), shown once.
   useEffect(() => { const n = takeNotice(); if (n) notify(n); }, [notify]);
@@ -169,7 +171,7 @@ export default function AppShell() {
           {!(section === "Overview" && can("view_all_sales")) && <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
             <div className="min-w-0">
               <h1 className="text-3xl font-bold text-ink">{section === "Overview" ? greeting : section}</h1>
-              {section === "Overview" && <p className="mt-1 text-base text-slate-500">Here is your own work so far this month.</p>}
+              {section === "Overview" && <p className="mt-1 text-base text-slate-500">Your work today.</p>}
               <div ref={setHeadSummary} className="mt-1 empty:hidden" />
             </div>
             <div ref={setHeadActions} className="w-full max-w-full empty:hidden sm:w-auto" />

@@ -1,92 +1,159 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { CalendarClock, Coins, HandCoins, Receipt, ShoppingBag } from "lucide-react";
+import { useMemo, useEffect, useState } from "react";
+import { AlertTriangle, CircleDashed, HandCoins, Plus } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
-import { money } from "@/lib/format";
-import { creditsOf, dayLabel, localDate, staffIdsOf, timeLabel } from "@/lib/services";
+import { dateLabel, dayKey, money, qtyUnit } from "@/lib/format";
+import { dayLabel, staffIdsOf, timeLabel } from "@/lib/services";
 import { hasModule } from "@/lib/modules";
 import type { CommissionRow } from "@/lib/commissions";
+import type { NavFilter } from "@/lib/dashboard";
 import { fetchMySales, useInsight, type MySales } from "@/lib/insights";
-import { EmptyState, ErrorState, LoadingState } from "../ui";
+import { fetchMyDay, summarizeDay, type MyDay } from "@/lib/my-day";
+import { demoStockRunout, fetchStockRunout, type StockItem, type StockRunout } from "@/lib/analytics";
+import { isTracked, restockState, restockSummary, stockOf } from "@/lib/inventory";
+import { DEMO_SALE_LINES, DEMO_STOCK } from "@/lib/demo-data";
+import { ErrorState, HeadSlot, LoadingState, State } from "../ui";
+import { Card, Headline, MiniRow, Quiet, Rows } from "../overview/OverviewParts";
 
 /**
- * Overview for people who do not see the whole business (no "See all sales" permission): only their own work.
- * Everything here comes from rows the database already limits to this person.
+ * The home screen for people who do not see the whole business (no "See all sales"): their own work, built around
+ * the job rather than around commission (plan 2026-12-04, Part A, after the owner's review as a cashier).
+ *   1. the main action in the title row: New sale, and Take a payment when something is owed
+ *   2. Today: money taken by payment method, to count the drawer at closing
+ *   3. To do: what is waiting for this person, from their own switches (unpaid tabs, stock to restock, appointments)
+ *   4. This month: their sales, commission only when their rate is above 0%, and their latest sales
+ * Every figure comes from rows the database already limits to this person.
  */
-export default function MyWork({ goTo }: { goTo: (section: string) => void }) {
-  const { sales, saleStaff, staff, appointments, appointmentStaff, customers, user, business, myCommissions, can, isDemo } = useWorkspace();
+export default function MyWork({ goTo }: { goTo: (section: string, filter?: NavFilter) => void }) {
+  const { sales, staff, appointments, appointmentStaff, customers, products, recipeLines, user, business, myCommissions, can, isDemo } = useWorkspace();
+  const sells = can("record_sales");
+  const stockWork = can("manage_stock") && hasModule(business, "inventory");
+  const servicesOn = hasModule(business, "services");
+
   const now = new Date();
-  const from = localDate(new Date(now.getFullYear(), now.getMonth(), 1)), to = localDate(now);
+  const today = dayKey(now);
+  const from = dayKey(new Date(now.getFullYear(), now.getMonth(), 1));
   const mine = useMemo(() => staff.rows.filter((s) => s.user_id && s.user_id === user?.id).map((s) => s.id), [staff.rows, user]);
+
+  // This month (migration 032), and today (lib/my-day.ts). Demo mode uses the sample rows.
+  const monthQ = useInsight<MySales>({
+    enabled: !!business, isDemo, deps: [business?.id, from, today, sales.version],
+    load: () => fetchMySales(business!.id, from, today),
+    demo: () => {
+      const rows = sales.rows.filter((s) => s.sale_date >= from && s.sale_date <= today);
+      return { count: rows.length, myShare: 0, owed: 0, recent: [...rows].sort((a, b) => b.sale_date.localeCompare(a.sale_date)).slice(0, 6) };
+    },
+  });
+  const dayQ = useInsight<MyDay>({
+    enabled: !!business, isDemo, deps: [business?.id, today, sales.version],
+    load: () => fetchMyDay(business!.id, today),
+    demo: () => summarizeDay(
+      sales.rows.filter((s) => s.sale_date === today),
+      sales.rows.filter((s) => s.sale_date === today && Number(s.amount_paid) > 0).map((s) => ({ amount: s.amount_paid, method: s.payment_method })),
+      sales.rows.filter((s) => s.payment_status !== "paid")),
+  });
+
+  // Commission, only to say something when there is a rate to say it about.
   const [com, setCom] = useState<{ linked: boolean; rate: number; row: CommissionRow | null } | null>(null);
   useEffect(() => {
     let live = true;
-    myCommissions(from, to).then((r) => { if (live) setCom({ linked: !!r.linked, rate: r.rate ?? 0, row: r.rows?.[0] ?? null }); });
+    myCommissions(from, today).then((r) => { if (live) setCom({ linked: !!r.linked, rate: r.rate ?? 0, row: r.rows?.[0] ?? null }); });
     return () => { live = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [from, to, sales.version]);
+  }, [from, today, sales.version]);
 
-  // This month's sales the person can see (only their own, by row-level security), their share and what is owed:
-  // worked out in the database (migration 032). Demo mode uses the sample rows.
-  const monthQ = useInsight<MySales>({
-    enabled: !!business, isDemo, deps: [business?.id, from, to, sales.version],
-    load: () => fetchMySales(business!.id, from, to),
-    demo: () => {
-      const rows = sales.rows.filter((s) => s.sale_date >= from && s.sale_date <= to);
-      let myShare = 0, owed = 0;
-      for (const s of rows) {
-        const c = creditsOf(s, saleStaff.rows).filter((x) => mine.includes(x.staff_id));
-        const share = c.reduce((t, x) => t + x.share, 0);
-        myShare += (Number(s.amount) * share) / 100;
-        owed += Number(s.amount) - Number(s.amount_paid);
-      }
-      return { count: rows.length, myShare: Math.round(myShare * 100) / 100, owed: Math.round(owed * 100) / 100, recent: [...rows].sort((a, b) => b.sale_date.localeCompare(a.sale_date)).slice(0, 6) };
-    },
+  // Stock to restock, with the same rule as the Overview and Inventory (restockState); only for people who manage stock.
+  const runs = useInsight<StockRunout>({
+    enabled: !!business?.id && stockWork, isDemo, deps: [business?.id, stockWork],
+    demo: () => DEMO_STOCK ?? demoStockRunout(products.rows, sales.rows, undefined, DEMO_SALE_LINES, recipeLines.rows),
+    load: () => fetchStockRunout(business!.id, 50),
   });
-  const month = monthQ.data ?? { count: 0, myShare: 0, owed: 0, recent: [] };
+  const restock = useMemo(() => {
+    if (!stockWork) return [];
+    const { byId } = restockSummary(products.rows, runs.data?.items);
+    const days = (run?: StockItem) => (run?.status === "ok" && run.days_left != null ? run.days_left : Infinity);
+    return products.rows.filter((p) => isTracked(p) && p.is_active)
+      .map((p) => ({ p, run: byId.get(p.id), state: restockState(p, byId.get(p.id)) }))
+      .filter((x) => x.state !== null)
+      .sort((a, b) => Number(b.state === "out") - Number(a.state === "out") || days(a.run) - days(b.run) || a.p.name.localeCompare(b.p.name));
+  }, [stockWork, products.rows, runs.data]);
 
-  const next = useMemo(() => appointments.rows
+  const next = useMemo(() => !servicesOn ? [] : appointments.rows
     .filter((a) => (a.status === "booked" || a.status === "in_progress") && staffIdsOf(a, appointmentStaff.rows).some((id) => mine.includes(id)) && new Date(a.starts_at).getTime() >= now.getTime() - 3600000)
-    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)).slice(0, 5),
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at)).slice(0, 3),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [appointments.rows, appointmentStaff.rows, mine]);
+    [servicesOn, appointments.rows, appointmentStaff.rows, mine]);
   const cust = (id: string | null) => customers.rows.find((c) => c.id === id)?.name ?? "Walk-in";
+  const [why, setWhy] = useState(false);
 
-  const Tile = ({ icon: Icon, label, value, hint }: { icon: typeof Coins; label: string; value: string; hint?: string }) => (
-    <div className="card p-5"><div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wide text-slate-500"><Icon size={15} className="text-blue-600" />{label}</div>
-      <div className="mt-2 text-2xl font-extrabold tracking-tight">{value}</div>{hint && <div className="mt-1 text-xs text-slate-500">{hint}</div>}</div>
-  );
-
-  if (monthQ.loading) return <LoadingState />;
+  if (monthQ.loading || (sells && dayQ.loading)) return <LoadingState />;
   if (monthQ.error) return <ErrorState message={monthQ.error} onRetry={monthQ.reload} />;
+  const month = monthQ.data ?? { count: 0, myShare: 0, owed: 0, recent: [] };
+  const day = dayQ.data;
+  const owing = sells && day ? day.unpaidCount : 0;
+  const rate = com?.linked ? com.rate : 0;
+  const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString("en-PH")} ${n === 1 ? one : many}`;
+
+  const todo = [
+    ...(owing > 0 && day ? [<MiniRow key="owing" title="Unpaid sales" value={money(day.unpaidTotal)}
+      detail={`${plural(day.unpaidCount, "sale")} still owe money`} state={<State tone="warn" icon={CircleDashed}>Take payment</State>}
+      onOpen={() => goTo("Sales", { status: "owing" })} />] : []),
+    ...restock.slice(0, 4).map(({ p, run, state }) => <MiniRow key={p.id} title={p.name} value={qtyUnit(stockOf(p), p.unit)}
+      detail={state === "out" ? "Out of stock" : state === "soon" && run?.days_left != null ? (run.days_left === 0 ? "Runs out today" : `Runs out in ${plural(run.days_left, "day")}`) : "Running low"}
+      state={<State tone={state === "out" ? "neg" : "warn"} icon={AlertTriangle}>Restock</State>}
+      onOpen={() => goTo("Inventory", { status: "attention" })} />),
+    ...next.map((a) => <MiniRow key={a.id} title={a.service_name} value={timeLabel(a.starts_at)} detail={`${dayLabel(a.starts_at)} · ${cust(a.customer_id)}`} onOpen={() => goTo("Services")} />),
+  ];
+
   return (
-    <div className="space-y-6">
-      <p className="rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-blue-900">This is <strong>your own work</strong> this month: sales you recorded or share the credit for. The owner decides what else each person can see.</p>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Tile icon={ShoppingBag} label="My sales this month" value={String(month.count)} hint="Recorded by you or credited to you" />
-        <Tile icon={Coins} label="My share of sales" value={money(month.myShare)} hint={mine.length ? "Your part of each sale you are credited for" : "Your login is not linked to an employee record yet"} />
-        <Tile icon={HandCoins} label="Commission earned" value={com ? money(com.row?.earned ?? 0) : "…"} hint={com ? (com.linked ? `${com.rate}% rate · ${money(com.row?.pending ?? 0)} pending until customers pay` : "Ask the owner to link your login to your employee record") : undefined} />
-        <Tile icon={Receipt} label="Still owed on my sales" value={money(month.owed)} hint="Customers have not fully paid these yet" />
-      </div>
-      <div className="grid gap-6 xl:grid-cols-2">
-        <section className="card overflow-hidden">
-          <div className="flex items-center justify-between border-b border-slate-100 p-5"><h2 className="font-bold">My recent sales</h2><button className="text-sm font-semibold text-blue-700 hover:underline" onClick={() => goTo("Sales")}>Open Sales</button></div>
-          {month.recent.length === 0 ? <EmptyState icon={ShoppingBag} title="No sales yet this month" text={can("record_sales") ? "Sales you record, and sales you are credited for, appear here." : "Sales you are credited for appear here."} /> : (
-            <ul className="divide-y divide-slate-100">{month.recent.map((s) => (
-              <li key={s.id} className="flex items-center justify-between gap-3 p-4 text-sm"><div className="min-w-0"><div className="truncate font-semibold">{s.description}</div><div className="text-xs text-slate-500">{s.sale_date} · {cust(s.customer_id)}</div></div>
-                <div className="text-right"><div className="font-semibold">{money(Number(s.amount))}</div><div className="text-xs text-slate-500">{Number(s.amount_paid) >= Number(s.amount) ? "Paid" : `${money(Number(s.amount) - Number(s.amount_paid))} owed`}</div></div></li>))}</ul>
-          )}
-        </section>
-        {hasModule(business, "services") && (
-          <section className="card overflow-hidden">
-            <div className="flex items-center justify-between border-b border-slate-100 p-5"><h2 className="font-bold">My next appointments</h2><button className="text-sm font-semibold text-blue-700 hover:underline" onClick={() => goTo("Services")}>Open Services</button></div>
-            {next.length === 0 ? <EmptyState icon={CalendarClock} title="Nothing coming up" text="Appointments you are assigned to appear here." /> : (
-              <ul className="divide-y divide-slate-100">{next.map((a) => (
-                <li key={a.id} className="p-4 text-sm"><div className="font-semibold">{a.service_name}</div><div className="text-xs text-slate-500">{dayLabel(a.starts_at)}, {timeLabel(a.starts_at)} · {a.duration_minutes} min · {cust(a.customer_id)}</div></li>))}</ul>
+    <div className="space-y-4">
+      {sells && (
+        <HeadSlot>
+          <div className="flex flex-col gap-2 sm:flex-row [&>.btn]:w-full sm:[&>.btn]:w-auto">
+            {owing > 0 && <button className="btn btn-light" onClick={() => goTo("Sales", { status: "owing" })}><HandCoins size={18} /> Take a payment</button>}
+            <button className="btn btn-primary" onClick={() => goTo("Sales", { new: "sale" })}><Plus size={18} /> New sale</button>
+          </div>
+        </HeadSlot>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        {sells && (
+          <Card id="mw-today" title="Today" onOpen={() => goTo("Sales", { from: today, to: today })} openLabel="Today: open today's sales">
+            {dayQ.error ? <ErrorState message={dayQ.error} onRetry={dayQ.reload} /> : day && (
+              <>
+                <Headline value={`${money(day.received)} taken`} state={<span className="text-slate-500">{day.count === 0 ? "No sales yet today" : `${plural(day.count, "sale")} today, worth ${money(day.total)}`}</span>} />
+                {day.byMethod.length === 0 ? <Quiet>Money you take today is counted here by payment method, so you can check the drawer.</Quiet> : (
+                  <Rows>{day.byMethod.map((m) => <MiniRow key={m.method} title={m.method} value={money(m.amount)} onOpen={() => goTo("Sales", { from: today, to: today })} />)}</Rows>
+                )}
+              </>
             )}
-          </section>
+          </Card>
         )}
+
+        <Card id="mw-todo" title="To do">
+          {todo.length === 0 ? <Quiet>Nothing waiting. Have a good shift.</Quiet> : <Rows>{todo}</Rows>}
+        </Card>
+
+        <Card id="mw-month" title="This month" onOpen={() => goTo("Sales")} openLabel="This month: open my sales" className={sells ? "lg:col-span-2" : ""}>
+          <Headline value={plural(month.count, "sale")}
+            state={<span className="text-slate-500">{rate > 0 && com
+              ? `${money(com.row?.earned ?? 0)} commission at ${rate}%${(com.row?.pending ?? 0) > 0 ? `, ${money(com.row?.pending ?? 0)} waits until customers pay` : ""}`
+              : "Recorded by you or credited to you"}</span>} />
+          {month.recent.length === 0
+            ? <Quiet>{sells ? "Sales you record, and sales you are credited for, show here." : "Sales you are credited for show here."}</Quiet>
+            : <Rows>{month.recent.map((s) => (
+                <MiniRow key={s.id} title={s.description} value={money(Number(s.amount))}
+                  detail={`${dateLabel(s.sale_date)} · ${cust(s.customer_id)}`}
+                  state={Number(s.amount_paid) >= Number(s.amount) ? undefined : <State tone="warn" icon={CircleDashed}>{`${money(Number(s.amount) - Number(s.amount_paid))} owed`}</State>}
+                  onOpen={() => goTo("Sales", { q: s.description, from: s.sale_date, to: s.sale_date })} />
+              ))}</Rows>}
+        </Card>
+      </div>
+
+      <div className="text-sm text-slate-500">
+        <button type="button" className="link" aria-expanded={why} onClick={() => setWhy((v) => !v)}>Why can&apos;t I see more?</button>
+        {why && <p className="mt-1 max-w-prose">This page shows your own work: sales you recorded or are credited for, and what is waiting for you. The owner chooses what else each person can see and do{mine.length ? "" : ", and can link your login to your employee record so your commission shows here"}.</p>}
       </div>
     </div>
   );

@@ -800,3 +800,13 @@ On branch `fix/qa-findings-8-21`. **Migration 048 is on the live project (applie
 - [ ] **Reports → Profit & loss → Profit per product or service:** 10 items, then Previous / Next. **Print** still lists every item.
 - [ ] **Sidebar slide:** turn on Windows Settings → Accessibility → Visual effects → **Animation effects**, reload, and shrink / expand the menu: it slides again.
 
+## 53. Staff home screen (branch `feat/staff-home`, no database change)
+
+Sign in as a staff login (no "See all sales").
+- [ ] **Greeting** uses their first name when their login is linked to an employee.
+- [ ] **With "Record sales":** New sale sits beside the title and opens the New sale form at once. Record a sale paid by GCash: **Today** shows it under GCash, and the money taken goes up.
+- [ ] **Take a payment** appears only when one of their sales still owes money, and opens Sales filtered to unpaid and part paid.
+- [ ] **With "Manage stock":** To do lists items out, low or running out; each opens Inventory.
+- [ ] **Commission** shows under This month only when their employee rate is above 0%.
+- [ ] **Without "Record sales":** no New sale, no Today card.
+

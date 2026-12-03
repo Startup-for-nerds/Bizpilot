@@ -64,7 +64,7 @@ export default function Sales({ initial }: { initial?: NavFilter }) {
   const [status, setStatus] = useState(initial?.status ?? "all");
   const [from, setFrom] = useState(initial?.from ?? "");
   const [to, setTo] = useState(initial?.to ?? "");
-  const [creating, setCreating] = useState(false);
+  const [creating, setCreating] = useState(initial?.new === "sale");
   const [viewing, setViewing] = useState<SaleRow | null>(null);
 
   const customerName = (s: SaleRow) => s.customer_name ?? customers.rows.find((c) => c.id === s.customer_id)?.name ?? null;

@@ -134,6 +134,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-04 — [Changed] A staff home screen built around the job (plan Part A)
+
+- **What changed:** the home screen for people without "See all sales" (`components/modules/MyWork.tsx`) is rebuilt around the job instead of commission:
+  - **New sale** in the title row (opens Sales with the form already open), and **Take a payment** when any of their sales are owed;
+  - **Today**: money taken today by payment method (Cash, GCash…), for counting the drawer, and today's sales;
+  - **To do**, from the person's own switches: their unpaid sales, items to restock (with "Manage stock", same rule as the Overview), their next appointments (Services);
+  - **This month**: their sales, commission only when their rate is above 0%, their latest sales with dates like "Dec 3, 2026";
+  - greeting by first name ("Good morning, Paolo."), "Your work today."; the three repeated sentences and the yellow box are now one "Why can't I see more?" link.
+  New: `lib/my-day.ts` (today's figures from rows the database already limits to the person; no database change) and its test. `NavFilter` gains `new: "sale"`.
+- **Why:** owner's review as a cashier, 3 Dec 2026; plan `docs/superpowers/plans/2026-12-04-staff-home-and-presets.md`, Part A. Owner said yes to the plan and its defaults, 4 Dec.
+- **Verified:** `tsc` clean, `npm test` 108/108 (2 new). In the owner's Chrome against the live project as `cal.kitchen@test.com`: with its own switches (Manage stock, no sales) it shows To do with 4 items to restock and no sales button; with "Record sales" switched on by the owner for a moment it shows New sale, Today and This month, and New sale opens the form (closed unsaved; the switch was put back and checked in the database).
+- **Not checked:** a populated Today card on live (no staff login has sales today; the figures are covered by the unit test), phone width.
+- **How to undo:** revert the branch.
+
 ### 2026-12-03 — [Changed] Page headers, dropdowns, Insights tabs and Profit report paging
 
 - **What changed:**

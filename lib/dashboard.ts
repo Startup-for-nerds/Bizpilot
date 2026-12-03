@@ -123,7 +123,8 @@ export function demoSummary(sales: Sale[], expenses: Expense[], categories: Cate
 }
 
 /** Filters the dashboard hands to another tab when you click a tile, chart point or list item. */
-export type NavFilter = { from?: string; to?: string; status?: string; q?: string; cat?: string; tab?: string };
+/** `new: "sale"` opens the Sales page with the New sale form already open (the staff home screen's main button). */
+export type NavFilter = { from?: string; to?: string; status?: string; q?: string; cat?: string; tab?: string; new?: "sale" };
 
 /**
  * The "missing cost price" warning (audit 23 Nov 2026). The old wording told the owner to add cost prices in Products &
