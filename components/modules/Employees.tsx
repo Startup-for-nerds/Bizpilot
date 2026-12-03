@@ -43,7 +43,7 @@ export default function Employees() {
 
   return (
     <section>
-      <ListHeader summary={list.status === "loading" ? "Loading employees" : `${current} current employee${current === 1 ? "" : "s"}${former ? `, ${former} former` : ""}`}
+      <ListHeader top summary={list.status === "loading" ? "Loading employees" : `${current} current employee${current === 1 ? "" : "s"}${former ? `, ${former} former` : ""}`}
         action={canManage ? <button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add employee</button> : undefined} />
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_220px]">
         <SearchBox value={q} onChange={setQ} placeholder="Search name, position or phone" />

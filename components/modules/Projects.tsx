@@ -8,7 +8,7 @@ import { dateLabel, dayKey, money, round2, toNumber } from "@/lib/format";
 import { EXPENSE_METHODS } from "@/lib/expenses";
 import { clientProfitability, PROJECT_STATUS, PROJECT_TONE, projectStats, statsFromTotals } from "@/lib/projects";
 import type { Project, ProjectStatus } from "@/lib/types";
-import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
+import { BackButton, Badge, ConfirmDialog, EmptyState, ErrorState, Form, FormRow, HeadSlot, ListBody, ListHeader, LoadingState, Modal, SearchBox, State } from "../ui";
 import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
 import { onServer, searchPage } from "@/lib/search-api";
 import { PayState } from "./Sales";
@@ -24,9 +24,9 @@ export default function Projects() {
   if (viewing) return <ProjectPage id={viewing.id} fallback={viewing.fallback} onBack={() => setViewing(null)} />;
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Projects views" className="seg max-w-full overflow-x-auto">
+      <HeadSlot><div role="tablist" aria-label="Projects views" className="seg max-w-full overflow-x-auto">
         {([["projects", "Projects"], ["clients", "Profit by client"]] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      </div></HeadSlot>
       {tab === "projects" ? <ProjectList onOpen={(id, fallback) => setViewing({ id, fallback })} /> : <ClientProfit />}
     </div>
   );

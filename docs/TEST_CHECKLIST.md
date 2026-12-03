@@ -789,3 +789,14 @@ On branch `fix/qa-findings-8-21`. **Migration 048 is on the live project (applie
 - [ ] **Negative figures** (a loss in Reports, stock below zero) start with a true minus sign "−", not a hyphen.
 - [ ] **Inventory** shows "−3 slices", not "−3 slice"; Insights rates read like "about 6 kg a week".
 - [ ] **Settings → Members** "changed from template" is readable size; **Services** calendar blocks have a full outline.
+
+## 52. Page headers, dropdowns, Insights tabs, Profit paging (branch `feat/ui-overhaul`, no database change)
+
+- [ ] **Sales, Expenses, Products & Services, Customers, Employees:** the title, the count ("5,252 sales recorded") and the main button sit on one row. There is no separate row under the title any more.
+- [ ] **Projects, Services, Reports:** the view tabs sit beside the title; on a narrow window they move under it, without a scrollbar.
+- [ ] **Any dropdown** (Period on the Overview, payment status on Sales): the arrow sits inside the box with space to the edge, and it shows in dark mode.
+- [ ] **Insights → Fast and slow movers:** tabs Selling faster / Steady / Slowing down / Stopped / Other with counts; more than 10 in a tab gives Previous / Next.
+- [ ] **Insights → Days of stock left:** tabs Out of stock / Run-out date / Not selling / Gathering history.
+- [ ] **Reports → Profit & loss → Profit per product or service:** 10 items, then Previous / Next. **Print** still lists every item.
+- [ ] **Sidebar slide:** turn on Windows Settings → Accessibility → Visual effects → **Animation effects**, reload, and shrink / expand the menu: it slides again.
+

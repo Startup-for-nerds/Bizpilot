@@ -6,7 +6,7 @@ import { fetchAllForExport } from "@/lib/insights";
 import { expenseCategory } from "@/lib/expenses";
 import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
-import { LoadingState } from "../ui";
+import { HeadSlot, LoadingState } from "../ui";
 import type { NavFilter } from "@/lib/dashboard";
 import { downloadCsv } from "@/lib/csv";
 
@@ -59,11 +59,11 @@ export default function Reports({ initial, goTo }: { initial?: NavFilter; goTo?:
   }
 
   const tabs = (
-    <div className="seg mb-6 max-w-full overflow-x-auto print:hidden" role="tablist" aria-label="Reports">
+    <HeadSlot><div className="seg max-w-full overflow-x-auto print:hidden" role="tablist" aria-label="Reports">
       {([...(costs ? [["profit", "Profit & loss"]] as const : []), ["sales", "Sales"], ["expenses", "Expenses"], ["cashflow", "Cash flow"], ["receivables", "Who owes you"], ...(costs ? [["automated", "Automated reports"]] as const : []), ["export", "Export data"]] as const).map(([k, label]) => (
         <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{label}</button>
       ))}
-    </div>
+    </div></HeadSlot>
   );
   if (tab === "sales") return <>{tabs}<SalesReportView /></>;
   if (tab === "expenses") return <>{tabs}<ExpenseReportView /></>;

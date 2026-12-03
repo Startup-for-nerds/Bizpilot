@@ -11,7 +11,7 @@ import { PRESET_LABEL, rangeFor, type NavFilter, type Preset, costCoverageNote }
 import type { ProfitReport } from "@/lib/profit";
 import { marginText } from "@/lib/profit";
 import { dateLabel, dayKey, money, moneyShort } from "@/lib/format";
-import { Badge, EmptyState, ErrorState, LoadingState, SkeletonStats, StatList, State } from "../ui";
+import { Badge, EmptyState, ErrorState, LoadingState, Pager, SkeletonStats, StatList, State } from "../ui";
 import { downloadCsv } from "@/lib/csv";
 
 const fmtDay = (k: string, gran: "day" | "month") => {
@@ -97,6 +97,12 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
   const s = report?.summary;
   const series = report?.series ?? [];
   const items = report?.items ?? [];
+  // 10 items a page on screen (UI overhaul, 3 Dec 2026); printing and the CSV still carry every item.
+  const ITEMS_PAGE = 10;
+  const [itemPage, setItemPage] = useState(1);
+  useEffect(() => { setItemPage(1); }, [report]);
+  const itemPages = Math.max(1, Math.ceil(items.length / ITEMS_PAGE));
+  const onItemPage = (n: number) => Math.floor(n / ITEMS_PAGE) + 1 === Math.min(itemPage, itemPages);
   const cats = report?.expense_categories ?? [];
 
   return (
@@ -211,8 +217,8 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
                     <th className="px-5 py-3 text-right">Cost</th><th className="px-5 py-3 text-right">Profit</th><th className="px-5 py-3 text-right">Margin</th>
                   </tr></thead>
                   <tbody className="divide-y divide-slate-100">
-                    {items.map((i) => (
-                      <tr key={`${i.name}-${i.item_type}`}>
+                    {items.map((i, n) => (
+                      <tr key={`${i.name}-${i.item_type}`} className={onItemPage(n) ? "" : "hidden print:table-row"}>
                         <td className="px-5 py-3"><span className="font-semibold">{i.name}</span>{" "}
                           <Badge tone={i.item_type === "product" ? "blue" : "amber"}>{i.item_type === "product" ? "Product" : i.item_type === "service" ? "Service" : "Custom"}</Badge>
                           {i.missing_cost_lines > 0 && <span className="ml-2 text-xs font-semibold text-amber-600">no cost price</span>}</td>
@@ -225,6 +231,10 @@ export default function ProfitReportView({ initial }: { initial?: NavFilter }) {
                     ))}
                   </tbody>
                 </table>
+                {items.length > ITEMS_PAGE && <div className="border-t border-slate-100 px-5 pb-4 print:hidden">
+                  <Pager page={Math.min(itemPage, itemPages)} pageCount={itemPages} total={items.length} pageSize={ITEMS_PAGE}
+                    canPrev={itemPage > 1} canNext={itemPage < itemPages} onPrev={() => setItemPage((x) => x - 1)} onNext={() => setItemPage((x) => x + 1)} />
+                </div>}
               </div>
             )}
           </section>

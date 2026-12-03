@@ -57,7 +57,7 @@ export default function Customers() {
 
   return (
     <section>
-      <ListHeader summary={list.status === "loading" ? "Loading customers" : q.trim() ? `${count} ${count === 1 ? "match" : "matches"}` : `${count} customer${count === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
+      <ListHeader top summary={list.status === "loading" ? "Loading customers" : q.trim() ? `${count} ${count === 1 ? "match" : "matches"}` : `${count} customer${count === 1 ? "" : "s"}`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add customer</button>} />
       <SearchBox className="mb-4" value={q} onChange={setQ} placeholder="Search name, phone, email or notes" />
 
       <ListBody list={list} filtered={!!q.trim()}

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ComponentType } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentType } from "react";
 import dynamic from "next/dynamic";
 import {
   AlertTriangle, BriefcaseBusiness, Menu as MenuIcon, PanelLeftClose, PanelLeftOpen, Boxes, CalendarClock, ChefHat, Contact, FolderKanban, FileText, LayoutDashboard, LogOut, Package, Settings, ShoppingBag, Sparkles, Users, Wallet, X, type LucideIcon,
@@ -8,7 +8,7 @@ import {
 import { useWorkspace } from "@/lib/workspace";
 import type { NavFilter } from "@/lib/dashboard";
 import { hasModule } from "@/lib/modules";
-import { LoadingState } from "./ui";
+import { LoadingState, PageHead } from "./ui";
 import { takeNotice } from "@/lib/notice";
 import { sectionFromHash, sectionSlug } from "@/lib/sections";
 import { currentSidebar, setSidebar, type Sidebar } from "@/lib/sidebar";
@@ -108,6 +108,10 @@ export default function AppShell() {
     const r = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty("--tip-y", `${r.top + r.height / 2}px`);
   };
+  // The two places in the title row that a list screen's ListHeader fills (see PageHead in ui.tsx).
+  const [headSummary, setHeadSummary] = useState<HTMLDivElement | null>(null);
+  const [headActions, setHeadActions] = useState<HTMLDivElement | null>(null);
+  const head = useMemo(() => ({ summary: headSummary, actions: headActions }), [headSummary, headActions]);
   const [drawer, setDrawer] = useState(false);
   const menuButton = useRef<HTMLButtonElement>(null);
   const closeDrawer = useCallback(() => setDrawer(false), []);
@@ -160,11 +164,18 @@ export default function AppShell() {
         <div className={`px-4 pt-6 md:px-8 2xl:px-10 ${section === "Overview" ? "pb-6 md:pt-6" : "pb-16 md:pt-8"}`}>
           {isDemo && <div role="note" className="mb-6 flex items-start gap-3 rounded-xl border border-amber-600 bg-amber-50 px-4 py-3 text-sm text-ink"><AlertTriangle size={18} className="mt-0.5 shrink-0 text-amber-600" /><span><strong className="font-semibold">Preview mode.</strong> This is sample data and nothing is saved. Connect Supabase to sign in and keep your records.</span></div>}
           {/* The owner's Overview draws its own title row beside the period picker (D-26), so it fits one laptop screen. */}
-          {!(section === "Overview" && can("view_all_sales")) && <div className="mb-6">
-            <h1 className="text-3xl font-bold text-ink">{section === "Overview" ? greeting : section}</h1>
-            {section === "Overview" && <p className="mt-1 text-base text-slate-500">Here is your own work so far this month.</p>}
+          {/* Every other page: one row with the title, its summary under it, and the page's main buttons on the right
+              (filled by ListHeader top). Saves the separate summary row each list used to have (UI overhaul, 3 Dec). */}
+          {!(section === "Overview" && can("view_all_sales")) && <div className="mb-5 flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div className="min-w-0">
+              <h1 className="text-3xl font-bold text-ink">{section === "Overview" ? greeting : section}</h1>
+              {section === "Overview" && <p className="mt-1 text-base text-slate-500">Here is your own work so far this month.</p>}
+              <div ref={setHeadSummary} className="mt-1 empty:hidden" />
+            </div>
+            <div ref={setHeadActions} className="w-full max-w-full empty:hidden sm:w-auto" />
           </div>}
 
+          <PageHead.Provider value={head}>
           {waitsForPerms ? <LoadingState /> : section === "Overview" ? (can("view_all_sales") ? <Dashboard goTo={setSection} /> : <MyWork goTo={setSection} />) :
             section === "Sales" ? <Sales key={nav.n} initial={nav.filter} /> :
             section === "Expenses" ? <Expenses key={nav.n} initial={nav.filter} /> :
@@ -178,6 +189,7 @@ export default function AppShell() {
             section === "Menu" && hasModule(business, "menu") && can("view_costs") ? <MenuPage /> :
             section === "Inventory" && hasModule(business, "inventory") ? <Inventory key={nav.n} initial={nav.filter} goTo={setSection} /> :
             <SettingsPage />}
+          </PageHead.Provider>
         </div>
       </main>
 

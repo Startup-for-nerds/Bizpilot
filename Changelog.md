@@ -134,6 +134,20 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-03 — [Changed] Page headers, dropdowns, Insights tabs and Profit report paging
+
+- **What changed:**
+  - **One header row on every page.** The title, the page's summary ("62 sales recorded") and its main button ("New sale") now share one row; the separate summary row under the title is gone. Sales, Expenses, Products & Services, Customers and Employees use it; Projects, Services and Reports put their view tabs in the title row, and the tabs move under the title when they do not fit (1024 px with the full menu). Phones stack it as before. Built as two places in AppShell's title row that a page fills (`PageHead`, `ListHeader top`, `HeadSlot` in `components/ui.tsx`), so no page draws its own title.
+  - **Dropdowns.** Every `select.field` has its own chevron in the theme colour, 16 px in from the edge, with room so the text never runs under it; the browser's arrow sat on the border and disappeared in dark mode. Tab strips no longer show a scrollbar when they scroll.
+  - **Insights.** Fast and slow movers is grouped into tabs (Selling faster, Steady, Slowing down, Stopped, Other), and Days of stock left into Out of stock, Run-out date, Not selling, Gathering history. Each tab shows its count, only groups with items get one, it opens on the first (most urgent) group, and lists page by 10. Both now load up to 200 items (was 50) so the counts are complete.
+  - **Profit per product or service** pages by 10 on screen; printing and the CSV still include every item.
+- **Why:** owner's request, 3 Dec 2026 ("utilize the empty space at the top of each page", the dropdown touching the edge, Insights categories, Profit per product by 10). Owner said Go.
+- **Sidebar slide (asked, not changed):** the code is unchanged. Windows' "Animation effects" is off on the owner's PC, so the browser asks for reduced motion and BizPilot switches the slide off on purpose (`globals.css`, reduced-motion block). Turning that Windows setting on brings it back.
+- **Feature / task:** UI overhaul, branch `feat/ui-overhaul`.
+- **Verified:** `tsc` clean, `npm test` 106/106, production build passes. Demo mode in the browser at 1366, 1024 and 390 px, light and dark: every page has its title row and none scrolls sideways; the Reports tabs drop under the title at 1024; the chevron shows in dark mode; Insights tabs show the right counts; with the page size briefly set to 2 and 3, the Insights and Profit pagers move to the next page and back (then put back to 10); no console errors.
+- **Not checked:** a signed-in live account; keyboard arrow-key movement between the new Insights tabs (they are buttons with Tab focus, like the other tab strips).
+- **How to undo:** revert the branch.
+
 ### 2026-12-03 — [Changed] New Overview merged into `working`; finding 11 fixed
 
 - **What changed:** `feat/overview-layout` (`fadda75`, the one-screen card grid, D-26) merged into `working`. Three conflicts: the Overview body (the new layout kept; the 048 rate-unit change there no longer applies because the new Stock card shows no rate), and this Changelog and the test checklist (both sides kept, section 49 before 50 and 51). QA finding 11 fixed in the new layout: the sale, unpaid-sale and expense counts use thousands separators ("2,856 sales"). An unused `rateLabel` import was removed.

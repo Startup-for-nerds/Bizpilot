@@ -40,6 +40,17 @@
     transition: border-color 160ms ease, box-shadow 160ms ease;
   }
   textarea.field { padding-top: 12px; padding-bottom: 12px; }
+  /* Dropdowns (UI overhaul, 3 Dec 2026): the browser's own arrow sat against the border and vanished in dark mode.
+     Our chevron is drawn from the theme's colour, set 16px in from the edge, with room so text never runs under it. */
+  select.field {
+    appearance: none; -webkit-appearance: none; cursor: pointer; padding-right: 44px; text-overflow: ellipsis;
+    background-image: linear-gradient(45deg, transparent 50%, rgb(var(--slate-500)) 50%), linear-gradient(135deg, rgb(var(--slate-500)) 50%, transparent 50%);
+    background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%;
+    background-size: 6px 6px, 6px 6px; background-repeat: no-repeat;
+  }
+  select.field:disabled { cursor: default; }
+  select.field option { background: rgb(var(--surface)); color: rgb(var(--ink)); }
+  @media (hover: hover) and (pointer: fine) { select.field:not(:disabled):not(:focus):hover { border-color: rgb(var(--slate-400)); } }
   input.field[type="date"], input.field[type="time"], input.field[type="datetime-local"] { min-width: 0; }
   .field:focus { border-color: rgb(var(--blue-600)); box-shadow: 0 0 0 1px rgb(var(--blue-600)); }
   .field:disabled { background: rgb(var(--slate-50)); color: rgb(var(--slate-400)); }
@@ -79,7 +90,8 @@
   @media (hover: hover) and (pointer: fine) { .nav-item:not(.active):hover { background: rgb(var(--slate-50)); color: rgb(var(--ink)); } }
 
   /* Segmented control: switches between views of the same data. */
-  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(var(--slate-100)); }
+  .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgb(var(--slate-100)); scrollbar-width: none; }
+  .seg::-webkit-scrollbar { display: none; }
   .seg > button { min-height: 38px; padding: 0 14px; border-radius: 9px; color: rgb(var(--slate-500)); font-size: 15px; font-weight: 500; white-space: nowrap; }
   .seg > button[aria-selected="true"], .seg > button.on { background: rgb(var(--surface)); color: rgb(var(--ink)); font-weight: 600; box-shadow: 0 0 0 1px rgb(var(--slate-200)); }
 

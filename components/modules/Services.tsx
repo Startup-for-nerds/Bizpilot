@@ -12,7 +12,7 @@ import { hourlyPrice, isHourly } from "@/lib/unit-options";
 import type { CommissionRow } from "@/lib/commissions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Evaluations from "./Evaluations";
-import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, ListBody, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
+import { Badge, ConfirmDialog, DateRange, EmptyState, ErrorState, Form, FormRow, HeadSlot, ListBody, ListHeader, LoadingState, Modal, SearchBox } from "../ui";
 import { PAGE_SIZE, useServerList } from "@/lib/useServerList";
 import { onServer, searchPage } from "@/lib/search-api";
 
@@ -25,9 +25,9 @@ export default function Services({ initialTab }: { initialTab?: Tab }) {
   const [tab, setTab] = useState<Tab>(initialTab ?? "appointments");
   return (
     <div className="space-y-6">
-      <div role="tablist" aria-label="Services views" className="seg max-w-full overflow-x-auto">
+      <HeadSlot><div role="tablist" aria-label="Services views" className="seg max-w-full overflow-x-auto">
         {TABS.filter(([k]) => canSeePay || (k !== "performance")).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-      </div>
+      </div></HeadSlot>
       {tab === "appointments" && <AppointmentsTab />}
       {tab === "calendar" && <CalendarTab />}
       {tab === "evaluations" && <Evaluations />}

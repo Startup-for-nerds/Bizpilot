@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Bar, BarChart, CartesianGrid, Cell, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ArrowDownRight, ArrowUpRight, Boxes, CalendarX, Info, Minus, TrendingDown, TrendingUp } from "lucide-react";
 import { useWorkspace } from "@/lib/workspace";
@@ -11,10 +11,10 @@ import {
   fetchStockRunout, forecastWait, hasProjection, listOr, moverDetail, MOVER_WORDS, simpleCaveat, trimQty,
   weekdayName, type Forecast, type Movers, type SoFar, type StockRunout,
 } from "@/lib/analytics";
-import { dateLabel, money, moneyShort, qtyUnit } from "@/lib/format";
+import { dateLabel, money, moneyShort } from "@/lib/format";
 import { hasModule } from "@/lib/modules";
 import { tooltipStyle, useThemeColors } from "@/lib/useThemeColors";
-import { Badge, ErrorState, NotEnoughYet, SkeletonStats, StatList, type Stat } from "../ui";
+import { Badge, ErrorState, NotEnoughYet, Pager, SkeletonStats, StatList, type Stat } from "../ui";
 import { StockRow } from "../StockRow";
 
 /**
@@ -59,7 +59,7 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
     isDemo,
     // The Backstage persona computes its own from its timetable; everything else uses the generic twin.
     demo: () => DEMO_MOVERS ?? demoMovers(products.rows),
-    load: () => fetchMovers(businessId, 50),
+    load: () => fetchMovers(businessId, 200),
     deps: [businessId, canForecast],
   });
 
@@ -67,7 +67,7 @@ export default function Insights({ goTo }: { goTo: (section: string) => void }) 
     enabled: !!businessId && inventoryOn,
     isDemo,
     demo: () => DEMO_STOCK ?? demoStockRunout(products.rows, sales.rows, undefined, DEMO_SALE_LINES, recipeLines.rows),
-    load: () => fetchStockRunout(businessId, 50),
+    load: () => fetchStockRunout(businessId, 200),
     deps: [businessId, inventoryOn],
   });
 
@@ -322,16 +322,13 @@ function MoversSection({ data, canSee }: { data: Loaded<Movers>; canSee: boolean
           />
         ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {m.rising > 0 && <Badge tone="green">{m.rising} selling faster</Badge>}
-            {m.falling > 0 && <Badge tone="amber">{m.falling} slowing down</Badge>}
-            {m.stopped > 0 && <Badge tone="rose">{m.stopped} stopped</Badge>}
-            {m.new_items > 0 && <Badge tone="slate">{m.new_items} new</Badge>}
-            {m.steady > 0 && <Badge tone="slate">{m.steady} steady</Badge>}
-          </div>
-
-          <ul className="list">
-            {m.items.map((i) => {
+          <GroupTabs label="Fast and slow movers" groups={[
+            { key: "rising", label: "Selling faster", items: m.items.filter((i) => i.status === "rising") },
+            { key: "steady", label: "Steady", items: m.items.filter((i) => i.status === "steady") },
+            { key: "falling", label: "Slowing down", items: m.items.filter((i) => i.status === "falling") },
+            { key: "stopped", label: "Stopped", items: m.items.filter((i) => i.status === "stopped") },
+            { key: "other", label: "Other", items: m.items.filter((i) => i.status === "new" || i.status === "one_off" || i.status === "too_few_sales") },
+          ]} render={(i) => {
               const w = MOVER_WORDS[i.status];
               // Only the three directional verdicts get an arrow. A Minus in front of "New" or "Steady" reads as a
               // stray dash rather than as an icon, which is worse than no icon at all.
@@ -359,8 +356,7 @@ function MoversSection({ data, canSee }: { data: Loaded<Movers>; canSee: boolean
                   )}
                 </li>
               );
-            })}
-          </ul>
+          }} />
         </>
       )}
     </section>
@@ -369,10 +365,6 @@ function MoversSection({ data, canSee }: { data: Loaded<Movers>; canSee: boolean
 
 function StockSection({ data }: { data: Loaded<StockRunout> }) {
   const s = data.data;
-  // Dead stock and brand-new stock both have no run-out date, but they are opposite problems and are listed apart.
-  const soon = (s?.items ?? []).filter((i) => i.status === "ok" || i.status === "out_now");
-  const idle = (s?.items ?? []).filter((i) => i.status === "not_selling");
-  const gathering = (s?.items ?? []).filter((i) => i.status === "not_enough_data");
 
   return (
     <section className="card p-5 sm:p-6">
@@ -388,55 +380,48 @@ function StockSection({ data }: { data: Loaded<StockRunout> }) {
           <NotEnoughYet title="No items are tracking stock" detail="Turn on stock tracking for a product and this will start filling in." />
         ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-2">
-            {s.out_of_stock > 0 && <Badge tone="rose">{s.out_of_stock} out of stock</Badge>}
-            {s.counted > 0 && <Badge tone="slate">{s.counted} with a run-out date</Badge>}
-            {s.not_selling > 0 && <Badge tone="slate">{s.not_selling} not selling</Badge>}
-            {s.still_gathering > 0 && <Badge tone="slate">{s.still_gathering} gathering history</Badge>}
-          </div>
-
-          {soon.length > 0 ? (
-            <div className="list">
-              {soon.map((i) => <StockRow key={i.product_id} item={i} />)}
-            </div>
-          ) : (
-            <NotEnoughYet
-              title="No run-out dates yet"
-              detail={`An item needs ${s.needs_days} days of selling before its run-out date means anything.`}
-              compact
-            />
-          )}
-
-          <ItemList
-            title={`Not selling: sold before, but nothing in ${s.window_days} days`}
-            items={idle.map((i) => ({ id: i.product_id, name: i.name,
-                                      detail: `${qtyUnit(Number(i.stock_qty), i.unit)} on the shelf` }))}
-          />
-          <ItemList
-            title={`Gathering history: under ${s.needs_days} days of selling`}
-            items={gathering.map((i) => ({ id: i.product_id, name: i.name,
-                                           detail: `Stock: ${qtyUnit(Number(i.stock_qty), i.unit)}` }))}
-          />
+          <GroupTabs label="Days of stock left" groups={[
+            { key: "out", label: "Out of stock", items: s.items.filter((i) => i.status === "out_now") },
+            { key: "runout", label: "Run-out date", items: s.items.filter((i) => i.status === "ok") },
+            { key: "idle", label: "Not selling", items: s.items.filter((i) => i.status === "not_selling") },
+            { key: "gathering", label: "Gathering history", items: s.items.filter((i) => i.status === "not_enough_data") },
+          ]} render={(i) => <StockRow key={i.product_id} item={i} />} wrap="div" />
         </>
       )}
     </section>
   );
 }
 
-function ItemList({ title, items }: { title: string; items: { id: string; name: string; detail: string }[] }) {
-  if (!items.length) return null;
+/**
+ * One list split into groups behind tabs, 10 rows a page (UI overhaul, 3 Dec 2026: a long Insights list was one
+ * scroll). Only groups with items get a tab, each with its count; it opens on the first of them, in the order given,
+ * which is most urgent first. Switching tab goes back to page 1.
+ */
+const GROUP_PAGE = 10;
+function GroupTabs<T>({ label, groups, render, wrap = "ul" }: {
+  label: string; groups: { key: string; label: string; items: T[] }[]; render: (item: T) => ReactNode; wrap?: "ul" | "div";
+}) {
+  const shown = groups.filter((g) => g.items.length > 0);
+  const [key, setKey] = useState<string | null>(null);
+  const [page, setPage] = useState(1);
+  const cur = shown.find((g) => g.key === key) ?? shown[0];
+  if (!cur) return null;
+  const pageCount = Math.ceil(cur.items.length / GROUP_PAGE);
+  const p = Math.min(page, pageCount);
+  const rows = cur.items.slice((p - 1) * GROUP_PAGE, p * GROUP_PAGE).map(render);
   return (
-    <div className="mt-5 border-t border-slate-100 pt-4">
-      <p className="mb-2 text-sm font-semibold text-slate-500">{title}</p>
-      <ul className="space-y-1.5">
-        {items.map((i) => (
-          <li key={i.id} className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
-            <span className="min-w-0 text-ink [overflow-wrap:anywhere]">{i.name}</span>
-            <span className="text-slate-500 tabular">{i.detail}</span>
-          </li>
+    <>
+      <div role="tablist" aria-label={label} className="seg mb-4 max-w-full overflow-x-auto">
+        {shown.map((g) => (
+          <button key={g.key} type="button" role="tab" aria-selected={g.key === cur.key} onClick={() => { setKey(g.key); setPage(1); }}>
+            {g.label} <span className="ml-1 tabular text-slate-500">{g.items.length.toLocaleString("en-PH")}</span>
+          </button>
         ))}
-      </ul>
-    </div>
+      </div>
+      {wrap === "ul" ? <ul className="list" role="tabpanel">{rows}</ul> : <div className="list" role="tabpanel">{rows}</div>}
+      <Pager page={p} pageCount={pageCount} total={cur.items.length} pageSize={GROUP_PAGE} canPrev={p > 1} canNext={p < pageCount}
+        onPrev={() => setPage(p - 1)} onNext={() => setPage(p + 1)} />
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { PAGE_SIZE } from "@/lib/useServerList";
 import { DateRangePicker } from "./DatePicker";
 import { AlertTriangle, ArrowLeft, ChevronLeft, ChevronRight, Hourglass, Search, X, type LucideIcon } from "lucide-react";
@@ -251,7 +252,27 @@ export function useScrollLock(on = true) {
 }
 
 /** Top of a list screen: how many records, and the main action. The page title is already in the frame. */
-export function ListHeader({ summary, action }: { summary: ReactNode; action?: ReactNode }) {
+/**
+ * The page's title row (UI overhaul, 3 Dec 2026): AppShell draws the title and two empty places beside it, one under
+ * the title for a summary and one on the right for the page's main buttons. A list screen whose header is the first
+ * thing on the page passes `top`, and its summary and buttons are drawn up there instead of on a row of their own.
+ */
+export const PageHead = createContext<{ summary: HTMLElement | null; actions: HTMLElement | null }>({ summary: null, actions: null });
+
+/** Puts a page's view tabs (or other top controls) in the title row; drawn in place when there is no title row. */
+export function HeadSlot({ children }: { children: ReactNode }) {
+  const slot = useContext(PageHead);
+  return slot.actions ? createPortal(children, slot.actions) : <>{children}</>;
+}
+
+export function ListHeader({ summary, action, top }: { summary: ReactNode; action?: ReactNode; top?: boolean }) {
+  const slot = useContext(PageHead);
+  if (top && slot.summary && slot.actions) {
+    return <>
+      {createPortal(<p className="text-base text-slate-500">{summary}</p>, slot.summary)}
+      {action && createPortal(<div className="flex flex-col gap-2 sm:flex-row [&>.btn]:w-full sm:[&>.btn]:w-auto">{action}</div>, slot.actions)}
+    </>;
+  }
   return (
     <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-base text-slate-500">{summary}</p>

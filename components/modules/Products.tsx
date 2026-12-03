@@ -68,7 +68,7 @@ export default function Products({ initial }: { initial?: NavFilter }) {
   const filtered = !!(q.trim() || type !== "all" || status !== "all" || cat !== "all");
   return (
     <section>
-      <ListHeader summary={list.status === "loading" ? "Loading your catalog" : filtered ? "Filtered items" : `${count} item${count === 1 ? "" : "s"} in your catalog`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add item</button>} />
+      <ListHeader top summary={list.status === "loading" ? "Loading your catalog" : filtered ? "Filtered items" : `${count} item${count === 1 ? "" : "s"} in your catalog`} action={<button className="btn btn-primary" onClick={() => setEditing("new")}><Plus size={18} /> Add item</button>} />
 
       <div className="mb-4 grid gap-3 grid-cols-1 sm:grid-cols-3 xl:grid-cols-[minmax(0,1fr)_180px_200px_200px]">
         <SearchBox className="sm:col-span-3 xl:col-span-1" value={q} onChange={setQ} placeholder="Search name, SKU, description or price" />
