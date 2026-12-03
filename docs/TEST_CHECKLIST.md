@@ -724,8 +724,7 @@ the stock card.
 
 (Section 49 is the Overview layout, on branch `feat/overview-layout`.)
 
-**Run this first, only once you have agreed to it.** Run `supabase/migrations/047_security_fixes.sql` in the
-Supabase SQL Editor. It changes rules, not data. You need two logins: your owner login and a **staff** login with
+**Already on the live project (applied 3 Dec 2026).** It changes rules, not data. You need two logins: your owner login and a **staff** login with
 default switches.
 
 **Everyday work still works (owner login)**

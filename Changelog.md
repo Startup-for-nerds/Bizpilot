@@ -109,7 +109,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 | 3 | Typed /admin | Passed | 2026-11-19 | Production build: /admin, /dashboard, /api, /api/admin, /settings, /.env, /.git/config give 404. There are no admin pages; data is guarded by the database (tests 2 and 15) |
 | 4 | API key in browser | Passed | 2026-11-19 | Production build with fake secret keys planted in the environment: none reached the browser files; only the public anon key did |
 | 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
-| 6 | Admin at sign-up | Failed and fixed (scratch; not yet on live) | 2026-12-03 | The 9 attempts of 19 Nov are still refused. Live QA (2 Dec) found two more ways in: a removed business creator re-adding themselves as owner, and an old invite link made by a removed admin. Migration 047 closes both; `21_test_047_security.sql` sections 1 and 10 (57 checks) pass |
+| 6 | Admin at sign-up | Failed and fixed (on live since 3 Dec) | 2026-12-03 | The 9 attempts of 19 Nov are still refused. Live QA (2 Dec) found two more ways in: a removed business creator re-adding themselves as owner, and an old invite link made by a removed admin. Migration 047 closes both; `21_test_047_security.sql` sections 1 and 10 (57 checks) pass |
 | 7 | Edited the price | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: staff could sell a ₱50 product at ₱0.01 (the old note "`create_sale` sets prices in the database" was wrong). Migration 035: only owners and admins change a listed item's price; re-run refused it. Custom items and discounts stay open by the owner's choice |
 | 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
 | 9 | Redeem ×100 | Passed | 2026-11-19 | 20 users accepted one invite at the same moment on scratch: exactly 1 joined |
@@ -131,6 +131,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-12-03 — [Security] Migration 047 applied to the live project
+
+- **What changed:** `047_security_fixes.sql` applied to the live project through the Supabase connector, verbatim as committed in `81d3db8`. Rules and functions only; no data changed.
+- **Why:** owner's request, 3 Dec 2026 ("Yes, apply 047").
+- **Feature / task:** security fixes from the 2 Dec live QA (see the entry below).
+- **Verified:** before: live was at 046, and the live bodies of the five functions 047 replaces and builds on (`save_appointment`, `set_member_role` and the others) matched the repo apart from comments, so nothing hand-made on live was overwritten. After: all 19 functions 047 defines have exactly the same body on live as on a scratch build of 001–047 (checksums compared one by one); the old "creator can add membership" rule is gone; signed-in users may update only name, industry and modules on a business and only the ten app columns on a report schedule; all 12 new or replaced triggers and both indexes exist; the security advisor lists the same items as before 047 and nothing new. **Not checked:** signed-in screens on live (checklist section 50).
+- **How to undo:** each section of the migration has its own HOW TO UNDO steps.
+- **Follow-up:** your click-through, checklist section 50. Screens that should hide buttons the database now refuses (see the entry below).
 
 ### 2026-12-03 — [Security] Migration 047: ten permission, money and stock holes closed (scratch only, not live)
 
