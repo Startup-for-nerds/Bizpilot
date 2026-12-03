@@ -133,6 +133,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-03 — [Changed] Migration 048 applied to the live project
+
+- **What changed:** `048_qa_insights_and_sale_titles.sql` applied to the live project through the Supabase connector, verbatim as committed in `e365c92`. Three functions replaced (`stock_runout`, `product_movers`, `create_sale`); no data changed.
+- **Why:** owner's request, 3 Dec 2026 ("Apply 048 to live").
+- **Feature / task:** live QA findings 8–21 (see the entry below).
+- **Verified:** before: live was at 047 and the three functions matched the repo (comments aside). After: all three have exactly the same body on live as on a fresh scratch build of 001–048, comments included; `authenticated` may run them and `anon` may not. Read-only calls as Calibrated's owner (in a read-only transaction): Chicken Adobo Rice is "one large order" (120 plates); as of 2 Dec, Banana cake is "stopped, last sold Nov 8". As of today it reads "falling" again, because the QA run recorded one real 8-slice oversell sale of it dated 2 Dec, which the rule correctly counts. **Not checked:** the signed-in screens (checklist section 51).
+- **How to undo:** re-run `stock_runout` from 042, `product_movers` from 045 and `create_sale` from 015.
+- **Follow-up:** the screens that show the new wording are on branch `fix/qa-findings-8-21` (not pushed or merged); until it is merged, the live app shows the new verdicts with the old sentences, and old screens ignore the new fields.
+
 ### 2026-12-03 — [Fixed] Live QA findings 8–21: Insights stops misreading dropped items and one-off orders; sale form and wording fixes
 
 - **What changed:**

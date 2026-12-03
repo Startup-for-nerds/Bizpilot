@@ -754,7 +754,7 @@ default switches.
 
 ## 51. QA findings 8–21 — migration 048 and screen fixes
 
-On branch `fix/qa-findings-8-21`. **Migration 048 is not on the live project yet**: the first three checks need it applied (ask for it), the rest work as soon as the branch is running. Use Calibrated, where the `[SIM]` café history still is.
+On branch `fix/qa-findings-8-21`. **Migration 048 is on the live project (applied 3 Dec 2026)**; the screen changes need the branch running. Use Calibrated, where the `[SIM]` café history still is. Note: the QA run recorded one 8-slice Banana cake sale dated 2 Dec, so until mid-December it reads "Slowing down" rather than "Stopped"; the checks below hold once that test data is removed or 14 days have passed.
 
 **Insights (needs 048)**
 - [ ] **Banana cake** (not sold since 8 Nov): Days of stock left says **Not selling** with "last sold Nov 8, 2026", no run-out date. The Overview's restock count does not include it.
