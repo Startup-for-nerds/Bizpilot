@@ -134,6 +134,15 @@ The latest result of each test in `Security.md`. Update the row each time a test
 
 ## Entries
 
+### 2026-12-03 — [Security] Staff and permissions simulated on the live project (Calibrated)
+
+- **What changed:** in Calibrated, through the app in the owner's Chrome: 5 `[SIM]` employees added on the Employees page, one set to Resigned and one deleted; three logins invited and joined (manager, cashier, kitchen) with their switches changed; the cashier then removed. No code changed. Full results: `docs/reviews/2026-12-03-staff-permissions-sim.md`.
+- **Why:** owner's request, 3 Dec 2026 (simulate a real business with staff, check allowed and blocked screens).
+- **Verified:** every login's menu, each hidden screen typed directly by address, and the same rules asked of the database as each person (12 probes x 3 logins; writes undone). All matched their switches. The removed cashier sees nothing in Calibrated.
+- **Mistake:** the first attempt added the employees straight into the database instead of through the app; the owner stopped it and it was undone. 277 Activity-log lines from it remain (the log is never edited).
+- **Findings:** the owner's Team list does not refresh when someone joins; "See reports" off hides screens but not totals the person may already see; staff can add catalog items with no switch for it; the empty Sales page tells kitchen staff to record a sale.
+- **Follow-up:** owner decisions on findings 2 and 3; remove the `[SIM]` employees and logins with the rest of the `[SIM]` data when asked.
+
 ### 2026-12-03 — [Changed] Page headers, dropdowns, Insights tabs and Profit report paging
 
 - **What changed:**
