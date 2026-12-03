@@ -179,3 +179,21 @@ This is a learning/prototype starter, not a production-ready accounting or ERP p
 
 ## Testing
 Full manual test list: `docs/TEST_CHECKLIST.md`. Phase 0.4 plan: `docs/PHASE_0_4_AUTOMATED_REPORTING.md`.
+
+## Checks and deploying
+
+**CI** (`.github/workflows/ci.yml`) runs on every push and pull request; no secrets are stored in GitHub.
+- `app`: tamper check (`node scripts/tamper-check.mjs`, also run it yourself before any pull), type check, `npm test`, build, secret scan (gitleaks), `npm audit` (critical).
+- `database`: every migration from scratch on Postgres 17, then the security suites (`bash scripts/ci-db.sh`; locally, point `PGHOST`/`PGPORT`/`PGUSER` at a scratch server, never the live project).
+
+CI shows red or green but cannot block a merge on the free GitHub plan, so only merge when it is green.
+
+**Website:** Vercel's GitHub connection. `main` is the live site; every other branch gets a preview link that only the Vercel team can open. `vercel.json` sets the framework (Next.js) and the region (Singapore). Vercel needs two environment variables: `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
+
+**Releasing:**
+1. Work on a branch from `working`; CI green.
+2. Merge into `working`; CI green; check the preview link.
+3. If the release has a new migration, apply it to the live project first (after its scratch tests).
+4. Merge `working` into `main`; Vercel publishes it in about two minutes.
+5. Check the live site. If something is wrong: Vercel → Deployments → the previous one → **Instant Rollback** (the database is not touched).
+6. Changed Edge Functions: `supabase functions deploy <name>`, by hand.
