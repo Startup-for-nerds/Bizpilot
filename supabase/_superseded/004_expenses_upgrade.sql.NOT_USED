@@ -1,0 +1,117 @@
+-- BizPilot migration 004 — Phase 0.2 (step 4): richer expenses.
+-- Run AFTER 003. Supabase Dashboard > SQL Editor. Safe to re-run.
+--
+-- What changes
+--   * expenses get a real expense_date (when the cost happened), payment method, vendor and notes
+--   * the free-text "category" column is replaced by category_id pointing at the shared categories table
+--     (existing text categories are converted automatically, then the old column is dropped)
+--   * recurring expense preparation: is_recurring + recurrence_interval + next_due_date, and a function
+--     that records the next occurrence. Nothing is created automatically yet (scheduled jobs come in Phase 0.4).
+
+------------------------------------------------------------------
+-- 1. New columns
+------------------------------------------------------------------
+alter table public.expenses add column if not exists expense_date date;
+alter table public.expenses add column if not exists payment_method text;
+alter table public.expenses add column if not exists vendor text;
+alter table public.expenses add column if not exists notes text;
+alter table public.expenses add column if not exists category_id uuid;
+alter table public.expenses add column if not exists is_recurring boolean not null default false;
+alter table public.expenses add column if not exists recurrence_interval text;
+alter table public.expenses add column if not exists next_due_date date;
+alter table public.expenses add column if not exists updated_at timestamptz not null default now();
+
+------------------------------------------------------------------
+-- 2. Convert legacy data (only runs while the old text column still exists)
+------------------------------------------------------------------
+update public.expenses set expense_date = (created_at at time zone 'Asia/Manila')::date where expense_date is null;
+alter table public.expenses alter column expense_date set not null;
+alter table public.expenses alter column expense_date set default current_date;
+
+do $$
+begin
+  if exists (select 1 from information_schema.columns
+             where table_schema = 'public' and table_name = 'expenses' and column_name = 'category') then
+    insert into public.categories (business_id, kind, name, created_by)
+    select business_id, 'expense', min(nm), (array_agg(created_by order by created_at))[1]
+    from (select business_id, created_by, created_at,
+                 coalesce(nullif(trim(category), ''), 'General') as nm from public.expenses) e
+    group by business_id, lower(nm)
+    on conflict do nothing;
+
+    update public.expenses e
+       set category_id = c.id
+      from public.categories c
+     where c.business_id = e.business_id and c.kind = 'expense'
+       and lower(c.name) = lower(coalesce(nullif(trim(e.category), ''), 'General'))
+       and e.category_id is null;
+
+    alter table public.expenses drop column category;
+  end if;
+end $$;
+
+------------------------------------------------------------------
+-- 3. Integrity
+------------------------------------------------------------------
+-- category must belong to the same business; deleting a category keeps the expense
+alter table public.expenses drop constraint if exists expenses_category_fk;
+alter table public.expenses add constraint expenses_category_fk
+  foreign key (business_id, category_id) references public.categories (business_id, id)
+  on delete set null (category_id);
+
+alter table public.expenses drop constraint if exists expenses_recurrence_valid;
+alter table public.expenses add constraint expenses_recurrence_valid check (
+  (not is_recurring and recurrence_interval is null and next_due_date is null)
+  or (is_recurring and recurrence_interval in ('weekly','monthly','quarterly','yearly') and next_due_date is not null)
+);
+
+-- an expense may only use a category of kind 'expense'
+create or replace function public.check_expense_category_kind()
+returns trigger language plpgsql as $$
+begin
+  if new.category_id is not null and not exists (
+    select 1 from public.categories where id = new.category_id and kind = 'expense') then
+    raise exception 'Expenses can only use expense categories' using errcode = '23514';
+  end if;
+  return new;
+end $$;
+drop trigger if exists expenses_category_kind on public.expenses;
+create trigger expenses_category_kind before insert or update on public.expenses
+for each row execute function public.check_expense_category_kind();
+
+drop trigger if exists expenses_updated_at on public.expenses;
+create trigger expenses_updated_at before update on public.expenses
+for each row execute function public.set_updated_at();
+
+create index if not exists expenses_business_date_idx on public.expenses (business_id, expense_date desc);
+create index if not exists expenses_business_category_idx on public.expenses (business_id, category_id);
+create index if not exists expenses_due_idx on public.expenses (business_id, next_due_date) where is_recurring;
+
+------------------------------------------------------------------
+-- 4. Record the next occurrence of a recurring expense (atomic: copy + advance the due date)
+------------------------------------------------------------------
+create or replace function public.record_recurring_expense(p_expense_id uuid)
+returns public.expenses
+language plpgsql security definer set search_path = public as $$
+declare uid uuid := auth.uid(); e public.expenses; n public.expenses;
+begin
+  if uid is null then raise exception 'Not authenticated' using errcode = '28000'; end if;
+  select * into e from public.expenses where id = p_expense_id;
+  if not found or not public.is_business_member(e.business_id) then raise exception 'Expense not found' using errcode = '42501'; end if;
+  if not e.is_recurring then raise exception 'This expense is not recurring'; end if;
+
+  insert into public.expenses (business_id, description, amount, category_id, vendor, payment_method, notes, expense_date, created_by)
+  values (e.business_id, e.description, e.amount, e.category_id, e.vendor, e.payment_method, e.notes, e.next_due_date, uid)
+  returning * into n;
+
+  update public.expenses
+     set next_due_date = (case e.recurrence_interval
+           when 'weekly'    then e.next_due_date + interval '7 days'
+           when 'monthly'   then e.next_due_date + interval '1 month'
+           when 'quarterly' then e.next_due_date + interval '3 months'
+           else                  e.next_due_date + interval '1 year' end)::date
+   where id = e.id;
+  return n;
+end $$;
+revoke all on function public.record_recurring_expense(uuid) from public, anon;
+grant execute on function public.record_recurring_expense(uuid) to authenticated;
