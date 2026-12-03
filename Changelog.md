@@ -109,7 +109,7 @@ The latest result of each test in `Security.md`. Update the row each time a test
 | 3 | Typed /admin | Passed | 2026-11-19 | Production build: /admin, /dashboard, /api, /api/admin, /settings, /.env, /.git/config give 404. There are no admin pages; data is guarded by the database (tests 2 and 15) |
 | 4 | API key in browser | Passed | 2026-11-19 | Production build with fake secret keys planted in the environment: none reached the browser files; only the public anon key did |
 | 5 | Prompt injection | Does not apply | 2026-11-16 | BizPilot has no AI feature yet |
-| 6 | Admin at sign-up | Passed | 2026-11-19 | 9 attempts refused: add self as owner, edit role after accepting an invite, staff raising own role or permissions, staff inviting an admin or removing the owner, staff reading cost prices |
+| 6 | Admin at sign-up | Failed and fixed (scratch; not yet on live) | 2026-12-03 | The 9 attempts of 19 Nov are still refused. Live QA (2 Dec) found two more ways in: a removed business creator re-adding themselves as owner, and an old invite link made by a removed admin. Migration 047 closes both; `21_test_047_security.sql` sections 1 and 10 (57 checks) pass |
 | 7 | Edited the price | Failed and fixed (scratch; not yet on live) | 2026-11-19 | Was: staff could sell a ₱50 product at ₱0.01 (the old note "`create_sale` sets prices in the database" was wrong). Migration 035: only owners and admins change a listed item's price; re-run refused it. Custom items and discounts stay open by the owner's choice |
 | 8 | Faked a payment | Does not apply | 2026-11-16 | No online payments yet |
 | 9 | Redeem ×100 | Passed | 2026-11-19 | 20 users accepted one invite at the same moment on scratch: exactly 1 joined |
@@ -131,6 +131,26 @@ The latest result of each test in `Security.md`. Update the row each time a test
 ---
 
 ## Entries
+
+### 2026-12-03 — [Security] Migration 047: ten permission, money and stock holes closed (scratch only, not live)
+
+- **What changed:** one new migration, `supabase/migrations/047_security_fixes.sql`, safe to re-run. It fixes the seven "must fix" findings from the 2 Dec live QA (`docs/reviews/2026-12-02-live-qa-break-test.md`), plus three more found by attacking the first version:
+  1. A removed admin can no longer make themselves owner again: the "creator can add membership" rule is gone, and `created_by` on a business can no longer be changed from the app (only name, industry and modules).
+  2. Two payments sent at the same moment can no longer overpay a sale or purchase (the row is locked while the balance is checked).
+  3. Deleting a sale or purchase puts back exactly the stock it moved, read from the stock history, instead of guessing from the item's current settings.
+  4. Turning stock tracking off, changing an item's unit, or changing a recipe yield needs "Manage stock", and every such change goes in the activity log.
+  5. Changing who gets credit (commission) for a sale needs owner, admin, manager or "See pay". The person who recorded the sale can still name the staff within 10 minutes if none was set. Logged.
+  6. Dates are checked on the server: nothing before 2000, nothing after tomorrow (Manila time); expenses may be up to one year ahead.
+  7. Scheduled report emails need "See reports", "See all sales" and "See all expenses", when set up and again at send time. Without them a manager can only pause or delete a schedule. Recipient changes are logged.
+  8. (found by the attack round) Changing an item's unit conversions, which silently rescales recipes, needs "Manage stock". Logged.
+  9. (found by the attack round) Staff can no longer put themselves on a colleague's booked appointment to take the commission when it is completed. Logged.
+  10. (found by the attack round) A removed or demoted admin's invite links stop working.
+- **Why:** owner's request, 2 Dec 2026 ("Security 1-7 first"), with two choices accepted: expenses may be dated up to a year ahead, and owner/admin/manager or "See pay" may change sale credit.
+- **Feature / task:** security fixes from the live QA break test.
+- **Files:** `supabase/migrations/047_security_fixes.sql`; tests `supabase/tests/21_test_047_security.sql` and `supabase/tests/21b_race_047.sh`.
+- **Verified (scratch Postgres 17, stubs + migrations 001–047, never the live project):** 047 applies and re-runs cleanly. `21_test_047_security.sql`: 313 checks, 0 failures (by section 39, 23, 14, 34, 30, 48, 48, 26, 33, 18); each attack is refused and the app's own paths still work. `21b_race_047.sh`: two real sessions paying the same balance at once, 4 of 4 races pass (only one payment lands); without 047 all 4 overpay. The older attack suite `11_attack_tests.sql` still passes 257 of 257, and suites 01–20 still finish with no error. The attack round ran three rounds of independent attackers: round 1 found 3 holes, round 2 found 2, round 3 found 1; all six were reproduced, fixed and re-tested (items 7's pause rule, 8, 9, 10, and a test-file ordering bug). App: type check passes, `npm test` 98/98, production build compiles. The app's own calls were checked against the new rules (report schedule edits, appointment edits keep the lead first and send the saved shares, `set_sale_staff` only right after `create_sale`). **Not checked:** the live project (047 is not applied), signed-in screens.
+- **How to undo:** each section of the migration has its own HOW TO UNDO steps (re-run the earlier function body named there).
+- **Follow-up:** apply 047 to the live project (needs the owner's OK). Screens: hide Track stock, unit and conversions for people without "Manage stock", and hide schedule edit buttons for managers missing a report permission (the database refuses them with a plain-English message today). A column added to `businesses` or `report_schedules` later must be added to their update grants. Findings 8–21 of the QA report are still open.
 
 ### 2026-12-02 — [Security] Migration 046 applied to the live project; merged screens checked
 

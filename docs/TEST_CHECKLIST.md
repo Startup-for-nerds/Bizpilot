@@ -719,3 +719,36 @@ the stock card.
 
 **On a phone**
 - [ ] **Names, badges and percentages stack without running off the side**, and it stays readable in dark mode.
+
+## 50. Security fixes — migration 047
+
+(Section 49 is the Overview layout, on branch `feat/overview-layout`.)
+
+**Run this first, only once you have agreed to it.** Run `supabase/migrations/047_security_fixes.sql` in the
+Supabase SQL Editor. It changes rules, not data. You need two logins: your owner login and a **staff** login with
+default switches.
+
+**Everyday work still works (owner login)**
+- [ ] **Record a sale, take a part payment, then pay the rest.** The sale ends Paid, with the right balance.
+- [ ] **Delete that sale.** Stock goes back to exactly what it was before the sale, dish ingredients included.
+- [ ] **Record and delete a supplier purchase.** Stock goes up, then back down by the same amount.
+- [ ] **Change an item's unit and switch Track stock off and on.** Both save, and Settings → Activity shows the change.
+- [ ] **Edit a dish's recipe and its unit conversions** (e.g. 1 cup of flour). Both save.
+- [ ] **Change who gets credit on a sale, and who does an appointment.** Both save.
+- [ ] **Edit, pause and resume a report schedule.** All three work.
+- [ ] **Business name and modules** in Settings still save.
+
+**Dates**
+- [ ] **A sale dated next week is refused** with a plain message; a sale dated tomorrow is accepted.
+- [ ] **An expense dated next month is accepted** (bills paid ahead).
+
+**What staff can no longer do (staff login)**
+- [ ] **Track stock, unit, recipe yield and unit conversions** cannot be changed; the message names "Manage stock".
+- [ ] **Changing who gets credit on an older sale** is refused.
+- [ ] **Putting themselves on a colleague's booked appointment** is refused. Changing the time or notes still works.
+
+**Invites and removed people**
+- [ ] **Make an invite link as an admin, then remove or demote that admin.** The link now says it does not work.
+
+**Report schedules (manager login with "See all expenses" switched off)**
+- [ ] **Cannot set up or change a schedule**; the message names the three switches. **Pause and delete still work.**
